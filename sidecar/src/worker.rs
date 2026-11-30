@@ -713,32 +713,27 @@ fn find_dir_recursive(dir: &Path, dirname: &str) -> Option<PathBuf> {
     None
 }
 
+pub const KOKORO_SPEAKERS: [&str; 54] = [
+    "af_alloy", "af_aoede", "af_bella", "af_heart", "af_jessica", "af_kore", "af_nicole", "af_nova",
+    "af_river", "af_sarah", "af_sky", "am_adam", "am_echo", "am_eric", "am_fenrir", "am_liam",
+    "am_michael", "am_onyx", "am_puck", "am_santa", "bf_alice", "bf_emma", "bf_isabella", "bf_lily",
+    "bm_daniel", "bm_fable", "bm_george", "bm_lewis", "ef_dora", "em_alex", "ff_siwis", "hf_alpha",
+    "hf_beta", "hm_omega", "hm_psi", "if_sara", "im_nicola", "jf_alpha", "jf_gongitsune",
+    "jf_nezumi", "jf_tebukuro", "jm_kumo", "pf_dora", "pm_alex", "pm_santa", "zf_xiaobei",
+    "zf_xiaoni", "zf_xiaoxiao", "zf_xiaoyi", "zm_yunjian", "zm_yunxi", "zm_yunxia", "zm_yunyang",
+    "em_santa",
+];
+
 pub fn resolve_kokoro_sid(voice: &str) -> u32 {
     let v = voice.trim().to_lowercase();
     if let Ok(n) = v.parse::<u32>() {
         return n;
     }
-    match v.as_str() {
-        "af_alloy" => 0,
-        "af_aoede" => 1,
-        "af_bella" => 2,
-        "af_heart" => 3,
-        "am_michael" => 16,
-        "bf_emma" => 21,
-        "bm_george" => 25,
-        "ef_dora" => 28,
-        "em_alex" => 29,
-        "ff_siwis" => 30,
-        "if_sara" => 35,
-        "im_nicola" => 36,
-        "jf_alpha" => 37,
-        "jm_kumo" => 41,
-        "pf_dora" => 42,
-        "pm_alex" => 43,
-        "zf_xiaobei" => 45,
-        "zm_yunjian" => 49,
-        _ => 3,
-    }
+    KOKORO_SPEAKERS
+        .iter()
+        .position(|name| *name == v)
+        .map(|i| i as u32)
+        .unwrap_or(3)
 }
 
 pub fn wav_to_pcm24k(wav: &[u8]) -> Result<Vec<u8>, String> {
@@ -927,6 +922,11 @@ mod tests {
         assert_eq!(resolve_kokoro_sid("af_heart"), 3);
         assert_eq!(resolve_kokoro_sid("ff_siwis"), 30);
         assert_eq!(resolve_kokoro_sid("zf_xiaobei"), 45);
+        assert_eq!(resolve_kokoro_sid("bm_george"), 26);
+        assert_eq!(resolve_kokoro_sid("bm_fable"), 25);
+        assert_eq!(resolve_kokoro_sid("em_santa"), 53);
+        assert_eq!(resolve_kokoro_sid("zm_yunjian"), 49);
+        assert_eq!(resolve_kokoro_sid("PF_Dora"), 42);
         assert_eq!(resolve_kokoro_sid("21"), 21);
         assert_eq!(resolve_kokoro_sid("unknown"), 3);
     }
