@@ -123,10 +123,10 @@ class FolderExportCard:
 
 
 def choose_folder(parent, current: str | None) -> str | None:
-    options = [(LF("Obsidian 库「%@」", os.path.basename(v)), L("在库里新建 Cicada 文件夹"), os.path.join(v, "Cicada"))
+    options = [(LF("Obsidian 库「%@」", os.path.basename(v)), L("在库里新建 Katydid 文件夹"), os.path.join(v, "Katydid"))
                for v in fx.all_vaults()[:3]]
     docs = documents_dir()
-    options.append((os.path.basename(docs) + " › Cicada", None, os.path.join(docs, "Cicada")))
+    options.append((os.path.basename(docs) + " › Katydid", None, os.path.join(docs, "Katydid")))
     options.append((L("其他文件夹…"), None, None))
     d = Gtk.Dialog(transient_for=parent, modal=True)
     d.set_title(L("存到哪里"))
@@ -135,7 +135,7 @@ def choose_folder(parent, current: str | None) -> str | None:
     bar.set_show_close_button(True)
     bar.set_decoration_layout(":close")
     bar.set_custom_title(Gtk.Box())
-    ui.classes(bar, "cicada")
+    ui.classes(bar, "katydid")
     d.set_titlebar(bar)
     ui.classes(d, "sheet")
     area = d.get_content_area()
@@ -153,7 +153,7 @@ def choose_folder(parent, current: str | None) -> str | None:
             on = i == state["pick"]
             ui.classes(b, "picked") if on else b.get_style_context().remove_class("picked")
             mark.set_from_icon_name("radio-checked-symbolic" if on else "radio-symbolic", Gtk.IconSize.BUTTON)
-            title.cicada_format = (13, title.cicada_format[1], on)
+            title.katydid_format = (13, title.katydid_format[1], on)
             ui.retext(title, options[i][0])
     for i, (title, detail, _path) in enumerate(options):
         b = Gtk.Button()

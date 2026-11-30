@@ -21,12 +21,12 @@ def lang_name(code: str) -> str:
 
 class RecordsWindow(Gtk.Window):
     def __init__(self, app):
-        super().__init__(title=L("会议记录") + " · " + L("知了"))
+        super().__init__(title=L("会议记录") + " · " + L("Katydid"))
         self.app = app
         self.set_default_size(1180, 760)
         self.set_size_request(720, 480)
         self.set_position(Gtk.WindowPosition.CENTER)
-        self.set_wmclass("cicada", "Cicada")
+        self.set_wmclass("katydid", "Katydid")
         self.connect("delete-event", lambda *_: self.close_to_dock() or self.app.records_closed() or True)
         self.iconified = False
         self.parked = False
@@ -63,7 +63,7 @@ class RecordsWindow(Gtk.Window):
         self.listen_box.set_interpolate_size(True)
         self.listen_box.set_valign(Gtk.Align.CENTER)
         bar.set_custom_title(self.listen_box)
-        ui.classes(bar, "cicada", "records-bar")
+        ui.classes(bar, "katydid", "records-bar")
         self.bar_side = ui.panel(ui.pad(ui.text(L("会议记录"), 13, "heading", bold=True, wrap=False), 0, 0, 0, 18), "sidebar-top")
         self.bar_side.set_size_request(260, -1)
         self.bar_side.get_child().set_valign(Gtk.Align.CENTER)
@@ -152,7 +152,7 @@ class RecordsWindow(Gtk.Window):
     def _app_menu(self) -> Gtk.MenuButton:
         menu = Gtk.Menu()
         for label, action in ((L("显示实时纪要"), self.app.show_notes), (L("设置…"), self.app.show_settings),
-                              (L("新手引导"), self.app.show_onboarding), (None, None), (LF("退出 %@", L("知了")), self.app.quit)):
+                              (L("新手引导"), self.app.show_onboarding), (None, None), (LF("退出 %@", L("Katydid")), self.app.quit)):
             if label is None:
                 menu.append(Gtk.SeparatorMenuItem())
                 continue
@@ -186,7 +186,7 @@ class RecordsWindow(Gtk.Window):
             box.set_halign(Gtk.Align.CENTER)
             if state == "setup":
                 b = Gtk.Button()
-                inner = ui.hbox(9, self._logo(22), ui.text(L("知了"), 13, "ink", bold=True, wrap=False, ellipsize=False),
+                inner = ui.hbox(9, self._logo(22), ui.text(L("Katydid"), 13, "ink", bold=True, wrap=False, ellipsize=False),
                                 ui.panel(Gtk.Box(), "pillsep"),
                                 ui.text(LF("还差 %@ 步", app.setup_left), 13, "link", bold=True, wrap=False, ellipsize=False),
                                 ui.text(L("继续设置"), 11, "secondary", wrap=False, ellipsize=False))
@@ -201,7 +201,7 @@ class RecordsWindow(Gtk.Window):
                 box.pack_start(b, False, False, 0)
             elif state in ("idle", "auto"):
                 b = Gtk.Button()
-                inner = ui.hbox(9, self._logo(22), ui.text(L("知了"), 13, "ink", bold=True, wrap=False, ellipsize=False),
+                inner = ui.hbox(9, self._logo(22), ui.text(L("Katydid"), 13, "ink", bold=True, wrap=False, ellipsize=False),
                                 ui.panel(Gtk.Box(), "pillsep"),
                                 ui.text(L("会议已自动结束") if state == "auto" else L("开始听"), 13, "ink", bold=True,
                                         wrap=False, ellipsize=False))
@@ -566,7 +566,7 @@ class RecordsWindow(Gtk.Window):
         t = ui.text(LF("还差 %@ 步就能用", app.setup_left), 26, "heading", bold=True, wrap=False)
         t.set_halign(Gtk.Align.CENTER)
         page.pack_start(ui.gap(t, 26), False, False, 0)
-        line = ui.text(L("知了把电脑里放出来的会议声音变成字幕和纪要。"), 15, "secondary", wrap=False)
+        line = ui.text(L("Katydid把电脑里放出来的会议声音变成字幕和纪要。"), 15, "secondary", wrap=False)
         line.set_halign(Gtk.Align.CENTER)
         page.pack_start(ui.gap(line, 8), False, False, 0)
         from .settings_window import SHORTCUTS, gnome_shortcut
@@ -705,7 +705,7 @@ class RecordsWindow(Gtk.Window):
         if empty:
             d.pack_start(self._welcome_page(), True, True, 0)
             if self.app.tray is not None:
-                hint = ui.text(L("关掉窗口后，知了在顶栏右上角"), 12, "secondary", wrap=False)
+                hint = ui.text(L("关掉窗口后，Katydid在顶栏右上角"), 12, "secondary", wrap=False)
                 hint.set_halign(Gtk.Align.END)
                 d.pack_end(ui.pad(hint, 0, 18, 14, 0), False, False, 0)
             d.show_all()
@@ -1037,9 +1037,9 @@ class RecordsWindow(Gtk.Window):
         lc.add_class("accent" if on else "link")
         if r.time_play is not None:
             r.time_play.set_visible(ctx.has_class("hover"))
-        size, lang, bold = label.cicada_format
+        size, lang, bold = label.katydid_format
         if bold != on:
-            label.cicada_format = (size, lang, on)
+            label.katydid_format = (size, lang, on)
             ui.retext(label, label.get_text())
 
     def _set_bars(self, row) -> None:

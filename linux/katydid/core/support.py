@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import os
+import shutil
 import tempfile
 import threading
 import sys
@@ -8,16 +9,16 @@ from datetime import datetime
 
 
 class Paths:
-    dev = os.environ.get("CICADA_DEV") == "1"
+    dev = os.environ.get("KATYDID_DEV") == "1"
     home_override: str | None = None
 
     @classmethod
     def _name(cls) -> str:
-        return "cicada-dev" if cls.dev else "cicada"
+        return "katydid-dev" if cls.dev else "katydid"
 
     @classmethod
     def _home(cls) -> str | None:
-        return cls.home_override or os.environ.get("CICADA_HOME") or None
+        return cls.home_override or os.environ.get("KATYDID_HOME") or None
 
     @classmethod
     def data(cls) -> str:
@@ -63,6 +64,43 @@ class Paths:
         except OSError:
             return os.path.join(tempfile.gettempdir(), cls._name() + "-debug.log")
         return os.path.join(folder, "debug.log")
+
+
+LEGACY = "cicada"
+XDG = (("XDG_CONFIG_HOME", "~/.config"), ("XDG_DATA_HOME", "~/.local/share"), ("XDG_STATE_HOME", "~/.local/state"),
+       ("XDG_CACHE_HOME", "~/.cache"))
+
+
+def migrate_legacy(environ=None) -> list:
+    env = os.environ if environ is None else environ
+    if Paths._home():
+        return []
+    suffix = "-dev" if Paths.dev else ""
+    copied = []
+    for var, default in XDG:
+        base = env.get(var) or os.path.expanduser(default)
+        old, new = os.path.join(base, LEGACY + suffix), os.path.join(base, Paths._name())
+        if os.path.isdir(old) and not os.path.lexists(new):
+            try:
+                shutil.copytree(old, new, symlinks=True)
+                copied.append(new)
+            except OSError:
+                shutil.rmtree(new, ignore_errors=True)
+    autostart = os.path.join(env.get("XDG_CONFIG_HOME") or os.path.expanduser("~/.config"), "autostart")
+    app = ".dev" if Paths.dev else ""
+    old = os.path.join(autostart, "com.wquguru.%s%s.desktop" % (LEGACY, app))
+    new = os.path.join(autostart, "com.rrimoe.katydid%s.desktop" % app)
+    try:
+        with open(old, encoding="utf-8") as f:
+            text = f.read()
+        if not os.path.exists(new):
+            with open(new, "w", encoding="utf-8") as f:
+                f.write(text.replace(LEGACY, "katydid"))
+        os.remove(old)
+        copied.append(new)
+    except OSError:
+        pass
+    return copied
 
 
 class Log:

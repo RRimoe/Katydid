@@ -19,13 +19,13 @@ window, dialog { background-color: #0F1218; color: #F1F5F9; }
 .pinned-bar { background-color: #151922; border-bottom: 1px solid #2A3140; }
 button.pinned-title { background: none; border: none; box-shadow: none; padding: 0; min-height: 0; }
 
-headerbar.cicada { background-image: none; background-color: #151922; border: none; box-shadow: none; min-height: 44px; padding: 0 6px; }
-headerbar.cicada.ground-bar { background-color: #0F1218; }
-headerbar.cicada .title { font-weight: 700; font-size: 13px; color: #F1F5F9; }
-headerbar.cicada button.titlebutton { background-image: none; background-color: transparent; border: none; box-shadow: none; min-width: 26px; min-height: 26px; padding: 0; margin: 0 1px; border-radius: 6px; color: #94A3B8; -gtk-icon-shadow: none; }
-headerbar.cicada button.titlebutton:hover { background-color: rgba(255,255,255,0.08); color: #F1F5F9; }
-headerbar.cicada button.titlebutton image { -gtk-icon-transform: scale(0.8); }
-headerbar.cicada separator { background: none; min-width: 4px; }
+headerbar.katydid { background-image: none; background-color: #151922; border: none; box-shadow: none; min-height: 44px; padding: 0 6px; }
+headerbar.katydid.ground-bar { background-color: #0F1218; }
+headerbar.katydid .title { font-weight: 700; font-size: 13px; color: #F1F5F9; }
+headerbar.katydid button.titlebutton { background-image: none; background-color: transparent; border: none; box-shadow: none; min-width: 26px; min-height: 26px; padding: 0; margin: 0 1px; border-radius: 6px; color: #94A3B8; -gtk-icon-shadow: none; }
+headerbar.katydid button.titlebutton:hover { background-color: rgba(255,255,255,0.08); color: #F1F5F9; }
+headerbar.katydid button.titlebutton image { -gtk-icon-transform: scale(0.8); }
+headerbar.katydid separator { background: none; min-width: 4px; }
 headerbar.records-bar { padding-left: 0; }
 .sidebar-top { background-color: #0F1218; border-right: 1px solid #2A3140; margin: 0; }
 
@@ -478,7 +478,7 @@ def text(s: str, size: int = 13, cls: str = "ink", bold: bool = False, wrap: boo
          ellipsize: bool = True, width_chars: int = 40, lang: str | None = None) -> Gtk.Label:
     l = Gtk.Label()
     l.set_xalign(0)
-    l.cicada_format = (size, pango_lang(lang) if lang else DEFAULT_LANG, bold)
+    l.katydid_format = (size, pango_lang(lang) if lang else DEFAULT_LANG, bold)
     retext(l, s)
     classes(l, cls)
     if wrap:
@@ -492,7 +492,7 @@ def text(s: str, size: int = 13, cls: str = "ink", bold: bool = False, wrap: boo
 
 
 def retext(l: Gtk.Label, s: str) -> None:
-    size, lang, bold = l.cicada_format
+    size, lang, bold = l.katydid_format
     l.set_markup('<span size="%d" lang="%s"%s>%s</span>' % (round(size * 768), lang, ' weight="bold"' if bold else "", esc(s)))
 
 
@@ -510,7 +510,7 @@ def marked(s: str, terms: list, size: int = 13, cls: str = "ink", current: bool 
         out.append("<span%s>%s</span>" % (mark, esc(s[a:b])))
         at = b
     out.append(esc(s[at:]))
-    size_, lang_, bold = l.cicada_format
+    size_, lang_, bold = l.katydid_format
     l.set_markup('<span size="%d" lang="%s"%s>%s</span>' % (round(size_ * 768), lang_, ' weight="bold"' if bold else "", "".join(out)))
     return l
 
@@ -538,7 +538,7 @@ def fixed(line, size: int = 13, cls: str = "ink", terms: list = (), current: boo
         at = b
     out.append(esc(s[at:]))
     l = text(s, size, cls, lang=lang or line.srcLang, width_chars=width_chars)
-    size_, lang_, bold = l.cicada_format
+    size_, lang_, bold = l.katydid_format
     l.set_markup('<span size="%d" lang="%s"%s>%s</span>' % (round(size_ * 768), lang_, ' weight="bold"' if bold else "", "".join(out)))
     return l
 

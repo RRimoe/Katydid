@@ -44,11 +44,11 @@ class Tray:
         lib.app_indicator_set_label.argtypes = [ctypes.c_void_p, ctypes.c_char_p, ctypes.c_char_p]
         lib.app_indicator_set_icon_full.argtypes = [ctypes.c_void_p, ctypes.c_char_p, ctypes.c_char_p]
         self.lib = lib
-        self.icon = icon or "cicada"
+        self.icon = icon or "katydid"
         self.badged = (False, None)
-        self.ind = lib.app_indicator_new(b"cicada", (icon or "cicada").encode(), self.CATEGORY_APPLICATION_STATUS)
+        self.ind = lib.app_indicator_new(b"katydid", (icon or "katydid").encode(), self.CATEGORY_APPLICATION_STATUS)
         lib.app_indicator_set_status(self.ind, self.STATUS_ACTIVE)
-        lib.app_indicator_set_title(self.ind, L("知了").encode())
+        lib.app_indicator_set_title(self.ind, L("Katydid").encode())
         self.menu = None
         self.update()
         Log.d("tray: AppIndicator")
@@ -94,7 +94,7 @@ class Tray:
         item(L("打开会议记录"), self.app.show_records)
         item(L("设置…"), self.app.show_settings)
         menu.append(Gtk.SeparatorMenuItem())
-        item(LF("退出 %@", L("知了")), self.app.quit)
+        item(LF("退出 %@", L("Katydid")), self.app.quit)
         menu.show_all()
         menu.connect("show", lambda *_: self.app.updates.menu_opened())
         self.lib.app_indicator_set_menu(self.ind, _gpointer(menu))
@@ -104,7 +104,7 @@ class Tray:
 
     def _badge(self, update, problem) -> None:
         on = problem is not None or update is not None
-        desc = L("知了") + (" · " + problem if problem else " · " + LF("有新版本 %@", update.version) if update else "")
+        desc = L("Katydid") + (" · " + problem if problem else " · " + LF("有新版本 %@", update.version) if update else "")
         if (on, desc) == self.badged:
             return
         path = badged_icon(self.icon) if on else self.icon
@@ -121,7 +121,7 @@ class Tray:
         return clock((datetime.now(timezone.utc) - s.startedAt).total_seconds()) if s else ""
 
     def _status(self) -> str:
-        return (L("正在听") + " · " + self._clock()) if self.app.listen.listening else L("知了")
+        return (L("正在听") + " · " + self._clock()) if self.app.listen.listening else L("Katydid")
 
     def _detail(self) -> str:
         from ..core import session_store

@@ -4,7 +4,7 @@ import threading
 
 from .support import Log
 
-OURS = ("cicada_mic",)
+OURS = ("katydid_mic",)
 
 
 class Input:
@@ -32,7 +32,7 @@ def parse_sources(text: str) -> list:
             return
         monitor = block.get("Monitor of Sink", "n/a") not in ("n/a", "")
         api = props.get("device.api", "")
-        virtual = monitor or not api or name in OURS or name.startswith("cicada_") or props.get("device.class") == "monitor"
+        virtual = monitor or not api or name in OURS or name.startswith("katydid_") or props.get("device.class") == "monitor"
         bluetooth = api == "bluez5" or props.get("device.bus") == "bluetooth"
         builtin = not bluetooth and (props.get("device.form_factor") == "internal" or
                                      (api == "alsa" and props.get("device.bus") == "pci"))

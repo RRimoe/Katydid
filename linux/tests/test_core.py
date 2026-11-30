@@ -17,23 +17,23 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.dirname(HERE))
 REPO = os.path.dirname(os.path.dirname(HERE))
 
-from cicada.core import jsonfmt, strings, support  # noqa: E402
-from cicada.core.audio import PcmAudioSource, Wav  # noqa: E402
-from cicada.core.ling import AUDIO_MODEL, INVALID, NOTES, TRANSLATE, AIKey, LingClient, LingError, Response  # noqa: E402
-from cicada.core.listen import ListenEngine, continues, join  # noqa: E402
-from cicada.core.models import Fishbone, FishboneBranch, LineFix, MeetingNotes, NoteItem, NoteTerm, NoteTopic, Session, TranscriptLine  # noqa: E402
-from cicada.core import notes as notesmod  # noqa: E402
-from cicada.core.notes import NotesEngine  # noqa: E402
-from cicada.core.segmenter import Segmenter  # noqa: E402
-from cicada.core import session_store  # noqa: E402
-from cicada.core.session_store import SessionStore  # noqa: E402
-from cicada.core.settings import AppSettings  # noqa: E402
-from cicada.core.support import Paths  # noqa: E402
-from cicada.core.translator import Heard, Translator, clean_translation, hear_tokens, is_noise, parse_heard, parse_interpretation  # noqa: E402
-from cicada.core.ling import StreamResponse  # noqa: E402
-from cicada.core.speak import SpeakEngine  # noqa: E402
-from cicada.core import speakers  # noqa: E402
-from cicada.core.models import VoiceGuess  # noqa: E402
+from katydid.core import jsonfmt, strings, support  # noqa: E402
+from katydid.core.audio import PcmAudioSource, Wav  # noqa: E402
+from katydid.core.ling import AUDIO_MODEL, INVALID, NOTES, TRANSLATE, AIKey, LingClient, LingError, Response  # noqa: E402
+from katydid.core.listen import ListenEngine, continues, join  # noqa: E402
+from katydid.core.models import Fishbone, FishboneBranch, LineFix, MeetingNotes, NoteItem, NoteTerm, NoteTopic, Session, TranscriptLine  # noqa: E402
+from katydid.core import notes as notesmod  # noqa: E402
+from katydid.core.notes import NotesEngine  # noqa: E402
+from katydid.core.segmenter import Segmenter  # noqa: E402
+from katydid.core import session_store  # noqa: E402
+from katydid.core.session_store import SessionStore  # noqa: E402
+from katydid.core.settings import AppSettings  # noqa: E402
+from katydid.core.support import Paths  # noqa: E402
+from katydid.core.translator import Heard, Translator, clean_translation, hear_tokens, is_noise, parse_heard, parse_interpretation  # noqa: E402
+from katydid.core.ling import StreamResponse  # noqa: E402
+from katydid.core.speak import SpeakEngine  # noqa: E402
+from katydid.core import speakers  # noqa: E402
+from katydid.core.models import VoiceGuess  # noqa: E402
 
 MAC = """{
   "endedAt" : "2026-11-02T15:24:12Z",
@@ -202,7 +202,7 @@ def content(body, i):
 
 class Base(unittest.TestCase):
     def setUp(self):
-        self.home = tempfile.mkdtemp(prefix="cicada-tests-")
+        self.home = tempfile.mkdtemp(prefix="katydid-tests-")
         Paths.home_override = self.home
         Paths.log_override = os.path.join(self.home, "debug.log")
         self.spacing = LingClient.spacing
@@ -407,7 +407,7 @@ class Hearing(Base):
         self.assertEqual("Done.", clean_translation("<think>x</think>Done.", "en"))
 
     def test_an_unreachable_service_is_tried_once_in_15_seconds(self):
-        from cicada.core import aicheck
+        from katydid.core import aicheck
         tried = []
 
         class Net:
@@ -452,7 +452,7 @@ class FirstRun(Base):
         self.assertEqual((True, True, False), (back.heardSystemAudio, back.sampleSeen, back.trayHintShown))
 
     def test_default_output_is_named_by_its_description(self):
-        from cicada.core.audio import sink_description
+        from katydid.core.audio import sink_description
         sinks = ("Sink #48\n\tState: SUSPENDED\n\tName: alsa_output.hdmi-stereo\n\tDescription: HDMI / DisplayPort\n"
                  "\tDriver: PipeWire\n\nSink #51\n\tState: RUNNING\n\tName: alsa_output.pci-0000_00_1f.3.analog-stereo\n"
                  "\tDescription: 内置音频 模拟立体声\n\tMonitor Source: alsa_output.pci-0000_00_1f.3.analog-stereo.monitor\n")
@@ -522,7 +522,7 @@ class Notes(Base):
         self.assertEqual([t.name for t in NoteTerm.keeping_order(terms("A,B,C"), terms("E,B,D"))], ["B", "E", "D"])
 
     def test_status_follows_the_key_as_on_the_mac(self):
-        from cicada.core import ling as lingmod
+        from katydid.core import ling as lingmod
         store = SessionStore()
         ling = client(Fake(lambda body: reply("{}")))
         notes = NotesEngine(ling, store)
@@ -806,7 +806,7 @@ class Notes(Base):
         self.assertTrue(n.final)
 
     def test_notes_prompt_matches_the_android_port(self):
-        src = os.path.join(REPO, "android/core/src/main/kotlin/cicada/Notes.kt")
+        src = os.path.join(REPO, "android/core/src/main/kotlin/katydid/Notes.kt")
         if not os.path.isfile(src):
             self.skipTest("no Android source")
         with open(src, encoding="utf-8") as f:
@@ -924,7 +924,7 @@ class Ling(Base):
         self.assertIsNotNone(ling.rate_limited_at)
 
     def test_waits_as_long_as_retry_after_asks(self):
-        from cicada.core.ling import retry_after_seconds
+        from katydid.core.ling import retry_after_seconds
         clock = FakeClock()
         replies = [Response(429, "", retry_after="5"), reply("ok")]
         self.assertEqual("ok", client(Fake(lambda b: replies.pop(0)), clock).chat("c", "i", NOTES))
@@ -1190,7 +1190,7 @@ class Speaking(Base):
         self._say(eng, concat(tone(1.2), silence(1.0)))
         self.assertEqual(0, eng.spoken)
         self.assertEqual([], fake.spoken, "nothing sent to the voice")
-        from cicada.core.speak import filler
+        from katydid.core.speak import filler
         self.assertTrue(filler("嗯嗯。") and filler("Um, uh...") and not filler("嗯，好的。") and not filler("OK."))
         self.assertTrue(filler("翻译结果：") and filler("Translation:") and not filler("我想补充三点：价格、时间和人手。"))
 
@@ -1272,7 +1272,7 @@ class Speaking(Base):
         self.assertIsNone(eng.problem)
 
     def test_echo_drop_is_only_for_the_plain_mic(self):
-        from cicada.core.speak import echo_dropped
+        from katydid.core.speak import echo_dropped
         self.assertTrue(echo_dropped(True, False, 0.8, False), "plain mic, loud meeting: dropped")
         self.assertFalse(echo_dropped(True, False, 0.8, True), "echo cancelled: sent")
         self.assertFalse(echo_dropped(True, True, 0.8, False), "headphones: sent")

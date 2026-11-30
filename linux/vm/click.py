@@ -21,7 +21,7 @@ for a in (ABS_X, ABS_Y):
     fcntl.ioctl(fd, UI_SET_ABSBIT, a)
 absmax = [0] * 64
 absmax[ABS_X], absmax[ABS_Y] = w - 1, h - 1
-dev = struct.pack("80sHHHHI", b"cicada-test-pointer", 3, 1, 1, 1, 0) + struct.pack("64i", *absmax) + struct.pack("64i", *([0] * 64)) * 3
+dev = struct.pack("80sHHHHI", b"katydid-test-pointer", 3, 1, 1, 1, 0) + struct.pack("64i", *absmax) + struct.pack("64i", *([0] * 64)) * 3
 os.write(fd, dev)
 fcntl.ioctl(fd, UI_DEV_CREATE)
 time.sleep(1.0)

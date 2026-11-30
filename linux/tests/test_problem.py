@@ -6,8 +6,8 @@ import unittest
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
-from cicada.core import aicheck, problem  # noqa: E402
-from cicada.core.problem import Notices  # noqa: E402
+from katydid.core import aicheck, problem  # noqa: E402
+from katydid.core.problem import Notices  # noqa: E402
 
 
 class Reasons(unittest.TestCase):

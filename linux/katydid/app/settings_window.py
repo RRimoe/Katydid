@@ -14,7 +14,7 @@ from ..core import voice_reference
 from ..core import voices as voicemod
 from ..core.ling import AIKey
 from ..core.strings import L, LF
-from ..core.support import TARGETS, Paths, follow_system_target, my_language, system_languages
+from ..core.support import LEGACY, TARGETS, Paths, follow_system_target, my_language, system_languages
 from . import ui
 
 LING_PLATFORM = "https://chat.ant-ling.com/platform/api"
@@ -47,7 +47,7 @@ def target_options():
 
 def autostart_path() -> str:
     base = os.environ.get("XDG_CONFIG_HOME") or os.path.expanduser("~/.config")
-    return os.path.join(base, "autostart", "com.wquguru.cicada%s.desktop" % (".dev" if Paths.dev else ""))
+    return os.path.join(base, "autostart", "com.rrimoe.katydid%s.desktop" % (".dev" if Paths.dev else ""))
 
 
 def autostart_enabled() -> bool:
@@ -65,7 +65,7 @@ def set_autostart(on: bool, launcher: str) -> None:
     os.makedirs(os.path.dirname(path), exist_ok=True)
     with open(path, "w", encoding="utf-8") as f:
         f.write("[Desktop Entry]\nType=Application\nName=Katydid\nName[it]=Katydid\nName[zh_CN]=Katydid\n"
-                "Exec=%s%s --background\nIcon=cicada\nTerminal=false\nNoDisplay=true\nX-GNOME-Autostart-enabled=true\n"
+                "Exec=%s%s --background\nIcon=katydid\nTerminal=false\nNoDisplay=true\nX-GNOME-Autostart-enabled=true\n"
                 % (launcher, " --dev" if Paths.dev else ""))
 
 
@@ -86,14 +86,15 @@ PREVIEW = {
     "es": "Esta es la voz que oirán los demás.", "fr": "Voici la voix que les autres entendront.",
     "de": "So klingt die Stimme, die die anderen hören.", "it": "Questa è la voce che sentiranno gli altri.",
 }
-SHORTCUTS = {"toggle": ("cicada", "<Super><Shift>c", "Super + Shift + C"),
-             "speak": ("cicada-speak", "<Super><Shift>s", "Super + Shift + S")}
+SHORTCUTS = {"toggle": ("katydid", "<Super><Shift>c", "Super + Shift + C"),
+             "speak": ("katydid-speak", "<Super><Shift>s", "Super + Shift + S")}
 MEDIA_KEYS = "org.gnome.settings-daemon.plugins.media-keys"
 CUSTOM = "org.gnome.settings-daemon.plugins.media-keys.custom-keybinding"
 
 
-def _custom_path(which: str) -> str:
-    return "/org/gnome/settings-daemon/plugins/media-keys/custom-keybindings/%s%s/" % (SHORTCUTS[which][0], "-dev" if Paths.dev else "")
+def _custom_path(which: str, name: str | None = None) -> str:
+    return "/org/gnome/settings-daemon/plugins/media-keys/custom-keybindings/%s%s/" % (
+        name or SHORTCUTS[which][0], "-dev" if Paths.dev else "")
 
 
 def gnome_shortcut(which: str):
@@ -122,19 +123,36 @@ def set_gnome_shortcut(which: str, command: str) -> None:
     one.set_string("binding", SHORTCUTS[which][1])
 
 
+def migrate_shortcuts(launcher: str) -> None:
+    try:
+        from gi.repository import Gio
+        if not Gio.SettingsSchemaSource.get_default().lookup(MEDIA_KEYS, True):
+            return
+        keys = Gio.Settings.new(MEDIA_KEYS)
+        for which, flag in (("toggle", " --toggle"), ("speak", " --speak")):
+            old = _custom_path(which, SHORTCUTS[which][0].replace("katydid", LEGACY))
+            paths = keys.get_strv("custom-keybindings")
+            if old in paths:
+                keys.set_strv("custom-keybindings", [p for p in paths if p != old])
+                Gio.Settings.new_with_path(CUSTOM, old).reset("binding")
+                set_gnome_shortcut(which, launcher + (" --dev" if Paths.dev else "") + flag)
+    except Exception:  # noqa: BLE001
+        pass
+
+
 class SettingsWindow(Gtk.Window):
     def __init__(self, app):
-        super().__init__(title=L("设置") + " · " + L("知了"))
+        super().__init__(title=L("设置") + " · " + L("Katydid"))
         self.app = app
         self.set_default_size(640, 760)
         self.set_position(Gtk.WindowPosition.CENTER)
-        self.set_wmclass("cicada", "Cicada")
+        self.set_wmclass("katydid", "Katydid")
         self.connect("delete-event", lambda *_: self.hide() or True)
         self.connect("key-press-event", lambda _w, e: (self.hide() or True) if e.keyval == Gdk.KEY_Escape else False)
         bar = Gtk.HeaderBar()
         bar.set_show_close_button(True)
         bar.set_title(L("设置"))
-        ui.classes(bar, "cicada", "ground-bar")
+        ui.classes(bar, "katydid", "ground-bar")
         self.set_titlebar(bar)
         s = app.settings
 
@@ -171,7 +189,7 @@ class SettingsWindow(Gtk.Window):
                   ui.segmented(notes_options, s.notesLanguage, set_notes),
                   choice([("system", L("跟随系统")), ("zh-Hans", "简体中文"), ("en", "English"), ("ja", "日本語"), ("ko", "한국어"), ("it", "Italiano")],
                          s.uiLanguage, set_ui)]
-        ui_row = ui.prow(L("界面语言"), combos[2], L("重启知了后生效"))
+        ui_row = ui.prow(L("界面语言"), combos[2], L("重启Katydid后生效"))
         page.pack_start(self._group(L("语言"), ui.boxed([ui.prow(L("翻译成"), combos[0]), ui.prow(L("纪要语言"), combos[1], L("实时纪要和完整版同一种语言")), ui_row])),
                         False, False, 0)
 
@@ -191,7 +209,7 @@ class SettingsWindow(Gtk.Window):
         ui.classes(warn_icon, "warn")
         warn_icon.set_valign(Gtk.Align.START)
         warn.pack_start(warn_icon, False, False, 0)
-        warn.pack_start(ui.text(L("Linux 下共享屏幕时对方能看到纪要窗。共享前点它右上角的 × 隐藏，知了会继续听。"), 12, "", width_chars=50), True, True, 0)
+        warn.pack_start(ui.text(L("Linux 下共享屏幕时对方能看到纪要窗。共享前点它右上角的 × 隐藏，Katydid会继续听。"), 12, "", width_chars=50), True, True, 0)
         warn_row = ui.panel(ui.pad(warn, 10, 14), "warnrow")
         page.pack_start(self._group(L("正在听时"), ui.boxed([
             ui.prow(L("悬浮窗"), ui.segmented([("notes", L("实时纪要")), ("subtitles", L("字幕条"))], s.view, app.set_view)),
@@ -367,11 +385,11 @@ class SettingsWindow(Gtk.Window):
             if on != s.speakEnabled and not app.set_speak_enabled(on):
                 w.set_active(False)
                 self.speak_status.set_visible(True)
-                ui.retext(self.speak_status, L("没能建好知了麦克风"))
+                ui.retext(self.speak_status, L("没能建好Katydid麦克风"))
             for d in dependents:
                 d.set_sensitive(s.speakEnabled)
         switch.connect("notify::active", toggled)
-        rows.append(ui.prow(L("同声传译"), switch, L("你说的话翻译后，用“知了 麦克风”传给线上的人")))
+        rows.append(ui.prow(L("同声传译"), switch, L("你说的话翻译后，用“Katydid 麦克风”传给线上的人")))
 
         def set_from(v):
             s.speakFrom = v
@@ -469,7 +487,7 @@ class SettingsWindow(Gtk.Window):
         ui.classes(tip_icon, "warn")
         tip_icon.set_valign(Gtk.Align.START)
         tip.pack_start(tip_icon, False, False, 0)
-        tip.pack_start(ui.text(L("在会议软件里把麦克风选成“知了 麦克风”（或“默认”），并戴上耳机：外放时对方的声音会被当成你说的。"),
+        tip.pack_start(ui.text(L("在会议软件里把麦克风选成“Katydid 麦克风”（或“默认”），并戴上耳机：外放时对方的声音会被当成你说的。"),
                                12, "", width_chars=50), True, True, 0)
         rows.append(ui.panel(ui.pad(tip, 10, 14), "warnrow"))
         for d in dependents:
@@ -522,7 +540,7 @@ class SettingsWindow(Gtk.Window):
         s = app.settings
         inputs = [i for i in roommic.parse_sources(capture.sources_text()) if not i.virtual]
         default = capture.default_source()
-        if default == "cicada_mic":
+        if default == "katydid_mic":
             default = app.room.real_mic
         auto = roommic.pick(default, inputs)
         auto_name = next((i.description for i in inputs if i.name == auto), None)
@@ -1072,7 +1090,7 @@ class SettingsWindow(Gtk.Window):
         for cls in ("stepwhy", "tertiary"):
             self.notes_line.get_style_context().remove_class(cls)
         self.notes_line.get_style_context().add_class("stepwhy" if why else "tertiary")
-        self.notes_line.cicada_format = (12 if why else 11,) + tuple(self.notes_line.cicada_format[1:])
+        self.notes_line.katydid_format = (12 if why else 11,) + tuple(self.notes_line.katydid_format[1:])
         ui.retext(self.notes_line, why or L("用来写实时纪要、识别说话人，默认和翻译用同一个"))
         self.notes_own.set_visible(s.aiCustomNotesOwn)
 

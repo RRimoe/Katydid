@@ -134,7 +134,7 @@ class Translator:
         try:
             q = urllib.parse.urlencode({"client": "gtx", "sl": source, "tl": target, "dt": "t", "q": text})
             res = self.transport.send("https://translate.googleapis.com/translate_a/single?" + q, "GET", None,
-                                      {"User-Agent": "Cicada/1.1"}, 8.0)
+                                      {"User-Agent": "Katydid/1.1"}, 8.0)
             if res.status != 200:
                 if res.status == 429:
                     self._google_backoff_until = time.time() + 10

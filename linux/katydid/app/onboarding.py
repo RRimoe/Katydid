@@ -22,17 +22,17 @@ STEPS = 4
 
 class Onboarding(Gtk.Window):
     def __init__(self, app, step: int | None = None):
-        super().__init__(title=L("知了"))
+        super().__init__(title=L("Katydid"))
         self.app = app
         geometry = Gdk.Geometry()
         geometry.min_width = geometry.max_width = 860
         geometry.min_height = geometry.max_height = 640
         self.set_geometry_hints(None, geometry, Gdk.WindowHints.MIN_SIZE | Gdk.WindowHints.MAX_SIZE)
         self.set_position(Gtk.WindowPosition.CENTER)
-        self.set_wmclass("cicada", "Cicada")
+        self.set_wmclass("katydid", "Katydid")
         bar = Gtk.HeaderBar()
         bar.set_show_close_button(True)
-        ui.classes(bar, "cicada", "ground-bar")
+        ui.classes(bar, "katydid", "ground-bar")
         self.set_titlebar(bar)
         outer = Gtk.Box(orientation=Gtk.Orientation.VERTICAL)
         ui.pad(outer, 6, 64, 36, 64)
@@ -388,7 +388,7 @@ class Onboarding(Gtk.Window):
         threading.Thread(target=check, daemon=True).start()
 
     def _audio_step(self) -> None:
-        self._title(L("让知了听到电脑里的声音"), L("会议里对方说的话从电脑放出来，字幕和纪要都从这里来。不用麦克风，也不用授权。"))
+        self._title(L("让Katydid听到电脑里的声音"), L("会议里对方说的话从电脑放出来，字幕和纪要都从这里来。不用麦克风，也不用授权。"))
         if self.device is None:
             threading.Thread(target=self._find_device, daemon=True).start()
         if self.tap is None:
@@ -425,7 +425,7 @@ class Onboarding(Gtk.Window):
         test_row.pack_end(test, False, False, 0)
         self._card(source, ui.pad(test_row, 16, 22))
         sources = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=12, homogeneous=True)
-        sources.pack_start(self._source(L("对方的声音"), L("这一步"), [L("会议软件"), L("扬声器"), L("知了：字幕和纪要")], True), True, True, 0)
+        sources.pack_start(self._source(L("对方的声音"), L("这一步"), [L("会议软件"), L("扬声器"), L("Katydid：字幕和纪要")], True), True, True, 0)
         sources.pack_start(self._source(L("你的声音 · 麦克风"), L("第 4 步再用"), [L("麦克风"), L("同声传译"), L("线上的人听到译文")], False), True, True, 0)
         self.page.pack_start(ui.gap(sources, 12), False, False, 0)
         self.sources = sources
@@ -537,7 +537,7 @@ class Onboarding(Gtk.Window):
         row.pack_start(ui.icon("dialog-warning-symbolic", 16), False, False, 0)
         row.get_children()[0].set_valign(Gtk.Align.START)
         ui.classes(row.get_children()[0], "link")
-        row.pack_start(ui.vbox(2, ui.text(L("测试声音放了，但知了没听到"), 14, "ink", bold=True, wrap=False),
+        row.pack_start(ui.vbox(2, ui.text(L("测试声音放了，但Katydid没听到"), 14, "ink", bold=True, wrap=False),
                                ui.text(L("看看声音是不是从别的设备出来（比如 HDMI 显示器），或被静音了。"), 13, "ink", width_chars=50)),
                        True, True, 0)
         if "GNOME" in os.environ.get("XDG_CURRENT_DESKTOP", "").upper() and shutil.which("gnome-control-center"):
@@ -659,7 +659,7 @@ class Onboarding(Gtk.Window):
         self.page.pack_start(ui.gap(head, 24), False, False, 0)
         if not on:
             row = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=14, homogeneous=True)
-            for title, detail, action in ((L("要，现在设置"), L("约 1 分钟，会建一个“知了 麦克风”，不用装驱动"), self._speak_yes),
+            for title, detail, action in ((L("要，现在设置"), L("约 1 分钟，会建一个“Katydid 麦克风”，不用装驱动"), self._speak_yes),
                                           (L("先不用"), L("以后在设置 › 同声传译里打开"), lambda: self.go(DONE))):
                 b = Gtk.Button()
                 b.add(ui.pad(ui.vbox(8, ui.text(title, 16, "ink", bold=True, wrap=False), ui.text(detail, 13, "secondary", width_chars=30)), 22))
@@ -670,7 +670,7 @@ class Onboarding(Gtk.Window):
             self._back()
             return
         made = app.room.on
-        mic_state = self._done_mark(L("已建好")) if made else ui.text(L("没能建好知了麦克风"), 13, "warn", wrap=False)
+        mic_state = self._done_mark(L("已建好")) if made else ui.text(L("没能建好Katydid麦克风"), 13, "warn", wrap=False)
         keys = gnome_shortcut("speak")
         if keys:
             key_state = self._done_mark(L("已添加"))
@@ -678,9 +678,9 @@ class Onboarding(Gtk.Window):
             key_state = ui.text(L("在系统的键盘设置里绑定"), 12, "secondary", wrap=False)
         else:
             key_state = ui.button(L("添加这个快捷键"), self._add_shortcut, "outline midbtn")
-        self._card(self._row(None, L("知了 麦克风"), L("译文从这里传给会议软件，不用安装驱动"), mic_state),
+        self._card(self._row(None, L("Katydid 麦克风"), L("译文从这里传给会议软件，不用安装驱动"), mic_state),
                    self._row(None, L("开始 / 停止说的快捷键"), L("在任何窗口里都能用"), key_state), gap=22)
-        tip = ui.text(L("在会议软件里把麦克风选成“知了 麦克风”（或“默认”），并戴上耳机：外放时对方的声音会被当成你说的。"),
+        tip = ui.text(L("在会议软件里把麦克风选成“Katydid 麦克风”（或“默认”），并戴上耳机：外放时对方的声音会被当成你说的。"),
                       13, "ink", width_chars=80)
         self.page.pack_start(ui.gap(ui.panel(ui.pad(tip, 12, 16), "endingstrip"), 14), False, False, 0)
         if self.speak_setup:
@@ -722,7 +722,7 @@ class Onboarding(Gtk.Window):
 
     def _done_step(self) -> None:
         tray = self.app.tray is not None
-        self._title(L("好了，知了在顶栏") if tray else L("好了，可以开始了"),
+        self._title(L("好了，Katydid在顶栏") if tray else L("好了，可以开始了"),
                     L("接下来会打开会议记录窗口，之后从右上角的图标找到它。") if tray
                     else L("接下来会打开会议记录窗口；开会时在这里点“开始听”。"))
         if tray:
@@ -739,7 +739,7 @@ class Onboarding(Gtk.Window):
                                                     ui.text(sub, 12, "tertiary", width_chars=22)), 16), "tipcard"), True, True, 0)
         self.page.pack_start(ui.gap(tips, 24), False, False, 0)
         if not tray:
-            note = ui.text(L("顶栏没有知了的图标？装上 AppIndicator 扩展，就能从顶栏打开知了。"), 12, "secondary", wrap=False)
+            note = ui.text(L("顶栏没有Katydid的图标？装上 AppIndicator 扩展，就能从顶栏打开Katydid。"), 12, "secondary", wrap=False)
             self.page.pack_start(ui.gap(note, 18), False, False, 0)
         self.footer.pack_start(Gtk.Box(), True, True, 0)
         self.footer.pack_end(self._primary(L("开始使用"), lambda: self.go(DONE + 1), arrow=False), False, False, 0)

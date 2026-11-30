@@ -13,7 +13,7 @@
 "会议" = "Riunione";
 "M月d日 HH:mm" = "d MMM HH:mm";
 "M月d日" = "d MMM";
-/* The redesign (canvas 知了 Linux 版界面重设计); copy polished and translated with gemini-4-argon, reviewed. */
+/* The redesign (canvas Katydid Linux 版界面重设计); copy polished and translated with gemini-4-argon, reviewed. */
 "系统声音中断" = "Audio di sistema interrotto";
 "共享屏幕时此窗口可见" = "Visibile nella condivisione schermo";
 "隐藏纪要（继续听）" = "Nascondi note (continua ad ascoltare)";
@@ -41,29 +41,29 @@
 "已删除“%@”" = "Eliminato \"%@\"";
 "更换…" = "Cambia…";
 "获取 Ling key" = "Ottieni Ling key";
-"重启知了后生效" = "Ha effetto dopo il riavvio di Katydid";
-"Linux 下共享屏幕时对方能看到纪要窗。共享前点它右上角的 × 隐藏，知了会继续听。" = "Su Linux, la finestra delle note è visibile quando condividi lo schermo. Fai clic su × in alto a destra per nasconderla prima di condividere; Katydid continuerà ad ascoltare.";
+"重启Katydid后生效" = "Ha effetto dopo il riavvio di Katydid";
+"Linux 下共享屏幕时对方能看到纪要窗。共享前点它右上角的 × 隐藏，Katydid会继续听。" = "Su Linux, la finestra delle note è visibile quando condividi lo schermo. Fai clic su × in alto a destra per nasconderla prima di condividere; Katydid continuerà ad ascoltare.";
 "正在听时" = "Durante l'ascolto";
 "悬浮窗" = "Finestra mobile";
 "登录后在顶栏待命" = "Rimani nella barra superiore all'accesso";
 "打开记录文件夹" = "Apri cartella riunioni";
 "打开会议记录" = "Apri Riunioni";
 "没能开始听" = "Impossibile avviare l'ascolto";
-"知了 · 系统声音" = "Katydid · Audio di sistema";
+"Katydid · 系统声音" = "Katydid · Audio di sistema";
 "开始 / 结束听的快捷键" = "Scorciatoia avvia / ferma ascolto";
 "在系统的键盘设置里，把命令 %@ 绑到一个按键" = "Nelle impostazioni tastiera di sistema, assegna il comando %@ a un tasto";
 "添加" = "Aggiungi";
 "在任何窗口里都能用" = "Funziona da qualsiasi finestra";
 /* 同声传译 */
-"没能建好知了麦克风" = "Impossibile configurare il microfono Katydid";
+"没能建好Katydid麦克风" = "Impossibile configurare il microfono Katydid";
 "停止说" = "Smetti di parlare";
 "开始说" = "Inizia a parlare";
-"知了 · 给会议的声音" = "Katydid · Voce per la riunione";
-"知了 麦克风" = "Microfono Katydid";
+"Katydid · 给会议的声音" = "Katydid · Voce per la riunione";
+"Katydid 麦克风" = "Microfono Katydid";
 "开始 / 停止说的快捷键" = "Scorciatoia inizia / smetti di parlare";
-"你说的话翻译后，用“知了 麦克风”传给线上的人" = "Ciò che dici viene tradotto e inviato online tramite “Microfono Katydid”";
+"你说的话翻译后，用“Katydid 麦克风”传给线上的人" = "Ciò che dici viene tradotto e inviato online tramite “Microfono Katydid”";
 "和字幕一样（%@）" = "Come i sottotitoli (%@)";
-"在会议软件里把麦克风选成“知了 麦克风”（或“默认”），并戴上耳机：外放时对方的声音会被当成你说的。" = "Nell'app di riunione scegli “Microfono Katydid” (o “Predefinito”) come microfono e indossa le cuffie: con gli altoparlanti la loro voce verrà presa per la tua.";
+"在会议软件里把麦克风选成“Katydid 麦克风”（或“默认”），并戴上耳机：外放时对方的声音会被当成你说的。" = "Nell'app di riunione scegli “Microfono Katydid” (o “Predefinito”) come microfono e indossa le cuffie: con gli altoparlanti la loro voce verrà presa per la tua.";
 "这种语言还没有可用的声音" = "Nessuna voce disponibile per questa lingua";
 "对方在说话时说的，没有说出去" = "Detto mentre parlavano gli altri, quindi non inviato";
 "你说：%@" = "Hai detto: %@";
@@ -73,27 +73,27 @@
 "和对方同时说的话也会传出去" = "Viene inviato anche ciò che dici mentre parlano";
 "按声音标出说话人 1、2…，只在这台电脑上处理" = "Etichetta Interlocutore 1, 2… dalla voce, solo su questo computer";
 "这个版本缺少声纹组件，暂时用不了" = "Questa versione non include il modulo impronta vocale, quindi non è disponibile";
-/* Onboarding and 结束会议 (canvas 知了 Linux · 补齐 Mac); the last two override the Mac's, which say Mac. */
+/* Onboarding and 结束会议 (canvas Katydid Linux · 补齐 Mac); the last two override the Mac's, which say Mac. */
 "接上 Ling" = "Collega Ling";
 "点一下“开始说”或按快捷键说%@，线上的人听到翻译后的语音。" = "Fai clic su “Inizia a parlare” o premi la scorciatoia e parla in %@; chi è online sentirà la traduzione.";
-"约 1 分钟，会建一个“知了 麦克风”，不用装驱动" = "Circa un minuto; crea un “Microfono Katydid”, nessun driver da installare";
+"约 1 分钟，会建一个“Katydid 麦克风”，不用装驱动" = "Circa un minuto; crea un “Microfono Katydid”, nessun driver da installare";
 "已建好" = "Pronto";
 "已添加" = "Aggiunto";
 "在系统的键盘设置里绑定" = "Assegnalo nelle impostazioni tastiera di sistema";
 "添加这个快捷键" = "Aggiungi questa scorciatoia";
 "译文从这里传给会议软件，不用安装驱动" = "La traduzione arriva all'app di riunione da qui; nessun driver necessario";
-"好了，知了在顶栏" = "Tutto pronto. Katydid è nella barra superiore";
+"好了，Katydid在顶栏" = "Tutto pronto. Katydid è nella barra superiore";
 "好了，可以开始了" = "Tutto pronto";
 "接下来会打开会议记录窗口；开会时在这里点“开始听”。" = "Ora si aprirà la finestra Riunioni; durante una riunione fai clic su “Inizia ascolto”.";
 "开会时点“开始听”" = "Fai clic su “Inizia ascolto” in riunione";
 "按 %@ 说话" = "Premi %@ per parlare";
 "点纪要窗的麦克风说话" = "Fai clic sul microfono nella finestra delle note per parlare";
-"顶栏没有知了的图标？装上 AppIndicator 扩展，就能从顶栏打开知了。" = "Nessuna icona Katydid nella barra superiore? Installa l'estensione AppIndicator per aprire Katydid da lì.";
+"顶栏没有Katydid的图标？装上 AppIndicator 扩展，就能从顶栏打开Katydid。" = "Nessuna icona Katydid nella barra superiore? Installa l'estensione AppIndicator per aprire Katydid da lì.";
 "活动" = "Attività";
-"让知了听到电脑里的声音" = "Consenti a Katydid di ascoltare il computer";
+"让Katydid听到电脑里的声音" = "Consenti a Katydid di ascoltare il computer";
 "同声传译的声音" = "Voce dell'interpretariato";
 "连不上 Ling，检查网络或代理" = "Impossibile raggiungere Ling; controlla rete o proxy";
-"请先用 install.sh 安装知了" = "Installa prima Katydid con install.sh";
+"请先用 install.sh 安装Katydid" = "Installa prima Katydid con install.sh";
 "已更新到 %@" = "Aggiornato a %@";
 "安装没有完成" = "Installazione non completata";
 "没能更新到 %@，还是原来的版本" = "Impossibile aggiornare a %@; rimani alla versione precedente";
@@ -101,8 +101,8 @@
 "会议结束后安装" = "si installa a fine riunione";
 
 /* First run: 还差几步, the test sound, the two sounds */
-"知了还在顶栏" = "Katydid è ancora nella barra superiore";
-"从右上角的知了图标打开会议记录，或开始听。" = "Apri le riunioni o avvia l'ascolto dall'icona in alto a destra.";
+"Katydid还在顶栏" = "Katydid è ancora nella barra superiore";
+"从右上角的Katydid图标打开会议记录，或开始听。" = "Apri le riunioni o avvia l'ascolto dall'icona in alto a destra.";
 "会议里对方说的话从电脑放出来，字幕和纪要都从这里来。不用麦克风，也不用授权。" = "Ciò che gli altri dicono in riunione esce dal computer; sottotitoli e note arrivano da lì. Nessun microfono né autorizzazione richiesta.";
 "电脑播放的声音" = "Audio riprodotto dal computer";
 "放一段测试声音" = "Riproduci suono di prova";
@@ -112,18 +112,18 @@
 "这一步" = "Questo passaggio";
 "会议软件" = "App di riunione";
 "扬声器" = "Altoparlanti";
-"知了：字幕和纪要" = "Katydid: sottotitoli e note";
+"Katydid：字幕和纪要" = "Katydid: sottotitoli e note";
 "你的声音 · 麦克风" = "La tua voce · microfono";
 "第 4 步再用" = "Usato al passaggio 4";
 "线上的人听到译文" = "Chi è online sente la traduzione";
 "%@ · 只听声音，不录屏幕画面" = "%@ · Solo audio, mai lo schermo";
-"测试声音放了，但知了没听到" = "Il suono di prova è stato riprodotto, ma Katydid non l'ha sentito";
+"测试声音放了，但Katydid没听到" = "Il suono di prova è stato riprodotto, ma Katydid non l'ha sentito";
 "看看声音是不是从别的设备出来（比如 HDMI 显示器），或被静音了。" = "Controlla se l'audio esce da un altro dispositivo (es. un monitor HDMI) o è disattivato.";
 "打开声音设置" = "Apri Impostazioni audio";
 "还差 %@ 步" = "Ancora %@";
 "继续设置" = "Continua configurazione";
 "还差 %@ 步就能用" = "Quasi pronto: ancora %@";
-"知了把电脑里放出来的会议声音变成字幕和纪要。" = "Katydid trasforma l'audio delle riunioni riprodotto dal computer in sottotitoli e note.";
+"Katydid把电脑里放出来的会议声音变成字幕和纪要。" = "Katydid trasforma l'audio delle riunioni riprodotto dal computer in sottotitoli e note.";
 "按 %@ 说话，线上的人听到翻译后的声音" = "Premi %@ per parlare; chi è online sente la tua voce tradotta";
 "点纪要窗的麦克风说话，线上的人听到翻译后的声音" = "Fai clic sul microfono nella finestra delle note per parlare; chi è online sente la tua voce tradotta";
 "只存在这台电脑上（只有你的账户能读）" = "Conservata solo su questo computer (leggibile solo dal tuo account)";
@@ -134,7 +134,7 @@
 "一段 9 秒的英文会议，字幕和纪要一句句出来" = "Una riunione di 9 secondi in inglese, con sottotitoli e note in diretta";
 "可选" = "Facoltativo";
 "以后再说" = "Non ora";
-"关掉窗口后，知了在顶栏右上角" = "Dopo aver chiuso, Katydid resta nella barra superiore";
+"关掉窗口后，Katydid在顶栏右上角" = "Dopo aver chiuso, Katydid resta nella barra superiore";
 
 /* AI 服务: other services than Ling */
 "连不上 %@" = "Impossibile connettersi a %@";
@@ -176,15 +176,15 @@
 "%lld 天前开会时用过" = "usato in una riunione %lld giorni fa";
 "文字 %@ 秒" = "testo %@ s";
 "听 %@ 秒" = "ascolto %@ s";
-"知了 · 会议室" = "Katydid · In sala";
+"Katydid · 会议室" = "Katydid · In sala";
 "正在用麦克风听会议室，有人说话后约 3 秒出字幕" = "In ascolto della sala tramite microfono. I sottotitoli appaiono circa 3 s dopo la voce";
 "戴着蓝牙耳机时，自动用电脑自带的麦克风" = "Con cuffie Bluetooth, Auto usa il microfono del computer";
-"知了 · 防回声" = "Katydid · Cancellazione eco";
+"Katydid · 防回声" = "Katydid · Cancellazione eco";
 "电脑和会议室" = "Computer + In sala";
 "电脑里放出来的" = "Riprodotto dal computer";
 /* The proxy hint for GNOME's proxy (proxy.py). */
 "代理 %@ 没有回应。打开代理软件，或在 设置 › 网络 › 网络代理 里改正。" = "Il proxy %@ non risponde. Apri la tua app proxy o correggilo in Impostazioni › Rete › Proxy di rete.";
-"系统代理设成了“自动”，知了用不了。在 设置 › 网络 › 网络代理 里改成“手动”。" = "Il proxy di sistema è impostato su Automatico e Katydid non può usarlo. Impostalo su Manuale in Impostazioni › Rete › Proxy di rete.";
+"系统代理设成了“自动”，Katydid用不了。在 设置 › 网络 › 网络代理 里改成“手动”。" = "Il proxy di sistema è impostato su Automatico e Katydid non può usarlo. Impostalo su Manuale in Impostazioni › Rete › Proxy di rete.";
 /* An update that failed and couldn't open the browser either (updater.py): the address to open. */
 "没能自动更新：%@。请在浏览器里打开 %@ 下载" = "Impossibile aggiornare automaticamente: %@. Apri %@ in un browser per scaricarlo";
 /* The Mac's 改用%@重新整理 with spaces around the language (notes_window.py); same translations. */

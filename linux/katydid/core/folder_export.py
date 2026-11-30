@@ -17,7 +17,7 @@ DENIED = "denied"
 MISSING = "missing"
 FAILED = "failed"
 
-PROBE = ".cicada-check"
+PROBE = ".katydid-check"
 
 _BANNED = set('/\\:*?"<>|#^[]')
 
@@ -188,8 +188,8 @@ def documents_dir() -> str:
 def default_folder(vaults=None, documents: str | None = None) -> str:
     vaults = all_vaults() if vaults is None else vaults
     if vaults:
-        return os.path.join(vaults[0], "Cicada")
-    return os.path.join(documents or documents_dir(), "Cicada")
+        return os.path.join(vaults[0], "Katydid")
+    return os.path.join(documents or documents_dir(), "Katydid")
 
 
 def short_path(folder: str) -> str:
@@ -236,7 +236,7 @@ def probe(folder: str) -> tuple | None:
 
 def write_atomic(path: str, data: bytes) -> None:
     folder = os.path.dirname(path)
-    tmp = os.path.join(folder, ".cicada-%s.tmp" % secrets.token_hex(4))
+    tmp = os.path.join(folder, ".katydid-%s.tmp" % secrets.token_hex(4))
     try:
         with open(tmp, "xb") as f:
             f.write(data)

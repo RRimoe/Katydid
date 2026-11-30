@@ -69,7 +69,7 @@ class Updates:
         return updates.last_checked()
 
     def start(self) -> None:
-        if Paths.dev and not os.environ.get("CICADA_UPDATE_FEED"):
+        if Paths.dev and not os.environ.get("KATYDID_UPDATE_FEED"):
             return
         self.started = True
         self._run_check(manual=False)
@@ -124,7 +124,7 @@ class Updates:
             self.app.changed()
             return
         if updates.install_root() is None:
-            self._fail(L("请先用 install.sh 安装知了"), u)
+            self._fail(L("请先用 install.sh 安装Katydid"), u)
             return
         self.installing, self.failure, self.progress = True, None, 0.0
         self.app.changed()
@@ -173,7 +173,7 @@ class Updates:
         if not updates.should_notify(u.version, updates.notified(), busy):
             return
         updates.remember_notified(u.version)
-        n = Gio.Notification.new(LF("知了有新版本 %@", u.version))
+        n = Gio.Notification.new(LF("Katydid有新版本 %@", u.version))
         n.set_body(L("点按安装，完成后自动重新打开"))
         n.set_default_action("app.install-update")
         n.add_button(L("更新说明"), "app.update-notes")

@@ -16,7 +16,7 @@ class NotesWindow(Gtk.Window):
     def __init__(self, app):
         super().__init__(type=Gtk.WindowType.TOPLEVEL)
         self.app = app
-        self.set_title(L("知了"))
+        self.set_title(L("Katydid"))
         self.set_decorated(False)
         self.set_keep_above(True)
         self.set_accept_focus(False)
@@ -24,7 +24,7 @@ class NotesWindow(Gtk.Window):
         self.set_skip_taskbar_hint(True)
         self.set_skip_pager_hint(True)
         self.set_type_hint(Gdk.WindowTypeHint.NOTIFICATION)
-        self.set_wmclass("cicada", "Cicada")
+        self.set_wmclass("katydid", "Katydid")
         screen = self.get_screen()
         visual = screen.get_rgba_visual()
         if visual is not None and screen.is_composited():
@@ -262,7 +262,7 @@ class NotesWindow(Gtk.Window):
             t = ui.text(clock((datetime.now(timezone.utc) - session.startedAt).total_seconds()), 13, "tertiary", wrap=False, ellipsize=False)
             h.pack_start(t, False, False, 0)
         else:
-            h.pack_start(ui.text(L("知了"), 13, "ink", bold=True, wrap=False, ellipsize=False), False, False, 2)
+            h.pack_start(ui.text(L("Katydid"), 13, "ink", bold=True, wrap=False, ellipsize=False), False, False, 2)
         h.pack_end(ui.icon_button("window-close-symbolic", L("隐藏纪要（继续听）") if not self.subtitles else L("隐藏字幕条（继续听）"),
                                   self.hide, focus=False), False, False, 0)
         if listen.listening:

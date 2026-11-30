@@ -10,14 +10,14 @@ from types import SimpleNamespace
 
 from test_core import Base, Fake, Player, client, concat, reply, silence, sse, tone
 
-from cicada.core import jsonfmt
-from cicada.core import voice_reference as vref
-from cicada.core import voices as voicemod
-from cicada.core.audio import PcmAudioSource
-from cicada.core.ling import LingClient, StreamResponse
-from cicada.core.settings import AppSettings
-from cicada.core.speak import SpeakEngine
-from cicada.core.translator import Translator
+from katydid.core import jsonfmt
+from katydid.core import voice_reference as vref
+from katydid.core import voices as voicemod
+from katydid.core.audio import PcmAudioSource
+from katydid.core.ling import LingClient, StreamResponse
+from katydid.core.settings import AppSettings
+from katydid.core.speak import SpeakEngine
+from katydid.core.translator import Translator
 
 PASSAGE = "大家好，我是这次会议的主持人。今天我们主要讨论新产品的上线计划，包括时间安排、测试范围和市场推广。"
 
@@ -102,7 +102,7 @@ class Pace(unittest.TestCase):
 
     def test_kept_without_its_silence(self):
         home = __import__("tempfile").mkdtemp()
-        from cicada.core.support import Paths
+        from katydid.core.support import Paths
         Paths.home_override = home
         try:
             vref.save(concat(tone(11), silence(1)), PASSAGE)

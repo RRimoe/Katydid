@@ -6,7 +6,7 @@ import unittest
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
-from cicada.core.meeting_end import END, OFF, PROMPT, Config, MeetingEndWatch, Pending, Reason, parse_source_outputs  # noqa: E402
+from katydid.core.meeting_end import END, OFF, PROMPT, Config, MeetingEndWatch, Pending, Reason, parse_source_outputs  # noqa: E402
 
 T0 = 1_000_000.0
 ZOOM = {"zoom": "Zoom"}
@@ -126,7 +126,7 @@ Source Output #122
 \t\tapplication.process.binary = "firefox"
 Source Output #123
 \tProperties:
-\t\tapplication.name = "cicada"
+\t\tapplication.name = "katydid"
 \t\tapplication.process.id = "777"
 \t\tapplication.process.binary = "python3"
 Source Output #124
@@ -147,9 +147,9 @@ class MicStreamTests(unittest.TestCase):
 class HeardWordsTests(unittest.TestCase):
     def test_words_fire_on_new_and_grown_lines_only(self):
         import tempfile
-        from cicada.core.models import TranscriptLine
-        from cicada.core.session_store import SessionStore
-        from cicada.core.support import Paths
+        from katydid.core.models import TranscriptLine
+        from katydid.core.session_store import SessionStore
+        from katydid.core.support import Paths
         Paths.home_override = tempfile.mkdtemp()
         Paths.log_override = os.path.join(Paths.home_override, "debug.log")
         self.addCleanup(lambda: (setattr(Paths, "home_override", None), setattr(Paths, "log_override", None)))

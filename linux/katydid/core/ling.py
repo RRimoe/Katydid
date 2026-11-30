@@ -798,7 +798,7 @@ class LingClient:
                 yield b
 
     def _headers(self, k: str, url: str | None = None) -> dict:
-        h = {"Content-Type": "application/json", "User-Agent": "Cicada-Linux/0.1"}
+        h = {"Content-Type": "application/json", "User-Agent": "Katydid-Linux/0.1"}
         if k:
             h["Authorization"] = "Bearer " + k
         elif url and is_local(url) and self.config().provider.id == "katydid-local":

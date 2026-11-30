@@ -141,7 +141,7 @@ def message(code: str) -> str:
     if code in ("rate_limited", "too_many_shares"):
         return L("分享得太频繁了，请稍后再试。")
     return L({"review_unavailable": "敏感内容检查暂时不可用，没有检查就不会分享。请稍后再试。",
-              "sharing_off": "分享功能暂时关闭了。", "update_required": "请先更新知了。",
+              "sharing_off": "分享功能暂时关闭了。", "update_required": "请先更新Katydid。",
               "too_large": "这场会议太长，可以只分享纪要。", "bad_document": "这场会议没有可分享的内容。",
               "network": "连不上 cicada.indaloop.app，请检查网络。"}.get(code, "服务器出了问题，请稍后再试。"))
 
@@ -336,7 +336,7 @@ class Options:
 class ShareClient:
     def __init__(self, transport=http, base: str | None = None, platform: str = "linux", version: str | None = None):
         self.transport = transport
-        self.base = (base or os.environ.get("CICADA_SHARE_SERVER") or BASE).rstrip("/")
+        self.base = (base or os.environ.get("KATYDID_SHARE_SERVER") or BASE).rstrip("/")
         self.platform = platform
         self.version = version or _version()
 
@@ -384,7 +384,7 @@ class ShareClient:
 
     def _send(self, method: str, path: str, body: bytes | None, headers: dict, signer) -> tuple:
         h = {"Content-Type": "application/json", "X-Cicada-Client": "%s/%s" % (self.platform, self.version),
-             "User-Agent": "Cicada-Linux", **headers}
+             "User-Agent": "Katydid-Linux", **headers}
         if signer is not None:
             seed, device = signer
             t = str(int(time.time()))

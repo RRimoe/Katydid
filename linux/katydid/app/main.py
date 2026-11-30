@@ -28,7 +28,7 @@ from ..core.session_store import SessionStore  # noqa: E402
 from ..core.settings import AppSettings  # noqa: E402
 from ..core.sidecar import SidecarClient  # noqa: E402
 from ..core.strings import L, LF  # noqa: E402
-from ..core.support import Log, Paths, clock, english_name  # noqa: E402
+from ..core.support import Log, Paths, clock, english_name, migrate_legacy  # noqa: E402
 from ..core.translator import Translator  # noqa: E402
 from . import debug, tray, ui  # noqa: E402
 from . import capture  # noqa: E402
@@ -45,14 +45,14 @@ def resource_dirs() -> list:
 
 
 def icon_path() -> str | None:
-    for p in (os.path.join(ROOT, "cicada.svg"), os.path.join(ROOT, "..", "site", "icon.svg")):
+    for p in (os.path.join(ROOT, "katydid.svg"), os.path.join(ROOT, "..", "site", "icon.svg")):
         if os.path.isfile(p):
             return os.path.abspath(p)
     return None
 
 
 def sample_path() -> str | None:
-    for p in (os.path.join(ROOT, "sample.wav"), os.path.join(ROOT, "build", "cicada-linux", "sample.wav")):
+    for p in (os.path.join(ROOT, "sample.wav"), os.path.join(ROOT, "build", "katydid-linux", "sample.wav")):
         if os.path.isfile(p):
             return p
     return None
@@ -120,7 +120,7 @@ class Controller:
         self.onboarding = None
         self.tray = None
         self._queued = False
-        self.launcher = os.path.join(ROOT, "bin", "cicada")
+        self.launcher = os.path.join(ROOT, "bin", "katydid")
         self.end_watch = None
         self.ending = None
         self.auto_ended = False
@@ -190,7 +190,7 @@ class Controller:
         if not folder:
             return
         n = Gio.Notification.new(L("纪要没存到文件夹"))
-        n.set_body(LF("知了没有权限写入 %@。点按去设置", short_path(folder)))
+        n.set_body(LF("Katydid没有权限写入 %@。点按去设置", short_path(folder)))
         n.set_default_action("app.folder-settings")
         self.application.send_notification("folder-export", n)
         Log.d("folder export: notified denied")
@@ -224,8 +224,9 @@ class Controller:
             GLib.unix_signal_add(GLib.PRIORITY_DEFAULT, sig, self._signalled, sig)
         if Paths.dev:
             debug.start(self)
-        from .settings_window import refresh_autostart
+        from .settings_window import migrate_shortcuts, refresh_autostart
         refresh_autostart(self.launcher)
+        migrate_shortcuts(self.launcher)
         if self.settings.aiProvider == "katydid-local":
             threading.Thread(target=self.ensure_sidecar, daemon=True).start()
         elif self.settings.onboarded and self.ling.has_key:
@@ -390,8 +391,8 @@ class Controller:
             return
         self.settings.trayHintShown = True
         self.settings.save()
-        n = Gio.Notification.new(L("知了还在顶栏"))
-        n.set_body(L("从右上角的知了图标打开会议记录，或开始听。"))
+        n = Gio.Notification.new(L("Katydid还在顶栏"))
+        n.set_body(L("从右上角的Katydid图标打开会议记录，或开始听。"))
         self.application.send_notification("still-here", n)
 
     def set_ai_provider(self, provider: str) -> None:
@@ -501,7 +502,7 @@ class Controller:
             return self.forced_room_mic
         inputs = roommic.parse_sources(capture.sources_text())
         default = capture.default_source()
-        if default == "cicada_mic":
+        if default == "katydid_mic":
             default = self.room.real_mic
         picked = roommic.pick(default, inputs, self.settings.roomMic)
         if picked is None and not inputs:
@@ -515,7 +516,7 @@ class Controller:
         if self.settings.listenSource == "room":
             mic = self.room_mic()
             if mic is not None:
-                return SystemAudio(mic, L("知了 · 会议室")), "room"
+                return SystemAudio(mic, L("Katydid · 会议室")), "room"
             Log.d("room mic: none, listening to the computer instead")
         return SystemAudio(), "system"
 
@@ -547,11 +548,11 @@ class Controller:
             return None
         default = capture.default_source()
         bt = [i.name for i in roommic.parse_sources(capture.sources_text()) if i.bluetooth]
-        self.headset_default = (self.room.real_mic if default == "cicada_mic" else default) in bt
+        self.headset_default = (self.room.real_mic if default == "katydid_mic" else default) in bt
         cancelled = self.echo.create(mic) if self.room_echo_cancel else None
         if cancelled is None:
             Log.d("hybrid: the room mic, gated while the computer plays speech that reaches it")
-        source = SystemAudio(cancelled or mic, L("知了 · 会议室"))
+        source = SystemAudio(cancelled or mic, L("Katydid · 会议室"))
         source.on_ended = self._room_lost
         return source, cancelled is None
 
@@ -841,7 +842,7 @@ class Controller:
             return
         if not self.settings.speakEnabled or not self.room.on:
             if not self.set_speak_enabled(True):
-                self.speak.problem = L("没能建好知了麦克风")
+                self.speak.problem = L("没能建好Katydid麦克风")
                 self.changed()
                 return
         real = self.room.real_mic
@@ -1012,14 +1013,14 @@ class Controller:
 
 class App(Gtk.Application):
     def __init__(self):
-        super().__init__(application_id="com.wquguru.cicada.dev" if Paths.dev else "com.wquguru.cicada",
+        super().__init__(application_id="com.rrimoe.katydid.dev" if Paths.dev else "com.rrimoe.katydid",
                          flags=Gio.ApplicationFlags.FLAGS_NONE)
         self.controller = None
 
     def do_startup(self):
         Gtk.Application.do_startup(self)
         self.hold()
-        GLib.set_application_name(L("知了"))
+        GLib.set_application_name(L("Katydid"))
         self.controller = Controller(self)
         toggle = Gio.SimpleAction.new("toggle", None)
         toggle.connect("activate", lambda *_: self.controller.request_stop())
@@ -1057,7 +1058,10 @@ def main(argv=None) -> int:
     if "--dev" in argv:
         Paths.dev = True
         argv.remove("--dev")
-    GLib.set_prgname("cicada")
+    moved = migrate_legacy()
+    if moved:
+        Log.d("app: copied the data of the earlier name to %s" % ", ".join(moved))
+    GLib.set_prgname("katydid")
     app = App()
     if "--background" in argv:
         argv.remove("--background")

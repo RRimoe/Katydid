@@ -10,10 +10,10 @@ from unittest import mock
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.dirname(HERE))
 
-from cicada.core import sidecar  # noqa: E402
-from cicada.core.ling import AIKey, LingClient, Response  # noqa: E402
-from cicada.core.settings import AppSettings  # noqa: E402
-from cicada.core.support import Paths  # noqa: E402
+from katydid.core import sidecar  # noqa: E402
+from katydid.core.ling import AIKey, LingClient, Response  # noqa: E402
+from katydid.core.settings import AppSettings  # noqa: E402
+from katydid.core.support import Paths  # noqa: E402
 
 TOKEN = "ab" * 32
 
@@ -30,7 +30,7 @@ class Headers:
 class Token(unittest.TestCase):
     def setUp(self):
         self.dir = tempfile.mkdtemp(prefix="katydid-sidecar-")
-        self.home = tempfile.mkdtemp(prefix="cicada-sidecar-")
+        self.home = tempfile.mkdtemp(prefix="katydid-sidecar-")
         Paths.home_override = self.home
         Paths.log_override = os.path.join(self.home, "debug.log")
         self.env = mock.patch.dict(os.environ, {"KATYDID_DATA_DIR": self.dir})

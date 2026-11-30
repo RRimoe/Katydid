@@ -7,8 +7,8 @@ import unittest
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.dirname(HERE))
 
-from cicada.core import transcript_search as ts  # noqa: E402
-from cicada.core.models import NoteTerm, TranscriptLine  # noqa: E402
+from katydid.core import transcript_search as ts  # noqa: E402
+from katydid.core.models import NoteTerm, TranscriptLine  # noqa: E402
 
 
 def line(id_, src, dst=None):

@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
-"""Drives the running dev build through its control socket (cicada/app/debug.py has the commands):
-  cicadactl state | start | stop | feed <wav> | sample | view notes|subtitles | show records|notes|settings|onboarding
+"""Drives the running dev build through its control socket (katydid/app/debug.py has the commands):
+  katydidctl state | start | stop | feed <wav> | sample | view notes|subtitles | show records|notes|settings|onboarding
             target <code> | key-reload | windows | quit | dock [on|off] | close records
             calls <program=name,…>|none|real | realcalls | endtimes <silence> <countdown> <grace>|off | endkeep
             notes-tab notes|transcript | notes-search <text> | notes-wide on|off | onboarding-step <n> | settings-scroll <0-1>
@@ -21,7 +21,7 @@ import sys
 if len(sys.argv) < 2:
     print(__doc__)
     sys.exit(2)
-path = os.path.join(os.environ.get("XDG_RUNTIME_DIR") or "/tmp", "cicada-dev.sock")
+path = os.path.join(os.environ.get("XDG_RUNTIME_DIR") or "/tmp", "katydid-dev.sock")
 args = sys.argv[1:]
 if args[0] == "feed" and len(args) > 1:
     args[1] = os.path.abspath(args[1])

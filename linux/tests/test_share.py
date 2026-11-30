@@ -14,9 +14,9 @@ sys.path.insert(0, os.path.dirname(HERE))
 REPO = os.path.dirname(os.path.dirname(HERE))
 FIXTURES = os.path.join(REPO, "Tests", "fixtures", "share")
 
-from cicada.core import ed25519, share, strings  # noqa: E402
-from cicada.core.models import Session, TranscriptLine  # noqa: E402
-from cicada.core.support import Paths  # noqa: E402
+from katydid.core import ed25519, share, strings  # noqa: E402
+from katydid.core.models import Session, TranscriptLine  # noqa: E402
+from katydid.core.support import Paths  # noqa: E402
 
 
 def session() -> Session:
@@ -136,7 +136,7 @@ class FakeServer:
         self.reply = None
 
     def __call__(self, method, url, body, headers):
-        path = url.split("cicada.test", 1)[1]
+        path = url.split("katydid.test", 1)[1]
         self.calls.append((method, path, headers))
         if path == "/api/v1/devices":
             o = json.loads(body)
@@ -161,7 +161,7 @@ class FakeServer:
         if self.reply is not None:
             return self.reply
         if method == "POST":
-            return 201, json.dumps({"id": "A" * 22, "url": "https://cicada.test/s/" + "A" * 22, "token": "tok",
+            return 201, json.dumps({"id": "A" * 22, "url": "https://katydid.test/s/" + "A" * 22, "token": "tok",
                                     "expiresAt": 1900000000}).encode()
         if method == "DELETE":
             return 204, b""
@@ -174,7 +174,7 @@ class ShareClientTests(unittest.TestCase):
         self.dir = tempfile.mkdtemp()
         Paths.home_override = self.dir
         self.server = FakeServer()
-        self.client = share.ShareClient(transport=self.server, base="https://cicada.test", version="1.5.1")
+        self.client = share.ShareClient(transport=self.server, base="https://katydid.test", version="1.5.1")
 
     def tearDown(self):
         Paths.home_override = None
@@ -222,7 +222,7 @@ class ShareClientTests(unittest.TestCase):
     def test_network_failure(self):
         def down(*_):
             raise share.Failure("network")
-        c = share.ShareClient(transport=down, base="https://cicada.test")
+        c = share.ShareClient(transport=down, base="https://katydid.test")
         self.assertEqual("network", c.share(session(), share.Options()).code)
 
 

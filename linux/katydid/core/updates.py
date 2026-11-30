@@ -21,7 +21,7 @@ from .support import Log, Paths
 FEED = "https://api.github.com/repos/RRimoe/Katydid/releases?per_page=20"
 EVERY = 4 * 60 * 60
 STALE = 60 * 60
-USER_AGENT = "Cicada-Linux"
+USER_AGENT = "Katydid-Linux"
 STALL = 30
 ATTEMPTS = 3
 
@@ -44,7 +44,7 @@ class Failure(Exception):
 
 
 def feed() -> str:
-    return os.environ.get("CICADA_UPDATE_FEED") or FEED
+    return os.environ.get("KATYDID_UPDATE_FEED") or FEED
 
 
 def is_newer(a: str, than: str) -> bool:
@@ -190,7 +190,7 @@ def check(current: str) -> tuple:
 
 def install_root() -> str | None:
     here = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-    lib = os.path.realpath(os.path.expanduser("~/.local/lib/cicada"))
+    lib = os.path.realpath(os.path.expanduser("~/.local/lib/katydid"))
     return here if os.path.realpath(here) == lib and os.path.isfile(os.path.join(here, "VERSION")) else None
 
 
@@ -239,7 +239,7 @@ def _safe_extract(tar_path: str, into: str) -> None:
 def prepare(u: Update, progress=None) -> str:
     if not u.tarball or not u.checksums:
         raise Failure("这个版本没有可安装的文件")
-    work = tempfile.mkdtemp(prefix="cicada-update-")
+    work = tempfile.mkdtemp(prefix="katydid-update-")
     try:
         tar_path = os.path.join(work, u.name)
         try:
@@ -259,7 +259,7 @@ def prepare(u: Update, progress=None) -> str:
         if want is None or h.hexdigest() != want:
             raise Failure("下载的文件校验不通过")
         _safe_extract(tar_path, work)
-        tree = os.path.join(work, "cicada-linux")
+        tree = os.path.join(work, "katydid-linux")
         try:
             with open(os.path.join(tree, "VERSION"), encoding="utf-8") as f:
                 got = f.read().strip()
@@ -295,8 +295,8 @@ def hand_over(tree: str, version: str, argv: list) -> None:
     pid = os.getpid()
     os.makedirs(Paths.data(), exist_ok=True)
     marker = marker_file()
-    launcher = os.path.expanduser("~/.local/lib/cicada/bin/cicada")
-    log = os.path.join(tempfile.gettempdir(), "cicada-update.log")
+    launcher = os.path.expanduser("~/.local/lib/katydid/bin/katydid")
+    log = os.path.join(tempfile.gettempdir(), "katydid-update.log")
     script = (
         "while kill -0 %d 2>/dev/null; do sleep 0.2; done\n"
         "if sh %s >%s 2>&1; then echo 'ok %s' > %s; else echo 'failed %s' > %s; fi\n"

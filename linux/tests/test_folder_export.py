@@ -15,11 +15,11 @@ sys.path.insert(0, os.path.dirname(HERE))
 REPO = os.path.dirname(os.path.dirname(HERE))
 FIXTURES = os.path.join(REPO, "Tests", "fixtures", "folder-export")
 
-from cicada.core import folder_export as fx, strings  # noqa: E402
-from cicada.core.models import Session  # noqa: E402
-from cicada.core.session_store import SessionStore, default_title  # noqa: E402
-from cicada.core.settings import AppSettings  # noqa: E402
-from cicada.core.support import Paths  # noqa: E402
+from katydid.core import folder_export as fx, strings  # noqa: E402
+from katydid.core.models import Session  # noqa: E402
+from katydid.core.session_store import SessionStore, default_title  # noqa: E402
+from katydid.core.settings import AppSettings  # noqa: E402
+from katydid.core.support import Paths  # noqa: E402
 
 
 def read(name: str) -> str:
@@ -90,13 +90,13 @@ class FormatTests(unittest.TestCase):
         text = '{"vaults":{"a":{"path":"/v/old","ts":1},"b":{"path":"/v/new","ts":5,"open":true},"c":{"path":"/gone","ts":9}}}'
         self.assertEqual(["/v/new", "/v/old"], fx.obsidian_vaults(text, lambda p: p != "/gone"))
         self.assertEqual([], fx.obsidian_vaults("not json"))
-        self.assertEqual("/v/new/Cicada", fx.default_folder(["/v/new"]))
-        self.assertEqual("/docs/Cicada", fx.default_folder([], "/docs"))
-        self.assertEqual("/v/new", fx.vault_of("/v/new/Cicada", ["/v/new"]))
+        self.assertEqual("/v/new/Katydid", fx.default_folder(["/v/new"]))
+        self.assertEqual("/docs/Katydid", fx.default_folder([], "/docs"))
+        self.assertEqual("/v/new", fx.vault_of("/v/new/Katydid", ["/v/new"]))
         self.assertIsNone(fx.vault_of("/v/newer", ["/v/new"]))
 
     def test_short_path(self):
-        self.assertEqual("工作笔记 › Cicada", fx.short_path("/home/me/工作笔记/Cicada/"))
+        self.assertEqual("工作笔记 › Katydid", fx.short_path("/home/me/工作笔记/Katydid/"))
 
 
 class ExporterTests(unittest.TestCase):
@@ -104,7 +104,7 @@ class ExporterTests(unittest.TestCase):
         strings.load("zh-Hans", [os.path.join(REPO, "Resources")])
         self.home = tempfile.mkdtemp()
         Paths.home_override = self.home
-        self.folder = os.path.join(self.home, "vault", "Cicada")
+        self.folder = os.path.join(self.home, "vault", "Katydid")
         os.makedirs(os.path.dirname(self.folder))
         self.store = SessionStore()
         self.settings = AppSettings()

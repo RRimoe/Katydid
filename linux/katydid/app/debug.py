@@ -12,7 +12,7 @@ from ..core.support import Log, Paths
 
 
 def path() -> str:
-    return os.path.join(os.environ.get("XDG_RUNTIME_DIR") or "/tmp", "cicada-dev.sock")
+    return os.path.join(os.environ.get("XDG_RUNTIME_DIR") or "/tmp", "katydid-dev.sock")
 
 
 def start(app) -> None:
@@ -149,7 +149,7 @@ def command(app, line: str) -> dict:
                 "hybrid": {"roomSide": listen.hears_room_too, "echoCancel": app.echo.on, "gated": listen.gated,
                            "echo": listen.echo_gate.echo, "music": listen.echo_gate.playing_music(time.monotonic())},
                 "target": app.settings.target_code,
-                "ui": __import__("cicada.core.strings", fromlist=["language"]).language, "records": len(app.store.all()),
+                "ui": __import__("katydid.core.strings", fromlist=["language"]).language, "records": len(app.store.all()),
                 "tray": app.tray is not None, "home": Paths.data(),
                 "speak": {"enabled": app.settings.speakEnabled, "room": app.room.on, "active": app.speak.active, "stage": app.speak.stage,
                           "spoken": app.speak.spoken, "problem": app.speak.problem, "to": app.speak.target,

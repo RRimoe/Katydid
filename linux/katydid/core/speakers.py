@@ -16,10 +16,10 @@ def _root() -> str:
 
 
 def library_path() -> str | None:
-    env = os.environ.get("CICADA_VOICE_LIB")
+    env = os.environ.get("KATYDID_VOICE_LIB")
     if env:
         return env if os.path.isfile(env) else None
-    name = "libcicada-voice.dylib" if platform.system() == "Darwin" else "libcicada-voice-%s.so" % platform.machine()
+    name = "libkatydid-voice.dylib" if platform.system() == "Darwin" else "libkatydid-voice-%s.so" % platform.machine()
     for folder in ("lib", os.path.join("native", "out")):
         p = os.path.join(_root(), folder, name)
         if os.path.isfile(p):

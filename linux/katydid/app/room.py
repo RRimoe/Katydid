@@ -10,8 +10,8 @@ from ..core.strings import L
 from ..core.support import Log, Paths
 from .capture import _INFO_CB, PA_SAMPLE_S16LE, _Attr, _libpulse, _pulse, _Spec
 
-SINK = "cicada_room"
-MIC = "cicada_mic"
+SINK = "katydid_room"
+MIC = "katydid_mic"
 PA_STREAM_PLAYBACK = 1
 
 
@@ -45,7 +45,7 @@ class _Session:
     def __init__(self):
         self.l = _lib()
         self.loop = self.l.pa_mainloop_new()
-        self.ctx = self.l.pa_context_new(self.l.pa_mainloop_get_api(self.loop), b"Cicada")
+        self.ctx = self.l.pa_context_new(self.l.pa_mainloop_get_api(self.loop), b"Katydid")
         self.ok = self.l.pa_context_connect(self.ctx, None, 0, None) >= 0 and self._ready()
 
     def _ready(self) -> bool:
@@ -157,7 +157,7 @@ class VirtualMic:
             return
         try:
             if s.ok and self._ours(s.modules()):
-                Log.d("room: removing 知了 麦克风 left by an earlier run")
+                Log.d("room: removing Katydid 麦克风 left by an earlier run")
                 self._give_back(s)
         finally:
             s.close()
@@ -187,8 +187,8 @@ class VirtualMic:
             current = s.server().get("source")
             self.real_mic = current if current and current != MIC else self.real_mic
             self._save()
-            sink_desc = L("知了 · 给会议的声音").replace("'", "")
-            mic_desc = L("知了 麦克风").replace("'", "")
+            sink_desc = L("Katydid · 给会议的声音").replace("'", "")
+            mic_desc = L("Katydid 麦克风").replace("'", "")
             a = s.load("module-null-sink", "sink_name=%s sink_properties=\"device.description='%s'\"" % (SINK, sink_desc))
             b = s.load("module-remap-source", "master=%s.monitor source_name=%s source_properties=\"device.description='%s'\""
                        % (SINK, MIC, mic_desc))
@@ -199,7 +199,7 @@ class VirtualMic:
                 return False
             s.set_default_source(MIC)
             self.on = True
-            Log.d("room: 知了 麦克风 ready, recording me from the previous default input")
+            Log.d("room: Katydid 麦克风 ready, recording me from the previous default input")
             return True
         finally:
             s.close()
@@ -214,15 +214,15 @@ class VirtualMic:
                 return
             self._give_back(s)
             self.on = False
-            Log.d("room: 知了 麦克风 removed")
+            Log.d("room: Katydid 麦克风 removed")
         finally:
             s.close()
 
 
-AEC_SINK = "cicada_aec_out"
-AEC_MIC = "cicada_aec_mic"
-TALK_SINK = "cicada_talk_out"
-TALK_MIC = "cicada_talk_mic"
+AEC_SINK = "katydid_aec_out"
+AEC_MIC = "katydid_aec_mic"
+TALK_SINK = "katydid_talk_out"
+TALK_MIC = "katydid_talk_mic"
 NO_AGC = 'aec_args="analog_gain_control=0 digital_gain_control=0"'
 
 
@@ -257,7 +257,7 @@ class EchoCanceller:
                 return None
             self._give_back(s)
             sink = s.server().get("sink")
-            if not sink or sink.startswith("cicada_"):
+            if not sink or sink.startswith("katydid_"):
                 Log.d("echo cancel %s: the default output is %s, not made" % (self.sink, sink))
                 return None
             self.real_sink = sink
@@ -266,7 +266,7 @@ class EchoCanceller:
                     f.write(sink)
             except OSError:
                 pass
-            desc = L("知了 · 防回声").replace("'", "")
+            desc = L("Katydid · 防回声").replace("'", "")
             args = ("aec_method=webrtc source_master=%s sink_master=%s source_name=%s sink_name=%s "
                     "source_properties=\"device.description='%s'\" sink_properties=\"device.description='%s'\""
                     % (mic, sink, self.source, self.sink, desc, desc))
@@ -330,7 +330,7 @@ class Player:
         spec = _Spec(PA_SAMPLE_S16LE, rate, 1)
         attr = _Attr(0xFFFFFFFF, rate // 5 * 2, 0xFFFFFFFF, 0xFFFFFFFF, 0xFFFFFFFF)
         err = ctypes.c_int(0)
-        self.s = lib.pa_simple_new(None, b"Cicada", PA_STREAM_PLAYBACK, device.encode() if device else None,
+        self.s = lib.pa_simple_new(None, b"Katydid", PA_STREAM_PLAYBACK, device.encode() if device else None,
                                    L("同声传译的声音").encode(), ctypes.byref(spec), None, ctypes.byref(attr), ctypes.byref(err))
         if not self.s:
             Log.d("room: can't play to %s: %s" % (device, lib.strerror(err.value).decode()))

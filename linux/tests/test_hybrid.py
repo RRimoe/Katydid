@@ -5,16 +5,16 @@ import time
 
 from test_core import Base, Fake, client, concat, content, reply, silence, tone
 
-from cicada.core.audio import PcmAudioSource
-from cicada.core.ling import LingClient
-from cicada.core.listen import ROOM_IDS, ListenEngine
-from cicada.core.models import TranscriptLine
-from cicada.core.notes import NotesEngine
-from cicada.core.roommic import (EchoGate, EchoMatch, Heard, Input, VoiceGate, heard_both, parse_sources,
+from katydid.core.audio import PcmAudioSource
+from katydid.core.ling import LingClient
+from katydid.core.listen import ROOM_IDS, ListenEngine
+from katydid.core.models import TranscriptLine
+from katydid.core.notes import NotesEngine
+from katydid.core.roommic import (EchoGate, EchoMatch, Heard, Input, VoiceGate, heard_both, parse_sources,
                                  pick, place_starts)
-from cicada.core.session_store import SessionStore
-from cicada.core.settings import AppSettings
-from cicada.core.translator import Translator
+from katydid.core.session_store import SessionStore
+from katydid.core.settings import AppSettings
+from katydid.core.translator import Translator
 
 PACTL = """Source #47
 \tState: SUSPENDED
@@ -50,8 +50,8 @@ Source #61
 \t\tdevice.api = "alsa"
 \t\tdevice.bus = "usb"
 Source #70
-\tName: cicada_mic
-\tDescription: 知了 麦克风
+\tName: katydid_mic
+\tDescription: Katydid 麦克风
 \tMonitor of Sink: n/a
 \tProperties:
 \t\tdevice.class = "filter"
@@ -63,7 +63,7 @@ class Microphones(Base):
         got = {i.name: i for i in parse_sources(PACTL)}
         self.assertEqual(5, len(got))
         self.assertTrue(got["alsa_output.pci-0000_00_05.0.analog-stereo.monitor"].virtual)
-        self.assertTrue(got["cicada_mic"].virtual, "知了 麦克风 hears no room")
+        self.assertTrue(got["katydid_mic"].virtual, "Katydid 麦克风 hears no room")
         built_in = got["alsa_input.pci-0000_00_05.0.analog-stereo"]
         self.assertTrue(built_in.builtin and not built_in.virtual)
         self.assertTrue(got["bluez_input.AA_BB_CC_DD_EE_FF.0"].bluetooth)
@@ -77,12 +77,12 @@ class Microphones(Base):
         built_in = "alsa_input.pci-0000_00_05.0.analog-stereo"
         self.assertEqual(usb, pick(usb, inputs))
         self.assertEqual(built_in, pick("bluez_input.AA_BB_CC_DD_EE_FF.0", inputs))
-        self.assertEqual(built_in, pick("cicada_mic", inputs))
+        self.assertEqual(built_in, pick("katydid_mic", inputs))
         self.assertEqual(built_in, pick(None, inputs))
         self.assertEqual(usb, pick(built_in, inputs, chosen=usb))
         self.assertEqual(built_in, pick(built_in, inputs, chosen="gone"))
-        bt = [Input("bt", bluetooth=True), Input("cicada_mic", virtual=True)]
-        self.assertEqual("bt", pick("cicada_mic", bt))
+        bt = [Input("bt", bluetooth=True), Input("katydid_mic", virtual=True)]
+        self.assertEqual("bt", pick("katydid_mic", bt))
         self.assertIsNone(pick(None, [Input("m", virtual=True)]))
 
     def test_voice_gate_learns_the_room(self):

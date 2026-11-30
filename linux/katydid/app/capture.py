@@ -102,7 +102,7 @@ def _server_info() -> dict:
     except OSError:
         return {}
     loop = l.pa_mainloop_new()
-    ctx = l.pa_context_new(l.pa_mainloop_get_api(loop), b"Cicada")
+    ctx = l.pa_context_new(l.pa_mainloop_get_api(loop), b"Katydid")
     found = {}
 
     @_INFO_CB
@@ -161,7 +161,7 @@ class SystemAudio(AudioSource):
         spec = _Spec(PA_SAMPLE_S16LE, RATE, 1)
         attr = _Attr(0xFFFFFFFF, 0xFFFFFFFF, 0xFFFFFFFF, 0xFFFFFFFF, CHUNK * 2)
         err = ctypes.c_int(0)
-        s = lib.pa_simple_new(None, b"Cicada", PA_STREAM_RECORD, self.device.encode(), (self.name or L("知了 · 系统声音")).encode(),
+        s = lib.pa_simple_new(None, b"Katydid", PA_STREAM_RECORD, self.device.encode(), (self.name or L("Katydid · 系统声音")).encode(),
                               ctypes.byref(spec), None, ctypes.byref(attr), ctypes.byref(err))
         return s, (None if s else lib.strerror(err.value).decode())
 
