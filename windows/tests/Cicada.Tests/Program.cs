@@ -1966,6 +1966,34 @@ static class Tests
 
     static HttpResponseMessage Status(int code, string body = "{}") => new((HttpStatusCode)code) { Content = new StringContent(body) };
 
+    public static async Task LocalEngineSendsTheSidecarToken()
+    {
+        var dir = Path.Combine(Path.GetTempPath(), "katydid-sidecar-" + Environment.ProcessId);
+        Directory.CreateDirectory(dir);
+        var before = Environment.GetEnvironmentVariable("KATYDID_DATA_DIR");
+        Environment.SetEnvironmentVariable("KATYDID_DATA_DIR", dir);
+        try
+        {
+            File.Delete(SidecarClient.TokenPath);
+            Equal(Path.Combine(dir, "sidecar.token"), SidecarClient.TokenPath, "token path");
+            Equal(null, SidecarClient.Token(), "no file: no token");
+            var token = string.Concat(Enumerable.Repeat("ab", 32));
+            File.WriteAllText(SidecarClient.TokenPath, token + "\n");
+            Equal(token, SidecarClient.Token(), "trimmed");
+            var local = new Service((_, _) => Status(200, "{\"data\":[]}"));
+            await Using(local, AIProvider.Local.Id, key: null).ling.FetchCatalog();
+            Equal("Bearer " + token, local.Auth[0], "the sidecar gets its token");
+            var other = new Service((_, _) => Status(200, "{\"data\":[]}"));
+            await Using(other, "custom", key: null, s: new AppSettings { AiCustomBase = "localhost:11434/v1" }).ling.FetchCatalog();
+            Check(other.Sent.Count == 1 && other.Auth[0] is null, "another local server never sees it");
+        }
+        finally
+        {
+            Environment.SetEnvironmentVariable("KATYDID_DATA_DIR", before);
+            try { Directory.Delete(dir, true); } catch { }
+        }
+    }
+
     public static void ServicesDefaultToTheirRecommendedModels()
     {
         var c = new AppSettings { AiProvider = "zenmux" }.AIConfig();

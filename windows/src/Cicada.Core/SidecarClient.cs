@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using System.Net.Http.Headers;
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Serialization;
@@ -88,6 +89,41 @@ public sealed class SidecarClient
         "high" => ("whisper-large-v3-turbo-q8_0", "qwen3.5-9b-q4_k_m"),
         _ => ("whisper-large-v3-turbo-q5_0", "qwen3.5-4b-q4_k_m"),
     };
+
+    public static string DataDir
+    {
+        get
+        {
+            var env = Environment.GetEnvironmentVariable("KATYDID_DATA_DIR");
+            if (!string.IsNullOrEmpty(env)) return env;
+            if (OperatingSystem.IsWindows())
+                return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "Katydid", "sidecar");
+            var home = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
+            if (OperatingSystem.IsMacOS()) return Path.Combine(home, "Library", "Application Support", "Katydid", "sidecar");
+            var xdg = Environment.GetEnvironmentVariable("XDG_DATA_HOME");
+            return Path.Combine(string.IsNullOrEmpty(xdg) ? Path.Combine(home, ".local", "share") : xdg, "katydid", "sidecar");
+        }
+    }
+
+    public static string TokenPath => Path.Combine(DataDir, "sidecar.token");
+
+    public static string? Token()
+    {
+        try
+        {
+            var t = File.ReadAllText(TokenPath).Trim();
+            return t.Length > 0 ? t : null;
+        }
+        catch { return null; }
+    }
+
+    static HttpRequestMessage Request(HttpMethod method, string url, string? json = null)
+    {
+        var req = new HttpRequestMessage(method, url);
+        if (json is not null) req.Content = new StringContent(json, Encoding.UTF8, "application/json");
+        if (Token() is { } t) req.Headers.Authorization = new AuthenticationHeaderValue("Bearer", t);
+        return req;
+    }
 
     readonly HttpClient http;
     readonly int port;
@@ -189,7 +225,10 @@ public sealed class SidecarClient
     {
         try
         {
-            var json = await http.GetStringAsync(Endpoint("/v1/katydid/status"), ct);
+            using var req = Request(HttpMethod.Get, Endpoint("/v1/katydid/status"));
+            using var resp = await http.SendAsync(req, ct);
+            resp.EnsureSuccessStatusCode();
+            var json = await resp.Content.ReadAsStringAsync(ct);
             Status = JsonSerializer.Deserialize<SidecarStatus>(json);
             Running = Status is not null;
             LastError = null;
@@ -208,8 +247,8 @@ public sealed class SidecarClient
         try
         {
             var body = JsonSerializer.Serialize(new { profile });
-            using var resp = await http.PostAsync(Endpoint("/v1/katydid/profile"),
-                new StringContent(body, Encoding.UTF8, "application/json"), ct);
+            using var req = Request(HttpMethod.Post, Endpoint("/v1/katydid/profile"), body);
+            using var resp = await http.SendAsync(req, ct);
             if (!resp.IsSuccessStatusCode) return false;
             await RefreshStatusAsync(ct);
             return true;
@@ -222,8 +261,8 @@ public sealed class SidecarClient
         try
         {
             var body = JsonSerializer.Serialize(new { profile });
-            using var resp = await http.PostAsync(Endpoint("/v1/katydid/download"),
-                new StringContent(body, Encoding.UTF8, "application/json"), ct);
+            using var req = Request(HttpMethod.Post, Endpoint("/v1/katydid/download"), body);
+            using var resp = await http.SendAsync(req, ct);
             if (!resp.IsSuccessStatusCode) return false;
             await RefreshStatusAsync(ct);
             return true;
@@ -236,8 +275,8 @@ public sealed class SidecarClient
         try
         {
             var body = JsonSerializer.Serialize(new { profile });
-            using var resp = await http.PostAsync(Endpoint("/v1/katydid/load"),
-                new StringContent(body, Encoding.UTF8, "application/json"), ct);
+            using var req = Request(HttpMethod.Post, Endpoint("/v1/katydid/load"), body);
+            using var resp = await http.SendAsync(req, ct);
             var text = await resp.Content.ReadAsStringAsync(ct);
             using var doc = JsonDocument.Parse(text);
             var ok = doc.RootElement.TryGetProperty("ok", out var o) && o.GetBoolean();
@@ -259,8 +298,8 @@ public sealed class SidecarClient
     {
         try
         {
-            using var resp = await http.PostAsync(Endpoint("/v1/katydid/unload"),
-                new StringContent("{}", Encoding.UTF8, "application/json"), ct);
+            using var req = Request(HttpMethod.Post, Endpoint("/v1/katydid/unload"), "{}");
+            using var resp = await http.SendAsync(req, ct);
             await RefreshStatusAsync(ct);
             return resp.IsSuccessStatusCode;
         }
@@ -272,8 +311,8 @@ public sealed class SidecarClient
         try
         {
             using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(2));
-            await http.PostAsync(Endpoint("/v1/katydid/shutdown"),
-                new StringContent("{}", Encoding.UTF8, "application/json"), cts.Token);
+            using var req = Request(HttpMethod.Post, Endpoint("/v1/katydid/shutdown"), "{}");
+            using var resp = await http.SendAsync(req, cts.Token);
         }
         catch { }
         try

@@ -651,6 +651,7 @@ final class LingClient: ObservableObject {
                 req.httpMethod = "POST"
                 req.timeoutInterval = 20
                 if !key.isEmpty { req.setValue("Bearer \(key)", forHTTPHeaderField: "Authorization") }
+                self.authorizeSidecar(&req)
                 req.setValue("application/json", forHTTPHeaderField: "Content-Type")
                 var body: [String: Any] = ["model": voiceModel, "input": text, "response_format": "pcm"]
                 if c.provider.id == .ling {
@@ -833,10 +834,17 @@ final class LingClient: ObservableObject {
         return try await send(req, key: key, notes: notes)
     }
 
+    private func authorizeSidecar(_ req: inout URLRequest) {
+        guard config().provider.id == .local, AIProvider.isLocal(req.url?.host ?? ""),
+              req.value(forHTTPHeaderField: "Authorization") == nil else { return }
+        KatydidSidecar.authorize(&req)
+    }
+
     private func send(_ request: URLRequest, key: String, contentType: String? = "application/json",
                       notes: Bool = false) async throws -> Data {
         var req = request
         if !key.isEmpty { req.setValue("Bearer \(key)", forHTTPHeaderField: "Authorization") }
+        authorizeSidecar(&req)
         if let contentType { req.setValue(contentType, forHTTPHeaderField: "Content-Type") }
         let data: Data
         let response: URLResponse
