@@ -215,7 +215,18 @@ impl WorkerManager {
                 .and_then(|id| manifest.model(id))
                 .map(|m| self.model_installed(m))
                 .unwrap_or(false);
-        llm_ok && stt_ok
+        llm_ok && stt_ok && self.profile_tts_ready(profile, manifest)
+    }
+
+    pub fn profile_tts_ready(&self, profile: &HardwareProfile, manifest: &Manifest) -> bool {
+        if profile.tts_model.is_empty() {
+            return true;
+        }
+        let model_ok = manifest
+            .model(&profile.tts_model)
+            .map(|m| self.model_installed(m))
+            .unwrap_or(false);
+        model_ok && self.runtime_binary("kokoro", manifest).is_some()
     }
 
     pub fn touch(&mut self) {
@@ -1011,6 +1022,49 @@ mod tests {
         assert_eq!(kokoro_lang(&json!({ "language": "zh-CN" }), "af_heart"), None);
         assert_eq!(kokoro_lang(&json!({ "language": "xx" }), "if_sara"), Some("it"));
         assert_eq!(kokoro_lang(&json!({ "language": "" }), "ff_siwis"), Some("fr"));
+    }
+
+    #[test]
+    fn profile_is_not_ready_without_tts_model_and_runtime() {
+        let manifest = Manifest::bundled();
+        let profile = manifest.profiles[0].clone();
+        let root = std::env::temp_dir().join(format!("katydid-profile-ready-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&root);
+        let w = WorkerManager::new(root.clone());
+        let touch = |p: PathBuf| {
+            fs::create_dir_all(p.parent().unwrap()).unwrap();
+            fs::write(p, b"x").unwrap();
+        };
+        let llm = manifest.model(&profile.llm_model).unwrap();
+        touch(w.model_path(llm));
+        let stt = manifest.model(&profile.stt_model).unwrap();
+        if stt.extract_dir.is_empty() {
+            touch(w.model_path(stt));
+        } else {
+            let dir = w.models_dir().join(&stt.extract_dir);
+            touch(dir.join("tokens.txt"));
+            touch(dir.join("encoder.int8.onnx"));
+        }
+        assert!(!w.profile_ready(&profile, &manifest));
+
+        let tts = manifest.model(&profile.tts_model).unwrap();
+        let tts_dir = w.models_dir().join(&tts.extract_dir).join("kokoro-multi-lang-v1_0");
+        for f in ["model.onnx", "voices.bin", "tokens.txt"] {
+            touch(tts_dir.join(f));
+        }
+        assert!(!w.profile_ready(&profile, &manifest));
+
+        let rt = &manifest.runtimes["kokoro"];
+        let bin = if cfg!(target_os = "windows") { &rt.binary_windows } else { &rt.binary_unix };
+        let rt_dir = format!("sherpa-onnx-{}-linux-x64-shared", rt.version);
+        touch(w.runtimes_dir().join("kokoro").join(rt_dir).join("bin").join(bin));
+        assert!(w.profile_ready(&profile, &manifest));
+
+        let mut no_tts = profile.clone();
+        no_tts.tts_model.clear();
+        let _ = fs::remove_dir_all(w.runtimes_dir());
+        assert!(w.profile_ready(&no_tts, &manifest));
+        let _ = fs::remove_dir_all(&root);
     }
 
     #[test]
