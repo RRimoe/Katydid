@@ -1,3 +1,5 @@
+> **참고**: 이 파일은 업스트림 [Cicada](https://github.com/wquguru/cicada)의 설명으로, 참고용으로 남겨 둔 것이며 Katydid에 대한 설명이 아닙니다. Katydid에 대한 설명(어떤 통신이 인터넷으로 나가는지 포함)은 [README.md](README.md)(영어) 또는 [README.it.md](README.it.md)(이탈리아어)를 보세요.
+
 <p align="center">
   <img src="docs/icon.png" width="128" height="128" alt="Cicada 아이콘">
 </p>
