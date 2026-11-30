@@ -116,8 +116,8 @@ pub fn handle_request(mut req: Request, state: Arc<AppState>) {
     if method == Method::Post && url == "/v1/audio/speech" {
         let body = read_json(&mut req);
         let hw = state.hardware_now();
-        let mut workers = state.workers.lock().unwrap();
-        match workers.proxy_speech(&body, &state.manifest, &hw) {
+        let job = state.workers.lock().unwrap().prepare_speech(&body, &state.manifest, &hw);
+        match job.and_then(|job| crate::tts::synthesize(&job)) {
             Ok((bytes, mime)) => {
                 let mut response = Response::from_data(bytes).with_status_code(StatusCode(200));
                 if let Ok(h) = Header::from_bytes(&b"Content-Type"[..], mime.as_bytes()) {

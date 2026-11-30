@@ -1,5 +1,6 @@
 use crate::hardware::{self, HardwareInfo, MemoryGuardResult};
 use crate::manifest::{HardwareProfile, Manifest, ModelSpec};
+use crate::tts::SpeechJob;
 use crate::vad::{self, VadOutcome};
 use serde_json::{json, Value};
 use std::fs;
@@ -53,8 +54,10 @@ impl SttBackend {
     }
 }
 
+#[derive(Clone, Debug)]
 pub struct TtsBackend {
     pub binary: PathBuf,
+    pub library: Option<PathBuf>,
     pub model: PathBuf,
     pub voices: PathBuf,
     pub tokens: PathBuf,
@@ -143,6 +146,14 @@ impl WorkerManager {
         None
     }
 
+    pub fn runtime_library(&self, engine: &str, filename: &str) -> Option<PathBuf> {
+        let mut bases = vec![self.runtimes_dir().join(engine)];
+        if engine == "kokoro" {
+            bases.push(self.runtimes_dir().join("parakeet"));
+        }
+        bases.iter().find_map(|base| find_file_recursive(base, filename))
+    }
+
     pub fn tts_ready(&self, manifest: &Manifest) -> bool {
         self.runtime_binary("kokoro", manifest).is_some()
             && manifest
@@ -171,6 +182,7 @@ impl WorkerManager {
         }
         Some(TtsBackend {
             binary,
+            library: self.runtime_library("kokoro", crate::tts::C_API_LIBRARY),
             model,
             voices,
             tokens,
@@ -214,6 +226,7 @@ impl WorkerManager {
             w.kill();
         }
         self.tts = None;
+        crate::tts::release();
         self.loaded_profile = None;
         had_any
     }
@@ -556,12 +569,12 @@ impl WorkerManager {
             }
         }
     }
-    pub fn proxy_speech(
+    pub fn prepare_speech(
         &mut self,
         body: &Value,
         manifest: &Manifest,
         hw: &HardwareInfo,
-    ) -> Result<(Vec<u8>, &'static str), (u16, String)> {
+    ) -> Result<SpeechJob, (u16, String)> {
         self.touch();
         let text = body
             .get("input")
@@ -597,47 +610,15 @@ impl WorkerManager {
             return Err((503, "Motore vocale Kokoro TTS non ancora scaricato.".into()));
         };
 
-        let sid = resolve_kokoro_sid(voice);
-        let seq = TEMP_SEQ.fetch_add(1, Ordering::Relaxed);
-        let out_wav = std::env::temp_dir().join(format!("katydid-tts-{}-{seq}.wav", std::process::id()));
-
-        let mut cmd = Command::new(&tts.binary);
-        cmd.arg(format!("--kokoro-model={}", tts.model.display()))
-            .arg(format!("--kokoro-voices={}", tts.voices.display()))
-            .arg(format!("--kokoro-tokens={}", tts.tokens.display()))
-            .arg(format!("--kokoro-data-dir={}", tts.data_dir.display()))
-            .arg(format!("--sid={sid}"))
-            .arg(format!("--kokoro-length-scale={:.3}", 1.0 / speed))
-            .arg(format!("--num-threads={}", tts.threads))
-            .arg(format!("--output-filename={}", out_wav.display()));
-        if let Some(ref dict) = tts.dict_dir {
-            cmd.arg(format!("--kokoro-dict-dir={}", dict.display()));
-        }
-        if !tts.lexicons.is_empty() {
-            let joined = tts
-                .lexicons
-                .iter()
-                .map(|p| p.display().to_string())
-                .collect::<Vec<_>>()
-                .join(",");
-            cmd.arg(format!("--kokoro-lexicon={joined}"));
-        }
-        cmd.arg(text);
-        hide_window(&mut cmd);
-        let out = cmd.output();
-        let wav = match out {
-            Ok(o) if o.status.success() => fs::read(&out_wav).map_err(|e| (502, format!("Lettura WAV Kokoro fallita: {e}"))),
-            Ok(o) => Err((502, format!("Kokoro TTS fallito: {}", String::from_utf8_lossy(&o.stderr).trim()))),
-            Err(e) => Err((502, format!("Avvio sherpa-onnx-offline-tts fallito: {e}"))),
-        };
-        let _ = fs::remove_file(&out_wav);
-        let wav = wav?;
-        if fmt == "wav" {
-            Ok((wav, "audio/wav"))
-        } else {
-            let pcm = wav_to_pcm24k(&wav).map_err(|e| (502, e))?;
-            Ok((pcm, "audio/pcm"))
-        }
+        Ok(SpeechJob {
+            backend: tts.clone(),
+            text: text.to_string(),
+            sid: resolve_kokoro_sid(voice),
+            speed: speed as f32,
+            // TODO: pass kokoro_lang_for_voice(voice) once the voice->lang mapping lands.
+            lang: None,
+            wav: fmt == "wav",
+        })
     }
 }
 
@@ -886,7 +867,7 @@ pub fn parse_parakeet_output(stdout: &str, stderr: &str) -> String {
     String::new()
 }
 
-fn hide_window(cmd: &mut Command) {
+pub(crate) fn hide_window(cmd: &mut Command) {
     #[cfg(target_os = "windows")]
     {
         use std::os::windows::process::CommandExt;
