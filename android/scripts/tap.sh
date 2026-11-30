@@ -1,6 +1,6 @@
 #!/bin/bash
 set -euo pipefail
-adb="$HOME/.cicada-android/sdk/platform-tools/adb"
+adb="$HOME/.katydid-android/sdk/platform-tools/adb"
 xml=$(mktemp); trap 'rm -f "$xml"' EXIT
 for _ in $(seq 1 10); do
   "$adb" shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1 || true

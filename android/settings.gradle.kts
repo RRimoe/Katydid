@@ -4,5 +4,5 @@ pluginManagement {
 dependencyResolutionManagement {
     repositories { google(); mavenCentral() }
 }
-rootProject.name = "cicada-android"
+rootProject.name = "katydid-android"
 include(":core", ":cli", ":app", ":tools:player")
