@@ -1,8 +1,10 @@
 use serde::{Deserialize, Serialize};
+use serde_json::Value;
 use sha2::{Digest, Sha256};
 use std::fs::{self, File, OpenOptions};
 use std::io::{self, Read, Write};
 use std::path::{Path, PathBuf};
+use std::process::Command;
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
@@ -188,6 +190,88 @@ pub fn download_file(
     Ok(())
 }
 
+pub fn resolve_github_asset(
+    repo: &str,
+    match_tokens: &[String],
+    fallback_tokens: &[String],
+) -> Result<(String, String), String> {
+    let url = format!("https://api.github.com/repos/{repo}/releases/latest");
+    let agent = ureq::AgentBuilder::new()
+        .timeout_connect(Duration::from_secs(10))
+        .timeout_read(Duration::from_secs(15))
+        .build();
+    let resp = agent
+        .get(&url)
+        .set("User-Agent", "Katydid-Sidecar/0.2")
+        .set("Accept", "application/vnd.github+json")
+        .call()
+        .map_err(|e| format!("GitHub release lookup failed for {repo}: {e}"))?;
+    let body: Value = resp
+        .into_json()
+        .map_err(|e| format!("Invalid GitHub JSON for {repo}: {e}"))?;
+    let assets = body
+        .get("assets")
+        .and_then(|a| a.as_array())
+        .ok_or_else(|| format!("No release assets found in {repo}"))?;
+    pick_github_asset(assets, match_tokens, fallback_tokens)
+        .ok_or_else(|| format!("No matching release asset in {repo} for {match_tokens:?}"))
+}
+
+pub fn pick_github_asset(
+    assets: &[Value],
+    match_tokens: &[String],
+    fallback_tokens: &[String],
+) -> Option<(String, String)> {
+    let find_with = |tokens: &[String]| -> Option<(String, String)> {
+        if tokens.is_empty() {
+            return None;
+        }
+        for a in assets {
+            let name = a.get("name").and_then(|v| v.as_str())?;
+            let dl = a.get("browser_download_url").and_then(|v| v.as_str())?;
+            let lower = name.to_lowercase();
+            if lower.ends_with(".sha256") || lower.ends_with(".sig") || lower.ends_with(".asc") {
+                continue;
+            }
+            if tokens.iter().all(|t| lower.contains(&t.to_lowercase())) {
+                return Some((name.to_string(), dl.to_string()));
+            }
+        }
+        None
+    };
+    find_with(match_tokens).or_else(|| find_with(fallback_tokens))
+}
+
+pub fn extract_archive(archive_path: &Path, dest_dir: &Path) -> Result<(), String> {
+    let lower = archive_path
+        .file_name()
+        .and_then(|n| n.to_str())
+        .unwrap_or("")
+        .to_lowercase();
+    if lower.ends_with(".zip") {
+        return extract_zip(archive_path, dest_dir);
+    }
+    if lower.ends_with(".tar.bz2") || lower.ends_with(".tar.gz") || lower.ends_with(".tgz") || lower.ends_with(".tar.xz") {
+        fs::create_dir_all(dest_dir).map_err(|e| format!("mkdir extract failed: {e}"))?;
+        let mut cmd = Command::new("tar");
+        cmd.arg("-xf").arg(archive_path).arg("-C").arg(dest_dir);
+        #[cfg(target_os = "windows")]
+        {
+            use std::os::windows::process::CommandExt;
+            cmd.creation_flags(0x08000000);
+        }
+        let out = cmd.output().map_err(|e| format!("tar launch failed: {e}"))?;
+        if !out.status.success() {
+            return Err(format!(
+                "tar extract failed: {}",
+                String::from_utf8_lossy(&out.stderr).trim()
+            ));
+        }
+        return Ok(());
+    }
+    Err(format!("Unsupported archive format: {}", archive_path.display()))
+}
+
 pub fn extract_zip(archive_path: &Path, dest_dir: &Path) -> Result<(), String> {
     fs::create_dir_all(dest_dir).map_err(|e| format!("mkdir extract failed: {e}"))?;
     let file = File::open(archive_path).map_err(|e| format!("open zip failed: {e}"))?;
@@ -233,5 +317,32 @@ mod tests {
         assert!(is_sha256_hex(&hash));
         assert!(!is_sha256_hex("not-a-hash"));
         let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn picks_best_github_release_asset() {
+        let assets = vec![
+            serde_json::json!({ "name": "llama-b5400-bin-win-vulkan-x64.zip.sha256", "browser_download_url": "https://x/sha" }),
+            serde_json::json!({ "name": "llama-b5400-bin-win-vulkan-x64.zip", "browser_download_url": "https://x/vulkan.zip" }),
+            serde_json::json!({ "name": "llama-b5400-bin-win-cpu-x64.zip", "browser_download_url": "https://x/cpu.zip" }),
+        ];
+        let hit = pick_github_asset(
+            &assets,
+            &["bin-win-vulkan-x64.zip".into()],
+            &["bin-win-cpu-x64.zip".into()],
+        );
+        assert_eq!(
+            hit,
+            Some(("llama-b5400-bin-win-vulkan-x64.zip".into(), "https://x/vulkan.zip".into()))
+        );
+        let fallback = pick_github_asset(
+            &assets,
+            &["bin-win-cuda-12".into()],
+            &["bin-win-cpu-x64.zip".into()],
+        );
+        assert_eq!(
+            fallback,
+            Some(("llama-b5400-bin-win-cpu-x64.zip".into(), "https://x/cpu.zip".into()))
+        );
     }
 }

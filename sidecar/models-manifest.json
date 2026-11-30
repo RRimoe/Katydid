@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "manifest_version": "2026.11.1",
+  "manifest_version": "2026.11.2",
   "remote_url": "https://raw.githubusercontent.com/RRimoe/Katydid/main/sidecar/models-manifest.json",
   "defaults": {
     "port": 18765,
@@ -95,6 +95,7 @@
       "size_bytes": 574041195,
       "sha256": "",
       "verify_hf_etag": true,
+      "extract_dir": "",
       "languages": ["it", "en", "es", "fr", "de", "pt", "zh", "ja", "ko"]
     },
     {
@@ -107,6 +108,7 @@
       "size_bytes": 874188075,
       "sha256": "",
       "verify_hf_etag": true,
+      "extract_dir": "",
       "languages": ["it", "en", "es", "fr", "de", "pt", "zh", "ja", "ko"]
     },
     {
@@ -119,6 +121,7 @@
       "size_bytes": 670000000,
       "sha256": "",
       "verify_hf_etag": true,
+      "extract_dir": "parakeet-tdt-0.6b-v3",
       "languages": ["it", "en", "es", "fr", "de", "pt"]
     },
     {
@@ -127,10 +130,11 @@
       "engine": "llama.cpp",
       "display_name": "Qwen 3.5 4B (Q4_K_M)",
       "filename": "Qwen3.5-4B-Q4_K_M.gguf",
-      "url": "https://huggingface.co/bartowski/Qwen_Qwen3.5-4B-GGUF/resolve/main/Qwen_Qwen3.5-4B-Q4_K_M.gguf",
+      "url": "https://huggingface.co/unsloth/Qwen3.5-4B-GGUF/resolve/main/Qwen3.5-4B-Q4_K_M.gguf",
       "size_bytes": 2680000000,
       "sha256": "",
       "verify_hf_etag": true,
+      "extract_dir": "",
       "languages": ["it", "en", "es", "fr", "de", "pt", "zh", "ja", "ko"]
     },
     {
@@ -139,10 +143,11 @@
       "engine": "llama.cpp",
       "display_name": "Qwen 3.5 9B (Q4_K_M)",
       "filename": "Qwen3.5-9B-Q4_K_M.gguf",
-      "url": "https://huggingface.co/bartowski/Qwen_Qwen3.5-9B-GGUF/resolve/main/Qwen_Qwen3.5-9B-Q4_K_M.gguf",
+      "url": "https://huggingface.co/unsloth/Qwen3.5-9B-GGUF/resolve/main/Qwen3.5-9B-Q4_K_M.gguf",
       "size_bytes": 5850000000,
       "sha256": "",
       "verify_hf_etag": true,
+      "extract_dir": "",
       "languages": ["it", "en", "es", "fr", "de", "pt", "zh", "ja", "ko"]
     },
     {
@@ -151,10 +156,11 @@
       "engine": "llama.cpp",
       "display_name": "Gemma 4 E4B (Q4_K_M)",
       "filename": "gemma-4-E4B-it-Q4_K_M.gguf",
-      "url": "https://huggingface.co/bartowski/google_gemma-4-E4B-it-GGUF/resolve/main/google_gemma-4-E4B-it-Q4_K_M.gguf",
-      "size_bytes": 2950000000,
+      "url": "https://huggingface.co/unsloth/gemma-4-E4B-it-GGUF/resolve/main/gemma-4-E4B-it-Q4_K_M.gguf",
+      "size_bytes": 5000000000,
       "sha256": "",
       "verify_hf_etag": true,
+      "extract_dir": "",
       "languages": ["it", "en", "es", "fr", "de", "pt", "zh", "ja", "ko"]
     },
     {
@@ -162,11 +168,12 @@
       "kind": "llm",
       "engine": "llama.cpp",
       "display_name": "Ministral 3 3B (Q4_K_M)",
-      "filename": "Ministral-3-3B-Instruct-Q4_K_M.gguf",
-      "url": "https://huggingface.co/bartowski/mistralai_Ministral-3-3B-Instruct-GGUF/resolve/main/mistralai_Ministral-3-3B-Instruct-Q4_K_M.gguf",
-      "size_bytes": 2250000000,
+      "filename": "mistralai_Ministral-3-3B-Instruct-2512-Q4_K_M.gguf",
+      "url": "https://huggingface.co/bartowski/mistralai_Ministral-3-3B-Instruct-2512-GGUF/resolve/main/mistralai_Ministral-3-3B-Instruct-2512-Q4_K_M.gguf",
+      "size_bytes": 2150000000,
       "sha256": "",
       "verify_hf_etag": true,
+      "extract_dir": "",
       "languages": ["it", "en", "es", "fr", "de", "pt"]
     },
     {
@@ -174,77 +181,164 @@
       "kind": "llm",
       "engine": "llama.cpp",
       "display_name": "Ministral 3 8B (Q4_K_M)",
-      "filename": "Ministral-3-8B-Instruct-Q4_K_M.gguf",
-      "url": "https://huggingface.co/bartowski/mistralai_Ministral-3-8B-Instruct-GGUF/resolve/main/mistralai_Ministral-3-8B-Instruct-Q4_K_M.gguf",
+      "filename": "mistralai_Ministral-3-8B-Instruct-2512-Q4_K_M.gguf",
+      "url": "https://huggingface.co/bartowski/mistralai_Ministral-3-8B-Instruct-2512-GGUF/resolve/main/mistralai_Ministral-3-8B-Instruct-2512-Q4_K_M.gguf",
       "size_bytes": 5100000000,
       "sha256": "",
       "verify_hf_etag": true,
+      "extract_dir": "",
       "languages": ["it", "en", "es", "fr", "de", "pt"]
     }
   ],
   "runtimes": {
     "llama.cpp": {
-      "version": "b5200",
+      "version": "latest",
+      "github_repo": "ggml-org/llama.cpp",
       "binary_windows": "llama-server.exe",
       "binary_unix": "llama-server",
       "targets": {
         "windows-x64-cuda": {
-          "url": "https://github.com/ggml-org/llama.cpp/releases/latest/download/llama-bin-win-cuda-12.4-x64.zip",
+          "url": "",
+          "asset_match": ["bin-win-cuda-12", "x64.zip"],
+          "asset_fallback": ["bin-win-vulkan-x64.zip"],
           "sha256": ""
         },
         "windows-x64-vulkan": {
-          "url": "https://github.com/ggml-org/llama.cpp/releases/latest/download/llama-bin-win-vulkan-x64.zip",
+          "url": "",
+          "asset_match": ["bin-win-vulkan-x64.zip"],
+          "asset_fallback": ["bin-win-cpu-x64.zip"],
           "sha256": ""
         },
         "windows-x64-cpu-avx2": {
-          "url": "https://github.com/ggml-org/llama.cpp/releases/latest/download/llama-bin-win-avx2-x64.zip",
+          "url": "",
+          "asset_match": ["bin-win-cpu-x64.zip"],
+          "asset_fallback": ["bin-win-avx2-x64.zip"],
           "sha256": ""
         },
         "macos-arm64-metal": {
-          "url": "https://github.com/ggml-org/llama.cpp/releases/latest/download/llama-bin-macos-arm64.zip",
+          "url": "",
+          "asset_match": ["bin-macos-arm64"],
+          "asset_fallback": [],
           "sha256": ""
         },
         "macos-x64-cpu-avx2": {
-          "url": "https://github.com/ggml-org/llama.cpp/releases/latest/download/llama-bin-macos-x64.zip",
+          "url": "",
+          "asset_match": ["bin-macos-x64"],
+          "asset_fallback": [],
           "sha256": ""
         },
         "linux-x64-cuda": {
-          "url": "https://github.com/ggml-org/llama.cpp/releases/latest/download/llama-bin-ubuntu-x64.zip",
+          "url": "",
+          "asset_match": ["bin-ubuntu-vulkan-x64"],
+          "asset_fallback": ["bin-ubuntu-x64"],
           "sha256": ""
         },
         "linux-x64-vulkan": {
-          "url": "https://github.com/ggml-org/llama.cpp/releases/latest/download/llama-bin-ubuntu-vulkan-x64.zip",
+          "url": "",
+          "asset_match": ["bin-ubuntu-vulkan-x64"],
+          "asset_fallback": ["bin-ubuntu-x64"],
           "sha256": ""
         },
         "linux-x64-cpu-avx2": {
-          "url": "https://github.com/ggml-org/llama.cpp/releases/latest/download/llama-bin-ubuntu-x64.zip",
+          "url": "",
+          "asset_match": ["bin-ubuntu-x64"],
+          "asset_fallback": [],
           "sha256": ""
         }
       }
     },
     "whisper.cpp": {
-      "version": "v1.7.5",
+      "version": "latest",
+      "github_repo": "ggml-org/whisper.cpp",
       "binary_windows": "whisper-server.exe",
       "binary_unix": "whisper-server",
+      "fallback_binary_windows": "whisper-cli.exe",
+      "fallback_binary_unix": "whisper-cli",
       "targets": {
         "windows-x64-cuda": {
-          "url": "https://github.com/ggml-org/whisper.cpp/releases/latest/download/whisper-cublas-12.4.0-bin-x64.zip",
+          "url": "",
+          "asset_match": ["cublas", "bin-x64.zip"],
+          "asset_fallback": ["whisper-bin-x64.zip"],
           "sha256": ""
         },
         "windows-x64-vulkan": {
-          "url": "https://github.com/ggml-org/whisper.cpp/releases/latest/download/whisper-bin-x64.zip",
+          "url": "",
+          "asset_match": ["whisper-bin-x64.zip"],
+          "asset_fallback": ["bin-x64.zip"],
           "sha256": ""
         },
         "windows-x64-cpu-avx2": {
-          "url": "https://github.com/ggml-org/whisper.cpp/releases/latest/download/whisper-bin-x64.zip",
+          "url": "",
+          "asset_match": ["whisper-bin-x64.zip"],
+          "asset_fallback": ["bin-x64.zip"],
           "sha256": ""
         },
         "macos-arm64-metal": {
-          "url": "https://github.com/ggml-org/whisper.cpp/releases/latest/download/whisper-bin-macos-arm64.zip",
+          "url": "",
+          "asset_match": ["macos", "arm64"],
+          "asset_fallback": [],
           "sha256": ""
         },
         "linux-x64-cpu-avx2": {
-          "url": "https://github.com/ggml-org/whisper.cpp/releases/latest/download/whisper-bin-linux-x64.zip",
+          "url": "",
+          "asset_match": ["linux", "x64"],
+          "asset_fallback": [],
+          "sha256": ""
+        }
+      }
+    },
+    "parakeet": {
+      "version": "latest",
+      "github_repo": "k2-fsa/sherpa-onnx",
+      "binary_windows": "sherpa-onnx-offline.exe",
+      "binary_unix": "sherpa-onnx-offline",
+      "targets": {
+        "windows-x64-cuda": {
+          "url": "",
+          "asset_match": ["win-x64", "static", ".tar.bz2"],
+          "asset_fallback": ["win-x64", ".tar.bz2"],
+          "sha256": ""
+        },
+        "windows-x64-vulkan": {
+          "url": "",
+          "asset_match": ["win-x64", "static", ".tar.bz2"],
+          "asset_fallback": ["win-x64", ".tar.bz2"],
+          "sha256": ""
+        },
+        "windows-x64-cpu-avx2": {
+          "url": "",
+          "asset_match": ["win-x64", "static", ".tar.bz2"],
+          "asset_fallback": ["win-x64", ".tar.bz2"],
+          "sha256": ""
+        },
+        "macos-arm64-metal": {
+          "url": "",
+          "asset_match": ["osx-universal2", ".tar.bz2"],
+          "asset_fallback": ["osx-arm64", ".tar.bz2"],
+          "sha256": ""
+        },
+        "macos-x64-cpu-avx2": {
+          "url": "",
+          "asset_match": ["osx-universal2", ".tar.bz2"],
+          "asset_fallback": ["osx-x64", ".tar.bz2"],
+          "sha256": ""
+        },
+        "linux-x64-cuda": {
+          "url": "",
+          "asset_match": ["linux-x64", "static", ".tar.bz2"],
+          "asset_fallback": ["linux-x64", ".tar.bz2"],
+          "sha256": ""
+        },
+        "linux-x64-vulkan": {
+          "url": "",
+          "asset_match": ["linux-x64", "static", ".tar.bz2"],
+          "asset_fallback": ["linux-x64", ".tar.bz2"],
+          "sha256": ""
+        },
+        "linux-x64-cpu-avx2": {
+          "url": "",
+          "asset_match": ["linux-x64", "static", ".tar.bz2"],
+          "asset_fallback": ["linux-x64", ".tar.bz2"],
           "sha256": ""
         }
       }

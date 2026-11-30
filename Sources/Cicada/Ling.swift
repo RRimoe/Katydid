@@ -161,6 +161,7 @@ final class LingClient: ObservableObject {
     var key: String? {
         if hideKey { return nil }
         let c = config()
+        if c.provider.id == .local { return "" }
         if c.provider.id == .custom {
             guard let base = c.base else { return nil }
             return AIKey.read(c.provider.id.rawValue) ?? (AIProvider.isNearby(base.absoluteString) ? "" : nil)
@@ -269,6 +270,9 @@ final class LingClient: ObservableObject {
         }
         do {
             switch c.provider.id {
+            case .local:
+                _ = try await get("models", key: "")
+                r.pass(upTo: .text, seconds: Date().timeIntervalSince(started))
             case .ling:
                 _ = try await post("chat/completions", body: ["model": "Ling-3.0-tiny", "messages": [["role": "user", "content": "hi"]],
                                                              "max_tokens": 1, "thinking": ["type": "disabled"]], key: key, timeout: 15)

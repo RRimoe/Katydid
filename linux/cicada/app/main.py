@@ -26,6 +26,7 @@ from ..core.listen import ListenEngine  # noqa: E402
 from ..core.notes import NotesEngine  # noqa: E402
 from ..core.session_store import SessionStore  # noqa: E402
 from ..core.settings import AppSettings  # noqa: E402
+from ..core.sidecar import SidecarClient  # noqa: E402
 from ..core.strings import L, LF  # noqa: E402
 from ..core.support import Log, Paths, clock, english_name  # noqa: E402
 from ..core.translator import Translator  # noqa: E402
@@ -63,6 +64,7 @@ class Controller:
         self.settings = AppSettings.load()
         strings.load(self.settings.ui_code, resource_dirs())
         self.key = AIKey(service=lambda: self.settings.aiProvider)
+        self.sidecar = SidecarClient(self.settings.sidecarPort)
         self.ling = LingClient(self.key, config=self.settings.ai_config)
         self.store = SessionStore()
         self.notes = NotesEngine(self.ling, self.store)
@@ -224,7 +226,9 @@ class Controller:
             debug.start(self)
         from .settings_window import refresh_autostart
         refresh_autostart(self.launcher)
-        if self.settings.onboarded and self.ling.has_key:
+        if self.settings.aiProvider == "katydid-local":
+            threading.Thread(target=self.ensure_sidecar, daemon=True).start()
+        elif self.settings.onboarded and self.ling.has_key:
             threading.Thread(target=self.ling.check, daemon=True).start()
         self._watch_network()
         if not background or self.tray is None or not self.settings.onboarded:
@@ -655,6 +659,9 @@ class Controller:
         self.notices.start()
         room = self._room_side_source() if kind == "both" else None
         self.fixes.meeting_started()
+        if self.settings.aiProvider == "katydid-local":
+            prof = self.settings.localProfile
+            threading.Thread(target=lambda: self.sidecar.ensure_running() and self.sidecar.load_for_meeting(prof), daemon=True).start()
         self.listen.start(source, kind, mic=kind == "room")
         if room is not None:
             self.listen.start_room(*room)
@@ -871,6 +878,8 @@ class Controller:
                 self.echo.remove()
             if sid and self.settings.speakerVoices:
                 self.namer.guess(sid, force=True)
+            if self.settings.aiProvider == "katydid-local":
+                self.sidecar.unload_after_meeting()
             self.changed()
             GLib.idle_add(lambda: self.updates.meeting_ended() and False)
         threading.Thread(target=run, daemon=True).start()
@@ -955,6 +964,30 @@ class Controller:
         self.quit()
         return False
 
+    def ensure_sidecar(self) -> bool:
+        ok = self.sidecar.ensure_running()
+        if ok:
+            self.ling.check()
+        self.changed()
+        return ok
+
+    def select_local_profile(self, profile: str) -> None:
+        self.settings.localProfile = profile
+        self.settings.save()
+        def run():
+            if self.sidecar.ensure_running():
+                self.sidecar.select_profile(profile)
+            self.ling.key_changed()
+            self.ling.check()
+            self.changed()
+        threading.Thread(target=run, daemon=True).start()
+
+    def set_local_only(self, on: bool) -> None:
+        self.settings.aiLocalOnly = on
+        self.settings.save()
+        self.translator.google_off = self.settings.google_off
+        self.changed()
+
     def quit(self) -> None:
         if self.records_window is not None:
             self.records_window.commit_delete()
@@ -971,6 +1004,7 @@ class Controller:
                 self.listen.stop()
                 if sid and self.store.get(sid) is not None:
                     self.folder_export.ended(sid)
+            self.sidecar.shutdown()
             self.store.flush()
             GLib.idle_add(lambda: self.application.quit() and False)
         threading.Thread(target=run, daemon=True).start()

@@ -17,7 +17,8 @@ sealed class SetupWindow : Window
     Phase phase;
     int done;
     string? error;
-    bool startMenu = true, autoStart = true, keepRecords = true;
+    bool startMenu = true, autoStart = true, keepRecords = true, installCable = false;
+    readonly bool hasCable;
     bool busy;
     readonly ContentControl body = new();
     readonly DispatcherTimer poll = new() { Interval = TimeSpan.FromSeconds(2) };
@@ -39,6 +40,7 @@ sealed class SetupWindow : Window
     {
         this.mode = mode;
         this.from = from;
+        hasCable = Endpoints.Cable() is not null;
         Title = mode == Mode.Uninstall ? L("卸载知了") : L("安装知了");
         Width = mode == Mode.Uninstall ? 520 : 600; SizeToContent = SizeToContent.Height; ResizeMode = ResizeMode.CanMinimize;
         Background = Palette.Page; FontFamily = Palette.Font; Icon = AppIcon.Image;
@@ -77,11 +79,21 @@ sealed class SetupWindow : Window
         }
         var autoStartHelp = Ui.Helper(L("开会前不用再找它"));
         autoStartHelp.Margin = new Thickness(28, 4, 0, 0);
+        var opts = new List<UIElement>
+        {
+            Ui.Check(L("在开始菜单里放一个入口"), startMenu, v => startMenu = v),
+            Ui.Stack(0, Ui.Check(L("开机时启动知了"), autoStart, v => autoStart = v), autoStartHelp),
+        };
+        if (!hasCable)
+        {
+            var cableHelp = Ui.Helper(L("用于同声传译把你的译文送进会议室（需要一次管理员确认）"));
+            cableHelp.Margin = new Thickness(28, 4, 0, 0);
+            opts.Add(Ui.Stack(0, Ui.Check(L("同时安装虚拟声卡 VB-Cable"), installCable, v => installCable = v), cableHelp));
+        }
         var where = Ui.Text(LF("装在 %@", Install.Folder), 13, Palette.Secondary, wrap: false);
         where.TextTrimming = TextTrimming.CharacterEllipsis; where.ToolTip = Install.Folder;
         return Page(L("把知了装到这台电脑"), L("装好后在开始菜单和任务栏右下角找到它。不需要管理员权限。"),
-            Card(Ui.Stack(16, Ui.Check(L("在开始菜单里放一个入口"), startMenu, v => startMenu = v),
-                Ui.Stack(0, Ui.Check(L("开机时启动知了"), autoStart, v => autoStart = v), autoStartHelp))),
+            Card(Ui.Stack(16, opts.ToArray())),
             Footer(Ui.Row(8, Ui.Icon(Icons.Lock, 14, Palette.Secondary), where), Ui.Button(L("安装"), Start, Ui.Kind.Primary, height: 44)));
     }
 
@@ -109,10 +121,20 @@ sealed class SetupWindow : Window
         Render();
         var choices = mode == Mode.Install ? (startMenu, autoStart) : ((bool, bool)?)null;
         var keep = keepRecords;
-        Task.Run(() =>
+        var wantCable = mode == Mode.Install && !hasCable && installCable;
+        Task.Run(async () =>
         {
             if (mode == Mode.Uninstall) Install.Uninstall(keep);
-            else Install.Run(choices, n => Dispatcher.BeginInvoke(() => { done = n; Render(); }));
+            else
+            {
+                Install.Run(choices, n => Dispatcher.BeginInvoke(() => { done = n; Render(); }));
+                if (wantCable)
+                {
+                    var res = await CableInstaller.Install(_ => { });
+                    Log.Debug($"setup: vb-cable install result {res}");
+                    _ = Dispatcher.BeginInvoke(() => { done = 4; Render(); });
+                }
+            }
         }).ContinueWith(t => Dispatcher.BeginInvoke(async () =>
         {
             if (t.Exception?.InnerException is { } e)
@@ -139,7 +161,9 @@ sealed class SetupWindow : Window
 
     FrameworkElement Progress()
     {
-        string[] steps = [L("复制知了"), L("在开始菜单里放入口"), L("登记到“设置 › 应用”，以后从那里卸载")];
+        var steps = mode == Mode.Install && !hasCable && installCable
+            ? new[] { L("复制知了"), L("在开始菜单里放入口"), L("登记到“设置 › 应用”，以后从那里卸载"), L("安装虚拟声卡 VB-Cable") }
+            : new[] { L("复制知了"), L("在开始菜单里放入口"), L("登记到“设置 › 应用”，以后从那里卸载") };
         var bar = new Grid { Height = 4, Margin = new Thickness(0, 0, 0, 18) };
         bar.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(Math.Max(done, 0.15), GridUnitType.Star) });
         bar.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(steps.Length - Math.Min(done, steps.Length), GridUnitType.Star) });

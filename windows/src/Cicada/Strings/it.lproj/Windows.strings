@@ -400,3 +400,7 @@
 "正在检测这台电脑的 CPU / GPU 加速…" = "Rilevamento accelerazione CPU / GPU in corso…";
 "选择本机 AI 档位" = "Scegli il profilo AI locale";
 "一键下载并自动配置 Whisper / Parakeet 与本地大模型，全程无需 API Key。" = "Scarica e configura con un clic Whisper / Parakeet e LLM locali, senza alcuna API key.";
+
+"同时安装虚拟声卡 VB-Cable" = "Installa anche il microfono virtuale VB-Cable";
+"用于同声传译把你的译文送进会议室（需要一次管理员确认）" = "Serve all'interpretariato vocale per inviare la traduzione nella chiamata (richiede una conferma amministratore)";
+"安装虚拟声卡 VB-Cable" = "Installazione driver audio virtuale VB-Cable";

@@ -29,4 +29,21 @@ static class Bundled
         }
         catch (Exception e) { Log.Debug($"sample: unavailable {e.GetType().Name}"); return null; }
     }
+
+    public static bool ExtractSidecar(string folder)
+    {
+        try
+        {
+            using var s = Self.GetManifestResourceStream("katydid-sidecar.exe");
+            if (s is null) return false;
+            Directory.CreateDirectory(folder);
+            var dest = Path.Combine(folder, "katydid-sidecar.exe");
+            var part = dest + ".new";
+            using (var f = File.Create(part)) s.CopyTo(f);
+            File.Move(part, dest, overwrite: true);
+            Log.Debug($"sidecar: extracted to {dest}");
+            return true;
+        }
+        catch (Exception e) { Log.Debug($"sidecar: extract failed {e.GetType().Name}"); return false; }
+    }
 }

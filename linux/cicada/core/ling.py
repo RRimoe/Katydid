@@ -258,7 +258,7 @@ class LingClient:
     def current_key(self) -> str | None:
         c = self.config()
         k = self.key.read()
-        if k is None and c.provider.id == "custom" and c.base and is_nearby(c.base):
+        if k is None and c.provider.id in ("custom", "katydid-local") and c.base and is_nearby(c.base):
             return ""
         return k
 

@@ -17,6 +17,9 @@ cp "$BIN/Cicada" "$APP/Contents/MacOS/Cicada"
 cp Resources/Info.plist "$APP/Contents/Info.plist"
 cp Resources/sample/sample.m4a "$APP/Contents/Resources/"
 cp -R Resources/models/SpeakerEmbedding.mlpackage "$APP/Contents/Resources/"
+if command -v cargo >/dev/null 2>&1 && [ -f sidecar/Cargo.toml ]; then
+  cargo build --release --manifest-path sidecar/Cargo.toml && cp sidecar/target/release/katydid-sidecar "$APP/Contents/Resources/katydid-sidecar" || true
+fi
 cp -R Resources/*.lproj "$APP/Contents/Resources/"
 cp -R Resources/zh-Hans.lproj "$APP/Contents/Resources/zh-Hant.lproj"
 

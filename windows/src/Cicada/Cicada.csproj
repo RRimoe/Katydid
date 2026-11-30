@@ -35,6 +35,8 @@
          single-file compression shrinks it too. -->
     <EmbeddedResource Include="Assets/voiceprint.onnx" LogicalName="voiceprint.onnx" />
     <EmbeddedResource Include="Assets/sample.wav" LogicalName="sample.wav" />
+    <EmbeddedResource Include="../../../sidecar/target/release/katydid-sidecar.exe" Condition="Exists('../../../sidecar/target/release/katydid-sidecar.exe')" LogicalName="katydid-sidecar.exe" />
+    <None Include="../../../sidecar/target/release/katydid-sidecar.exe" Condition="Exists('../../../sidecar/target/release/katydid-sidecar.exe')" CopyToOutputDirectory="PreserveNewest" Link="katydid-sidecar.exe" />
     <ProjectReference Include="../Cicada.Core/Cicada.Core.csproj" />
   </ItemGroup>
 </Project>

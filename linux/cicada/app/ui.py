@@ -12,481 +12,448 @@ from ..core.strings import L  # noqa: E402
 
 CSS = b"""
 * { font-family: "Noto Sans", sans-serif; font-size: 13px; }
-.ground { background-color: #F3F4F6; }
-.sheet, .sheet viewport { background-color: #FFFFFF; }
-.soft-bar { background-color: #F3F4F6; }
-.pinned-bar { background-color: #FFFFFF; border-bottom: 1px solid #ECEDF0; }
+window, dialog { background-color: #0F1218; color: #F1F5F9; }
+.ground { background-color: #0F1218; }
+.sheet, .sheet viewport { background-color: #151922; }
+.soft-bar { background-color: #0F1218; }
+.pinned-bar { background-color: #151922; border-bottom: 1px solid #2A3140; }
 button.pinned-title { background: none; border: none; box-shadow: none; padding: 0; min-height: 0; }
 
-/* Header bars: flat, the window buttons small glyphs (the Mac's quiet chrome, not Yaru's discs). */
-headerbar.cicada { background-image: none; background-color: #FFFFFF; border: none; box-shadow: none; min-height: 44px; padding: 0 6px; }
-headerbar.cicada.ground-bar { background-color: #F3F4F6; }
-headerbar.cicada .title { font-weight: 700; font-size: 13px; color: #15171C; }
-headerbar.cicada button.titlebutton { background-image: none; background-color: transparent; border: none; box-shadow: none; min-width: 26px; min-height: 26px; padding: 0; margin: 0 1px; border-radius: 6px; color: #6B7080; -gtk-icon-shadow: none; }
-headerbar.cicada button.titlebutton:hover { background-color: rgba(21,23,28,0.07); color: #15171C; }
+headerbar.cicada { background-image: none; background-color: #151922; border: none; box-shadow: none; min-height: 44px; padding: 0 6px; }
+headerbar.cicada.ground-bar { background-color: #0F1218; }
+headerbar.cicada .title { font-weight: 700; font-size: 13px; color: #F1F5F9; }
+headerbar.cicada button.titlebutton { background-image: none; background-color: transparent; border: none; box-shadow: none; min-width: 26px; min-height: 26px; padding: 0; margin: 0 1px; border-radius: 6px; color: #94A3B8; -gtk-icon-shadow: none; }
+headerbar.cicada button.titlebutton:hover { background-color: rgba(255,255,255,0.08); color: #F1F5F9; }
 headerbar.cicada button.titlebutton image { -gtk-icon-transform: scale(0.8); }
 headerbar.cicada separator { background: none; min-width: 4px; }
 headerbar.records-bar { padding-left: 0; }
-.sidebar-top { background-color: #F3F4F6; border-right: 1px solid #E4E6EA; margin: 0; }
+.sidebar-top { background-color: #0F1218; border-right: 1px solid #2A3140; margin: 0; }
 
-.ink { color: #15171C; }
-.body { color: #3D4149; }
-.secondary { color: #5A5F6B; }
-.tertiary { color: #6B7080; }
+.ink { color: #F1F5F9; }
+.body { color: #CBD5E1; }
+.secondary { color: #94A3B8; }
+.tertiary { color: #64748B; }
 .accent { color: #E8552B; }
-.link { color: #B33A14; }
-.warn { color: #B23A12; }
-.ok { color: #1F6B3A; }
-.heading { font-weight: 700; color: #15171C; }
+.link { color: #38BDF8; }
+.warn { color: #FBBF24; }
+.ok { color: #34D399; }
+.heading { font-weight: 700; color: #F1F5F9; }
 .mono { font-family: "Ubuntu Sans Mono", monospace; }
 
-/* Buttons: 28 px, 12 px text, 7 px corners, as on the Mac. */
 button { min-height: 22px; font-size: 12px; -gtk-icon-shadow: none; text-shadow: none; }
 button.pill { border-radius: 14px; padding: 3px 12px; }
 button.accentbtn { background-image: none; background-color: #E8552B; color: #FFFFFF; border: none; box-shadow: none; font-weight: 500; }
 button.accentbtn:hover { background-color: #D44A22; }
-button.accentbtn image, button.darkbtn image { color: #FFFFFF; }
-button.darkbtn { background-image: none; background-color: #15171C; color: #FFFFFF; border: none; box-shadow: none; border-radius: 7px; padding: 4px 14px; }
-button.darkbtn:hover { background-color: #2A2D34; }
-button.darkbtn:disabled { background-color: #C9CCD3; }
-button.darkbtn:disabled label { color: #FFFFFF; }
+button.accentbtn image { color: #FFFFFF; }
+button.darkbtn { background-image: none; background-color: #00C885; color: #091311; border: none; box-shadow: none; border-radius: 7px; padding: 4px 14px; font-weight: 700; }
+button.darkbtn label, button.darkbtn image { color: #091311; }
+button.darkbtn:hover { background-color: #1ED897; }
+button.darkbtn:disabled { background-color: #2A3140; }
+button.darkbtn:disabled label { color: #64748B; }
 button.darkbtn.pill { border-radius: 14px; }
-button.livepill { background-image: none; background-color: #FDEEE8; color: #B33A14; border: none; box-shadow: none; }
-button.outline { background-image: none; background-color: #FFFFFF; border: 1px solid #E4E6EA; box-shadow: none; border-radius: 7px; padding: 3px 10px; color: #15171C; }
-button.outline:hover { background-color: #F6F7F9; }
-button.quietbtn { background-image: none; background-color: transparent; border: none; box-shadow: none; border-radius: 7px; padding: 3px 8px; color: #15171C; }
-button.quietbtn:hover { background-color: rgba(21,23,28,0.06); }
-button.dangertext { background-image: none; background-color: transparent; border: none; box-shadow: none; color: #B3261E; padding: 3px 10px; }
-button.dangertext:hover { background-color: rgba(179,38,30,0.07); }
-button.iconbtn { background-image: none; background-color: transparent; border: none; box-shadow: none; border-radius: 7px; min-width: 28px; min-height: 28px; padding: 0; color: #5A5F6B; }
-button.iconbtn:hover { background-color: rgba(21,23,28,0.07); color: #15171C; }
-button.iconbtn.stop { background-color: #FDEEE8; color: #E8552B; }
+button.livepill { background-image: none; background-color: rgba(232,85,43,0.18); color: #FF906D; border: none; box-shadow: none; }
+button.outline { background-image: none; background-color: #1C212C; border: 1px solid #2A3140; box-shadow: none; border-radius: 7px; padding: 3px 10px; color: #F1F5F9; }
+button.outline:hover { background-color: #242B3A; }
+button.quietbtn { background-image: none; background-color: transparent; border: none; box-shadow: none; border-radius: 7px; padding: 3px 8px; color: #F1F5F9; }
+button.quietbtn:hover { background-color: rgba(255,255,255,0.08); }
+button.dangertext { background-image: none; background-color: transparent; border: none; box-shadow: none; color: #F87171; padding: 3px 10px; }
+button.dangertext:hover { background-color: rgba(248,113,113,0.12); }
+button.iconbtn { background-image: none; background-color: transparent; border: none; box-shadow: none; border-radius: 7px; min-width: 28px; min-height: 28px; padding: 0; color: #94A3B8; }
+button.iconbtn:hover { background-color: rgba(255,255,255,0.08); color: #F1F5F9; }
+button.iconbtn.stop { background-color: rgba(232,85,43,0.18); color: #E8552B; }
 button.iconbtn.stop image { color: #E8552B; }
 button.linkrow { background-image: none; background-color: transparent; border: none; box-shadow: none; border-radius: 0; padding: 0; }
-button.linkrow:hover { background-color: #F6F7F9; }
+button.linkrow:hover { background-color: #242B3A; }
 
-/* The widgets the theme would draw. */
-switch { background-image: none; background-color: #D5D8DE; border: none; box-shadow: none; border-radius: 10px; min-width: 15px; min-height: 18px; font-size: 0; color: transparent; }
-switch:checked { background-color: #15171C; }
-switch slider { background-image: none; background-color: #FFFFFF; border: none; border-radius: 8px; min-width: 14px; min-height: 14px; margin: 2px; box-shadow: 0 1px 2px rgba(0,0,0,0.25); }
+switch { background-image: none; background-color: #2A3140; border: none; box-shadow: none; border-radius: 10px; min-width: 15px; min-height: 18px; font-size: 0; color: transparent; }
+switch:checked { background-color: #00C885; }
+switch slider { background-image: none; background-color: #F1F5F9; border: none; border-radius: 8px; min-width: 14px; min-height: 14px; margin: 2px; box-shadow: 0 1px 2px rgba(0,0,0,0.45); }
 switch image { color: transparent; -gtk-icon-transform: scale(0); }
-combobox button, combobox button.combo { background-image: none; background-color: #FFFFFF; border: 1px solid #E4E6EA; box-shadow: none; border-radius: 6px; min-height: 22px; padding: 1px 6px 1px 8px; color: #15171C; }
-combobox button:hover { background-color: #F6F7F9; }
-combobox arrow { -gtk-icon-source: -gtk-icontheme("pan-down-symbolic"); min-width: 12px; min-height: 12px; color: #6B7080; }
-combobox cellview, combobox button label { font-size: 12px; }
-entry { background-image: none; background-color: #FFFFFF; border: 1px solid #E4E6EA; box-shadow: none; border-radius: 7px; min-height: 26px; padding: 0 9px; font-size: 13px; color: #15171C; caret-color: #15171C; }
-entry:focus { border-color: #E8552B; box-shadow: 0 0 0 2px rgba(232,85,43,0.18); }
-entry.error { border-color: #B3261E; }
-entry.search { background-color: #E8EAEE; border-color: transparent; min-height: 28px; font-size: 12px; }
-entry.search:focus { background-color: #FFFFFF; }
-entry selection, label selection { background-color: rgba(232,85,43,0.22); color: #15171C; }
-popover, popover.background { background-color: #FFFFFF; border: 1px solid #E4E6EA; border-radius: 10px; box-shadow: 0 8px 24px rgba(21,23,28,0.14); padding: 0; }
-menu, .menu, .context-menu { background-color: #FFFFFF; border: 1px solid #E4E6EA; border-radius: 8px; padding: 4px; }
-menu menuitem, .menu menuitem { font-size: 13px; padding: 4px 10px; border-radius: 5px; min-height: 22px; color: #15171C; }
-menu menuitem:hover, .menu menuitem:hover { background-color: #F2F3F5; color: #15171C; }
-menu menuitem:disabled label { color: #6B7080; font-size: 11px; }
+combobox button, combobox button.combo { background-image: none; background-color: #1C212C; border: 1px solid #2A3140; box-shadow: none; border-radius: 6px; min-height: 22px; padding: 1px 6px 1px 8px; color: #F1F5F9; }
+combobox button:hover { background-color: #242B3A; }
+combobox arrow { -gtk-icon-source: -gtk-icontheme("pan-down-symbolic"); min-width: 12px; min-height: 12px; color: #94A3B8; }
+combobox cellview, combobox button label { font-size: 12px; color: #F1F5F9; }
+entry { background-image: none; background-color: #151922; border: 1px solid #2A3140; box-shadow: none; border-radius: 7px; min-height: 26px; padding: 0 9px; font-size: 13px; color: #F1F5F9; caret-color: #00C885; }
+entry:focus { border-color: #00C885; box-shadow: 0 0 0 2px rgba(0,200,133,0.22); }
+entry.error { border-color: #F87171; }
+entry.search { background-color: #1C212C; border-color: transparent; min-height: 28px; font-size: 12px; }
+entry.search:focus { background-color: #242B3A; }
+entry selection, label selection { background-color: rgba(0,200,133,0.28); color: #F1F5F9; }
+popover, popover.background { background-color: #1C212C; border: 1px solid #2A3140; border-radius: 10px; box-shadow: 0 8px 24px rgba(0,0,0,0.45); padding: 0; }
+menu, .menu, .context-menu { background-color: #1C212C; border: 1px solid #2A3140; border-radius: 8px; padding: 4px; }
+menu menuitem, .menu menuitem { font-size: 13px; padding: 4px 10px; border-radius: 5px; min-height: 22px; color: #F1F5F9; }
+menu menuitem:hover, .menu menuitem:hover { background-color: #242B3A; color: #F1F5F9; }
+menu menuitem:disabled label { color: #64748B; font-size: 11px; }
 scrollbar { background-color: transparent; border: none; }
-scrollbar slider { background-color: rgba(21,23,28,0.22); border: none; border-radius: 4px; min-width: 6px; min-height: 6px; }
-scrollbar slider:hover { background-color: rgba(21,23,28,0.38); }
-tooltip, tooltip.background { background-color: #15171C; border-radius: 6px; border: none; box-shadow: none; }
-tooltip label { color: #FFFFFF; font-size: 12px; }
-spinner { color: #6B7080; }
+scrollbar slider { background-color: rgba(148,163,184,0.28); border: none; border-radius: 4px; min-width: 6px; min-height: 6px; }
+scrollbar slider:hover { background-color: rgba(148,163,184,0.48); }
+tooltip, tooltip.background { background-color: #242B3A; border-radius: 6px; border: 1px solid #2A3140; box-shadow: none; }
+tooltip label { color: #F1F5F9; font-size: 12px; }
+spinner { color: #00C885; }
 
-.segmented { background-color: #F2F3F5; border-radius: 8px; padding: 2px; }
-.segmented button { background-image: none; background-color: transparent; border: none; box-shadow: none; border-radius: 6px; min-height: 22px; padding: 0 10px; color: #5A5F6B; font-size: 12px; }
+.segmented { background-color: #151922; border-radius: 8px; padding: 2px; border: 1px solid #2A3140; }
+.segmented button { background-image: none; background-color: transparent; border: none; box-shadow: none; border-radius: 6px; min-height: 22px; padding: 0 10px; color: #94A3B8; font-size: 12px; }
 .segmented.big { border-radius: 10px; padding: 3px; }
 .segmented.big button { min-height: 28px; border-radius: 8px; font-size: 13px; }
-.segmented button:checked label { font-weight: 700; color: #15171C; }
-.panel.dark .segmented { background-color: #2A2C32; }
-.panel.dark .segmented button:checked { background-color: #3A3D45; }
-.panel.dark .segmented button:checked label { color: #F2F3F5; }
-.segmented button:checked { background-color: #FFFFFF; color: #15171C; box-shadow: 0 1px 2px rgba(0,0,0,0.10); font-weight: 500; }
+.segmented button:checked label { font-weight: 700; color: #F1F5F9; }
+.panel.dark .segmented { background-color: #151922; }
+.panel.dark .segmented button:checked { background-color: #242B3A; }
+.panel.dark .segmented button:checked label { color: #F1F5F9; }
+.segmented button:checked { background-color: #242B3A; color: #F1F5F9; box-shadow: 0 1px 2px rgba(0,0,0,0.35); font-weight: 500; }
 
-.endingstrip { background-color: #FDEEE8; border-radius: 12px; }
-.notice { background-color: #F2F3F5; border-radius: 12px; }
-dialog.endask { background-color: #FFFFFF; border: 1px solid #E4E6EA; border-radius: 12px; }
-/* The share dialog (ShareViews.swift): the review's hits on the accent's pale, the link and password on the fill. */
-.sharehit { background-color: #FCEDE7; border-radius: 8px; }
-.sharefield { background-color: #F2F3F5; border-radius: 6px; }
-/* The share dialog's Copy and its arrow as one control (a linked box). */
+.endingstrip { background-color: rgba(232,85,43,0.16); border-radius: 12px; }
+.notice { background-color: #1C212C; border-radius: 12px; }
+dialog.endask { background-color: #1C212C; border: 1px solid #2A3140; border-radius: 12px; }
+.sharehit { background-color: rgba(232,85,43,0.16); border-radius: 8px; }
+.sharefield { background-color: #151922; border-radius: 6px; }
 .copybtn button.outline:first-child { border-top-right-radius: 0; border-bottom-right-radius: 0; }
 .copybtn button.outline.arrow { border-top-left-radius: 0; border-bottom-left-radius: 0; border-left-width: 0; padding: 3px 5px; }
-.copybtn button.outline.arrow image { color: #5A5F6B; }
-dialog.sharesheet separator { background-color: #EEF0F3; min-height: 1px; }
+.copybtn button.outline.arrow image { color: #94A3B8; }
+dialog.sharesheet separator { background-color: #2A3140; min-height: 1px; }
 dialog.sharesheet entry.mono { font-family: "Ubuntu Sans Mono", monospace; }
-.notice.error { background-color: #FDECEA; }
-/* StatusLine (Views.swift): a service in trouble in one line on the plain fill; colour only in the dot. */
-.statusline { background-color: #F2F3F5; border-radius: 10px; min-height: 36px; }
-.statusdot { border-radius: 3px; min-width: 6px; min-height: 6px; background-color: #6B7080; }
-.statusdot.waiting { background-color: #C98A00; }
-.statusdot.needsyou { background-color: #B42318; }
+.notice.error { background-color: rgba(248,113,113,0.16); }
+.statusline { background-color: #1C212C; border-radius: 10px; min-height: 36px; }
+.statusdot { border-radius: 3px; min-width: 6px; min-height: 6px; background-color: #64748B; }
+.statusdot.waiting { background-color: #FBBF24; }
+.statusdot.needsyou { background-color: #F87171; }
 button.quietbtn.statusaction, button.quietbtn.statusaction:hover { background-color: transparent; padding: 4px 0; min-width: 0; }
 .panel.dark .endingstrip { background-color: rgba(232,85,43,0.16); }
-/* The light fills would sit as pale slabs, their grey text washed out, on the dark notes window. */
-.panel.dark .statusline, .panel.dark .notice { background-color: #2A2C32; }
-.panel.dark .notice.error { background-color: rgba(180,35,24,0.22); }
-.panel.dark .segmented button { color: #A3A7B1; }
+.panel.dark .statusline, .panel.dark .notice { background-color: #1C212C; }
+.panel.dark .notice.error { background-color: rgba(248,113,113,0.18); }
+.panel.dark .segmented button { color: #94A3B8; }
 entry.notes-search { min-height: 32px; font-size: 13px; border-radius: 9px; }
-.panel.dark entry.notes-search { background-color: #2A2C32; color: #F2F3F5; }
-button.iconbtn.on { background-color: #F3F4F6; color: #15171C; }
-.panel.dark button.iconbtn.on { background-color: #34363D; }
-.wide > scrolledwindow:first-child { border-right: 1px solid #EEF0F3; }
-.boxed { background-color: #FFFFFF; border: 1px solid #E4E6EA; border-radius: 12px; }
-.prow-top { border-top: 1px solid #EEF0F3; }
-.warnrow { background-color: #FFF8F3; border-radius: 0 0 12px 12px; }
-.warnrow label { color: #5A2A16; }
-.group-title { font-weight: 700; color: #6B7080; }
+.panel.dark entry.notes-search { background-color: #1C212C; color: #F1F5F9; }
+button.iconbtn.on { background-color: #242B3A; color: #F1F5F9; }
+.panel.dark button.iconbtn.on { background-color: #242B3A; }
+.wide > scrolledwindow:first-child { border-right: 1px solid #2A3140; }
+.boxed { background-color: #1C212C; border: 1px solid #2A3140; border-radius: 12px; }
+.prow-top { border-top: 1px solid #2A3140; }
+.warnrow { background-color: rgba(251,191,36,0.12); border-radius: 0 0 12px 12px; }
+.warnrow label { color: #FDE68A; }
+.group-title { font-weight: 700; color: #94A3B8; }
+.profilecard { background-color: #1C212C; border: 1px solid #2A3140; border-radius: 12px; }
+.profilecard.selected { border: 1.5px solid #00C885; background-color: #162522; }
+progressbar trough { min-height: 6px; background-color: #2A3140; border-radius: 3px; border: none; }
+progressbar progress { min-height: 6px; background-color: #00C885; border-radius: 3px; border: none; }
 
 .aitag { border-radius: 6px; }
-.aitag.ok { background-color: #E3F3EA; }
-.aitag.ok label { color: #1F6B3A; }
-.aitag.off { background-color: #F2F3F5; }
-.aitag.off label { color: #5A5F6B; }
-.aitag.ling { background-color: #FDEEE8; }
-.aitag.ling label { color: #B23A12; }
-.aitag.warn { background-color: #FFF4D6; }
-.aitag.warn label { color: #8A5A00; }
-/* The AI service check (AICheckView.swift): a 20 px disc per step, the reason in red (busy in amber). */
+.aitag.ok { background-color: rgba(0,200,133,0.16); }
+.aitag.ok label { color: #34D399; }
+.aitag.off { background-color: #242B3A; }
+.aitag.off label { color: #94A3B8; }
+.aitag.ling { background-color: rgba(232,85,43,0.18); }
+.aitag.ling label { color: #FF906D; }
+.aitag.warn { background-color: rgba(251,191,36,0.16); }
+.aitag.warn label { color: #FBBF24; }
 .stepdisc { border-radius: 10px; min-width: 20px; min-height: 20px; }
-.stepdisc.ok { background-color: #E3F3EA; }
-.stepdisc.ok image { color: #1F6B3A; }
-.stepdisc.fail { background-color: #FDECEA; }
-.stepdisc.fail image { color: #B3261E; }
-.stepdisc.busy { background-color: #FFF4D6; }
-.stepdisc.busy image { color: #8A5A00; }
-.stepdisc.running { background-color: #FDEEE8; }
-.stepdisc.running image { color: #B33A14; }
-.stepdisc.off { background-color: #F2F3F5; }
-.stepdisc.off image { color: #6B7080; }
-.stepwhy { color: #B3261E; }
-.stepwhy.busy { color: #8A5A00; }
-.proxybox { background-color: #F2F3F5; border-radius: 8px; }
-.proxybox label { color: #3D4149; }
-.warnstrip { background-color: #FFF4D6; border-radius: 10px; }
-.warnstrip label { color: #8A5A00; }
-.busyline { color: #8A5A00; }
-.chip { background-color: #F2F3F5; border-radius: 5px; padding: 1px 6px; color: #15171C; }
+.stepdisc.ok { background-color: rgba(0,200,133,0.16); }
+.stepdisc.ok image { color: #34D399; }
+.stepdisc.fail { background-color: rgba(248,113,113,0.18); }
+.stepdisc.fail image { color: #F87171; }
+.stepdisc.busy { background-color: rgba(251,191,36,0.16); }
+.stepdisc.busy image { color: #FBBF24; }
+.stepdisc.running { background-color: rgba(232,85,43,0.18); }
+.stepdisc.running image { color: #FF906D; }
+.stepdisc.off { background-color: #242B3A; }
+.stepdisc.off image { color: #94A3B8; }
+.stepwhy { color: #F87171; }
+.stepwhy.busy { color: #FBBF24; }
+.proxybox { background-color: #242B3A; border-radius: 8px; }
+.proxybox label { color: #CBD5E1; }
+.warnstrip { background-color: rgba(251,191,36,0.14); border-radius: 10px; }
+.warnstrip label { color: #FDE68A; }
+.busyline { color: #FBBF24; }
+.chip { background-color: #242B3A; border-radius: 5px; padding: 1px 6px; color: #F1F5F9; }
 .chip.now { background-color: #E8552B; color: #FFFFFF; }
-.chip.time { background-color: transparent; padding: 0; color: #B33A14; }
-.placetag { border-radius: 4px; border: 1px solid #E4E6EA; }
-.placetag.room { background-color: #F2F3F5; border-color: #F2F3F5; }
-.placetag label { color: #5A5F6B; }
-/* Save to folder (folder_export_view.py): the Obsidian vault tag, a problem in the card (accent-pale
-   when the folder refuses, ground grey otherwise), and the save-where choices (ink when picked). */
-.foldertag { border-radius: 4px; background-color: #F2F3F5; }
-.foldertag label { color: #5A5F6B; }
-.folderproblem { background-color: #F3F4F6; border-radius: 9px; }
-.folderproblem.denied { background-color: #FDEEE8; }
-button.folderoption { background-image: none; background-color: #FFFFFF; border: 1px solid #E4E6EA; box-shadow: none; border-radius: 9px; padding: 0; }
-button.folderoption:hover { background-color: #F6F7F9; }
-button.folderoption.picked, button.folderoption.picked:hover { background-color: #FFFFFF; border: 1.5px solid #15171C; }
-button.folderoption image { color: #6B7080; }
-button.folderoption.picked image { color: #15171C; }
-.metag { border-radius: 4px; border: 1px solid rgba(232,85,43,0.45); }
-.metag label { color: #B33A14; }
-.badge { background-color: #FDEEE8; border-radius: 5px; padding: 0 6px; color: #B33A14; }
-.softcard { background-color: #F5F6F8; border-radius: 12px; }
-.summarycard { background-color: #F5F6F8; border-radius: 12px; }
-.icon-tile { background-color: #FDEEE8; border-radius: 16px; }
+.chip.time { background-color: transparent; padding: 0; color: #38BDF8; }
+.placetag { border-radius: 4px; border: 1px solid #2A3140; }
+.placetag.room { background-color: #242B3A; border-color: #242B3A; }
+.placetag label { color: #94A3B8; }
+.foldertag { border-radius: 4px; background-color: #242B3A; }
+.foldertag label { color: #94A3B8; }
+.folderproblem { background-color: #151922; border-radius: 9px; }
+.folderproblem.denied { background-color: rgba(232,85,43,0.16); }
+button.folderoption { background-image: none; background-color: #1C212C; border: 1px solid #2A3140; box-shadow: none; border-radius: 9px; padding: 0; }
+button.folderoption:hover { background-color: #242B3A; }
+button.folderoption.picked, button.folderoption.picked:hover { background-color: #162522; border: 1.5px solid #00C885; }
+button.folderoption image { color: #94A3B8; }
+button.folderoption.picked image { color: #00C885; }
+.metag { border-radius: 4px; border: 1px solid rgba(232,85,43,0.55); }
+.metag label { color: #FF906D; }
+.badge { background-color: rgba(0,200,133,0.16); border-radius: 5px; padding: 0 6px; color: #34D399; }
+.softcard { background-color: #1C212C; border-radius: 12px; }
+.summarycard { background-color: #1C212C; border-radius: 12px; }
+.icon-tile { background-color: rgba(232,85,43,0.18); border-radius: 16px; }
 .icon-tile image { color: #E8552B; }
-.icon-tile.grey { background-color: #F3F4F6; }
-.icon-tile.grey image { color: #5A5F6B; }
-.icon-tile.warn { background-color: #FDEEE8; }
-.icon-tile.warn image { color: #B23A12; }
-.wavebar { background-color: #C9CCD3; border-radius: 3px; }
-.wavebar.on { background-color: #E8552B; }
-.dotstep { background-color: #C9CCD3; border-radius: 3px; min-width: 6px; min-height: 6px; }
-.dotstep.on { background-color: #E8552B; min-width: 18px; }
-.livedot { background-color: #E8552B; border-radius: 4px; min-width: 7px; min-height: 7px; box-shadow: 0 0 0 3px rgba(232,85,43,0.18); }
-/* "Live" without blinking (BreathingDot / BreathingMark): a ring swells out and fades. GTK has no
-   transforms, so the ring is a growing box-shadow; GNOME's Reduce Animation turns CSS animations off. */
+.icon-tile.grey { background-color: #242B3A; }
+.icon-tile.grey image { color: #94A3B8; }
+.icon-tile.warn { background-color: rgba(251,191,36,0.16); }
+.icon-tile.warn image { color: #FBBF24; }
+.wavebar { background-color: #2A3140; border-radius: 3px; }
+.wavebar.on { background-color: #00C885; }
+.dotstep { background-color: #2A3140; border-radius: 3px; min-width: 6px; min-height: 6px; }
+.dotstep.on { background-color: #00C885; min-width: 18px; }
+.livedot { background-color: #E8552B; border-radius: 4px; min-width: 7px; min-height: 7px; box-shadow: 0 0 0 3px rgba(232,85,43,0.24); }
 @keyframes breathe-dot { from { box-shadow: 0 0 0 0 rgba(232,85,43,0.6); } to { box-shadow: 0 0 0 6px rgba(232,85,43,0); } }
-/* BreathingMark scales a logo-sized rounded square 1 -> 1.7 behind the 22 px logo: what shows is a band
-   growing to 7.7 px, which is what a spread shadow from the logo's own rounded edge draws. */
 @keyframes breathe-mark { from { box-shadow: 0 0 0 0 rgba(232,85,43,0.55); } to { box-shadow: 0 0 0 8px rgba(232,85,43,0); } }
-/* BreathingDot (6 px, ring 1 -> 2.6): a 4.8 px band. */
 @keyframes breathe-dot6 { from { box-shadow: 0 0 0 0 rgba(232,85,43,0.6); } to { box-shadow: 0 0 0 5px rgba(232,85,43,0); } }
 .livedot.small { min-width: 6px; min-height: 6px; border-radius: 3px; box-shadow: none; }
 .livedot.small.breathing { animation: breathe-dot6 2s ease-out infinite; }
 .livedot.breathing { animation: breathe-dot 2s ease-out infinite; }
 .breathemark { border-radius: 6px; animation: breathe-mark 2.2s ease-out infinite; }
 .breathemark.late { animation-delay: 1.1s; }
-.idledot { background-color: #C9CCD3; border-radius: 4px; min-width: 7px; min-height: 7px; }
-/* The custom service's per-use rows: how each use is doing (AISettings.swift sectionHeader). */
-separator.hairline { background-color: #E4E6EA; min-height: 1px; margin: 4px 0; }
-.statedot { background-color: #C9CCD3; border-radius: 4px; min-width: 8px; min-height: 8px; }
-.statedot.ok { background-color: #1F7A45; }
-.statedot.warn { background-color: #8A5A00; }
-.statedot.error { background-color: #B42318; }
+.idledot { background-color: #475569; border-radius: 4px; min-width: 7px; min-height: 7px; }
+separator.hairline { background-color: #2A3140; min-height: 1px; margin: 4px 0; }
+.statedot { background-color: #475569; border-radius: 4px; min-width: 8px; min-height: 8px; }
+.statedot.ok { background-color: #34D399; }
+.statedot.warn { background-color: #FBBF24; }
+.statedot.error { background-color: #F87171; }
 .statedot.live { background-color: #E8552B; }
 
-.sidebar { background-color: #F3F4F6; border-right: 1px solid #E4E6EA; }
-.sidebar list, .sidebar viewport { background-color: #F3F4F6; }
+.sidebar { background-color: #0F1218; border-right: 1px solid #2A3140; }
+.sidebar list, .sidebar viewport { background-color: #0F1218; }
 .sidebar list row { border-radius: 8px; margin: 0 10px; padding: 0; }
-.sidebar list row:selected, .sidebar list row:selected:hover { background-color: #E3E5EA; }
-.sidebar list row:selected label { color: #15171C; }
-.sidebar list row:hover { background-color: #ECEEF1; }
-.group-label { font-weight: 700; color: #6B7080; }
-.transcript-row { border-top: 1px solid #EEF0F3; }
-/* With a recording: a lighter fill under the pointer (a click plays the line), the line playing on the pale accent. */
-.transcript-row.hover { background-color: #F5F6F8; border-radius: 10px; border-top-color: transparent; }
-.transcript-row.playing { background-color: #FCEDE7; border-radius: 10px; border-top-color: transparent; }
+.sidebar list row:selected, .sidebar list row:selected:hover { background-color: #1C212C; }
+.sidebar list row:selected label { color: #F1F5F9; }
+.sidebar list row:hover { background-color: #151922; }
+.group-label { font-weight: 700; color: #64748B; }
+.transcript-row { border-top: 1px solid #2A3140; }
+.transcript-row.hover { background-color: #1C212C; border-radius: 10px; border-top-color: transparent; }
+.transcript-row.playing { background-color: rgba(0,200,133,0.14); border-radius: 10px; border-top-color: transparent; }
 button.timelink { background-image: none; background-color: transparent; border: none; box-shadow: none; padding: 0; min-height: 0; min-width: 0; }
 button.timelink:hover label { text-decoration-line: underline; }
 .transcript-row button.timelink:hover label { text-decoration-line: none; }
 
-/* The recording's player bar (RecordingPlayerBar): a soft box, a round ink play button, the played part in the accent. */
-.playerbar { background-color: #F5F6F8; border-radius: 12px; }
-.playerstrip { background-color: #FFFFFF; border-top: 1px solid #F0F1F4; }
-/* "Back to playing - m:ss", over the bottom of the page once it is scrolled away from what plays. */
-button.backpill { background-image: none; background-color: #15171C; border: none; border-radius: 17px; min-height: 34px; padding: 0 16px; box-shadow: 0 4px 10px rgba(21,23,28,0.18); }
-button.backpill:hover { background-color: #2A2D34; }
-button.backpill label { color: #FFFFFF; }
-.pillwave .stick { background-color: #FFFFFF; border-radius: 1px; }
-/* PlayingBars: three accent capsules bouncing beside the line that plays. */
-.playbars .stick { background-color: #E8552B; border-radius: 2px; }
-button.playround { background-image: none; background-color: #15171C; border: none; box-shadow: none; border-radius: 16px; min-width: 32px; min-height: 32px; padding: 0; }
-button.playround:hover { background-color: #2A2D34; }
-button.playround image { color: #FFFFFF; }
-button.ratebtn { background-image: none; background-color: #FFFFFF; border: none; box-shadow: none; border-radius: 6px; min-height: 0; min-width: 0; padding: 2px 7px; }
-button.ratebtn:hover { background-color: #ECEEF1; }
+.playerbar { background-color: #1C212C; border-radius: 12px; }
+.playerstrip { background-color: #151922; border-top: 1px solid #2A3140; }
+button.backpill { background-image: none; background-color: #00C885; border: none; border-radius: 17px; min-height: 34px; padding: 0 16px; box-shadow: 0 4px 12px rgba(0,0,0,0.45); }
+button.backpill:hover { background-color: #1ED897; }
+button.backpill label { color: #091311; font-weight: 700; }
+.pillwave .stick { background-color: #091311; border-radius: 1px; }
+.playbars .stick { background-color: #00C885; border-radius: 2px; }
+button.playround { background-image: none; background-color: #00C885; border: none; box-shadow: none; border-radius: 16px; min-width: 32px; min-height: 32px; padding: 0; }
+button.playround:hover { background-color: #1ED897; }
+button.playround image { color: #091311; }
+button.ratebtn { background-image: none; background-color: #242B3A; border: none; box-shadow: none; border-radius: 6px; min-height: 0; min-width: 0; padding: 2px 7px; color: #F1F5F9; }
+button.ratebtn:hover { background-color: #2E374A; }
 scale.playerscale { padding: 0; margin: 0; }
-scale.playerscale trough { background-image: none; background-color: #E2E4E9; border: none; box-shadow: none; border-radius: 2px; min-height: 4px; }
-scale.playerscale highlight { background-image: none; background-color: #E8552B; border: none; border-radius: 2px; min-height: 4px; }
-scale.playerscale slider { background-image: none; background-color: #FFFFFF; border: 1px solid #D5D8DE; box-shadow: 0 1px 2px rgba(0,0,0,0.18); border-radius: 7px; min-width: 12px; min-height: 12px; margin: -5px 0; }
-scale.playerscale slider:hover { background-color: #FFFFFF; border-color: #B9BDC6; }
-.spk1 { color: #0F7B6C; } .spk2 { color: #7A4CC2; } .spk3 { color: #B03A7A; } .spk4 { color: #8A5A00; }
-button.spkchip { background-image: none; background-color: #F2F3F5; border: none; box-shadow: none; border-radius: 11px; padding: 0 9px; min-height: 22px; }
-button.spkchip:hover { background-color: #E8EAEE; }
+scale.playerscale trough { background-image: none; background-color: #2A3140; border: none; box-shadow: none; border-radius: 2px; min-height: 4px; }
+scale.playerscale highlight { background-image: none; background-color: #00C885; border: none; border-radius: 2px; min-height: 4px; }
+scale.playerscale slider { background-image: none; background-color: #F1F5F9; border: 1px solid #00C885; box-shadow: 0 1px 2px rgba(0,0,0,0.45); border-radius: 7px; min-width: 12px; min-height: 12px; margin: -5px 0; }
+scale.playerscale slider:hover { background-color: #FFFFFF; border-color: #1ED897; }
+.spk1 { color: #34D399; } .spk2 { color: #A78BFA; } .spk3 { color: #F472B6; } .spk4 { color: #FBBF24; }
+button.spkchip { background-image: none; background-color: #242B3A; border: none; box-shadow: none; border-radius: 11px; padding: 0 9px; min-height: 22px; }
+button.spkchip:hover { background-color: #2E374A; }
 button.spklabel { background-image: none; background-color: transparent; border: none; box-shadow: none; padding: 0 4px 0 0; min-height: 0; }
-button.spklabel:hover { background-color: #F3F4F6; }
-button.pick { background-image: none; background-color: #FFFFFF; border: 1px solid #E4E6EA; box-shadow: none; border-radius: 7px; padding: 1px 9px; min-height: 24px; }
-button.pick.chosen { background-color: #15171C; color: #FFFFFF; border-color: #15171C; }
+button.spklabel:hover { background-color: #242B3A; }
+button.pick { background-image: none; background-color: #1C212C; border: 1px solid #2A3140; box-shadow: none; border-radius: 7px; padding: 1px 9px; min-height: 24px; color: #F1F5F9; }
+button.pick.chosen { background-color: #00C885; color: #091311; border-color: #00C885; }
 button.underline label { text-decoration-line: underline; }
 
-/* The listening capsule in the records window's header (ListenPill.swift). */
-button.listenpill { background-image: none; background-color: #FFFFFF; border: 1px solid #E4E6EA; box-shadow: none; border-radius: 16px; min-height: 30px; padding: 0 12px 0 6px; }
-button.listenpill:hover { background-color: #F8F9FA; }
-.listenpill.live { background-color: #15171C; border-radius: 16px; padding: 4px 4px 4px 5px; min-height: 24px; }
-/* monospacedDigit: the clock and the countdown don't shift every second. */
+button.listenpill { background-image: none; background-color: #1C212C; border: 1px solid #2A3140; box-shadow: none; border-radius: 16px; min-height: 30px; padding: 0 12px 0 6px; }
+button.listenpill:hover { background-color: #242B3A; }
+.listenpill.live { background-color: #1C212C; border: 1px solid rgba(232,85,43,0.45); border-radius: 16px; padding: 4px 4px 4px 5px; min-height: 24px; }
 .listenpill.live.ending { padding-left: 4px; }
 label.tnum { font-feature-settings: "tnum"; }
-label.err { color: #B23A12; }
-/* In the header bar Yaru pads every button to 36 px; the capsule's are the Mac's 24. */
+label.err { color: #F87171; }
 headerbar .listenpill.live button.pillshow, headerbar .listenpill.live button.pillend, headerbar .listenpill.live button.pillkeep {
   min-height: 24px; margin: 0; padding-top: 0; padding-bottom: 0; border: none; }
 headerbar .listenpill.live button.pillshow { padding: 0; }
-.listenpill.live label { color: #FFFFFF; }
+.listenpill.live label { color: #F1F5F9; }
 button.pillshow { background-image: none; background-color: transparent; border: none; box-shadow: none; padding: 0; min-height: 24px; }
-button.pillend { background-image: none; background-color: #2F323A; color: #FFFFFF; border: none; box-shadow: none; border-radius: 12px; min-height: 24px; padding: 0 12px; font-weight: 700; }
-button.pillend:hover { background-color: #3A3D46; }
+button.pillend { background-image: none; background-color: #E8552B; color: #FFFFFF; border: none; box-shadow: none; border-radius: 12px; min-height: 24px; padding: 0 12px; font-weight: 700; }
+button.pillend:hover { background-color: #D44A22; }
 button.pillend label { color: #FFFFFF; }
-button.pillkeep { background-image: none; background-color: #FFFFFF; color: #15171C; border: none; box-shadow: none; border-radius: 12px; min-height: 24px; padding: 0 12px; font-weight: 700; }
-button.pillkeep:hover { background-color: #ECEEF1; }
-button.pillkeep label { color: #15171C; }
-.listenpill.live button.pillkeep label { color: #15171C; }
-.listenpill.live label.countdown { color: #F4A58C; }
-.listenpill.live label.dim { color: #BDC0C7; }
-.pillsep { background-color: #E4E6EA; min-width: 1px; min-height: 14px; }
-.meterbar { background-color: #E8552B; border-radius: 2px; }
-.toast { background-color: #15171C; border-radius: 10px; padding: 2px 4px 2px 14px; box-shadow: 0 6px 18px rgba(0,0,0,0.22); }
-.toast label { color: #F2F3F5; }
-.toast button { background-image: none; background-color: rgba(255,255,255,0.12); color: #FFFFFF; border: none; box-shadow: none; border-radius: 6px; padding: 1px 10px; }
-.toast button label { color: #FFFFFF; }
+button.pillkeep { background-image: none; background-color: #00C885; color: #091311; border: none; box-shadow: none; border-radius: 12px; min-height: 24px; padding: 0 12px; font-weight: 700; }
+button.pillkeep:hover { background-color: #1ED897; }
+button.pillkeep label { color: #091311; }
+.listenpill.live button.pillkeep label { color: #091311; }
+.listenpill.live label.countdown { color: #FF906D; }
+.listenpill.live label.dim { color: #94A3B8; }
+.pillsep { background-color: #2A3140; min-width: 1px; min-height: 14px; }
+.meterbar { background-color: #00C885; border-radius: 2px; }
+.toast { background-color: #1C212C; border: 1px solid #2A3140; border-radius: 10px; padding: 2px 4px 2px 14px; box-shadow: 0 6px 18px rgba(0,0,0,0.45); }
+.toast label { color: #F1F5F9; }
+.toast button { background-image: none; background-color: rgba(255,255,255,0.12); color: #F1F5F9; border: none; box-shadow: none; border-radius: 6px; padding: 1px 10px; }
+.toast button label { color: #F1F5F9; }
 .toast button.undo { background-color: transparent; padding: 1px 6px; }
-.toast button.undo label { color: #FFB59C; font-weight: 700; }
+.toast button.undo label { color: #34D399; font-weight: 700; }
 
-/* Fixing misheard words: a fixed word's chip, the confirm card, the review banner. */
-.fixchip { background-color: #F2F3F5; border-radius: 6px; }
-.panel.dark .fixchip { background-color: #2A2C32; }
-button.fixlink { background: none; border: none; box-shadow: none; padding: 0; min-height: 0; color: #B33A14; font-size: 11px; font-weight: 500; }
-button.fixlink label { color: #B33A14; }
-.fixcard { background-color: #FFFFFF; border: 1px solid rgba(0,0,0,0.08); border-radius: 10px; box-shadow: 0 4px 10px rgba(0,0,0,0.08); }
-.panel.dark .fixcard { background-color: #22242A; border-color: #3A3C43; }
-.fixbanner { background-color: #FEF6F2; border: 1px solid #FBE0D5; border-radius: 12px; }
-button.softbtn { background-image: none; background-color: #ECEDF0; border: none; box-shadow: none; border-radius: 7px; padding: 4px 14px; color: #5A5F6B; }
-button.softbtn:hover { background-color: #E2E4E8; }
-button.softbtn:disabled { background-color: #F3F4F6; color: #A3A7B1; }
-button.softbtn:disabled label { color: #A3A7B1; }
-.fixeditor { border: 1px solid #15171C; border-radius: 8px; background-color: #FFFFFF; }
-.fixeditor text { background-color: #FFFFFF; color: #15171C; }
-.heardchip { background-color: #F2F3F5; border-radius: 5px; }
-.dashed { border: 1px dashed #CDD0D6; border-radius: 9px; }
+.fixchip { background-color: #242B3A; border-radius: 6px; }
+.panel.dark .fixchip { background-color: #242B3A; }
+button.fixlink { background: none; border: none; box-shadow: none; padding: 0; min-height: 0; color: #38BDF8; font-size: 11px; font-weight: 500; }
+button.fixlink label { color: #38BDF8; }
+.fixcard { background-color: #1C212C; border: 1px solid #2A3140; border-radius: 10px; box-shadow: 0 4px 10px rgba(0,0,0,0.35); }
+.panel.dark .fixcard { background-color: #1C212C; border-color: #2A3140; }
+.fixbanner { background-color: rgba(232,85,43,0.14); border: 1px solid rgba(232,85,43,0.32); border-radius: 12px; }
+button.softbtn { background-image: none; background-color: #242B3A; border: none; box-shadow: none; border-radius: 7px; padding: 4px 14px; color: #CBD5E1; }
+button.softbtn:hover { background-color: #2E374A; }
+button.softbtn:disabled { background-color: #1C212C; color: #64748B; }
+button.softbtn:disabled label { color: #64748B; }
+.fixeditor { border: 1px solid #00C885; border-radius: 8px; background-color: #151922; }
+.fixeditor text { background-color: #151922; color: #F1F5F9; }
+.heardchip { background-color: #242B3A; border-radius: 5px; }
+.dashed { border: 1px dashed #2A3140; border-radius: 9px; }
 
 .notes-window { background-color: transparent; }
-.panel .speakbox { background-color: #FDEEE8; border-radius: 12px; }
+.panel .speakbox { background-color: rgba(232,85,43,0.14); border-radius: 12px; }
 .panel.dark .speakbox { background-color: rgba(232,85,43,0.14); }
-.panel { background-color: #FFFFFF; border-radius: 14px; border: 1px solid #E4E6EA; }
-/* The live caption: a dark card at the bottom of the notes window, as on the Mac. */
-.panel .livebox { background-color: #15171C; border-radius: 14px; }
-.panel .livebox .ink, .panel .livebox .heading { color: #FFFFFF; }
-.panel .livebox .secondary, .panel .livebox .tertiary { color: #BDC0C7; }
-.panel .livebox .accent { color: #F08A6C; }
-.panel .livebox .spk1 { color: #5CC8B5; } .panel .livebox .spk2 { color: #B79BF0; }
-.panel .livebox .spk3 { color: #F08FBF; } .panel .livebox .spk4 { color: #E3B45C; }
-.panel .livebox .icon-tile.grey { background-color: #2A2C32; }
-.panel .livebox .icon-tile.grey image, .panel .livebox .icon-tile.warn image { color: #BDC0C7; }
+.panel { background-color: #151922; border-radius: 14px; border: 1px solid #2A3140; }
+.panel .livebox { background-color: #1C212C; border-radius: 14px; }
+.panel .livebox .ink, .panel .livebox .heading { color: #F1F5F9; }
+.panel .livebox .secondary, .panel .livebox .tertiary { color: #94A3B8; }
+.panel .livebox .accent { color: #FF906D; }
+.panel .livebox .spk1 { color: #34D399; } .panel .livebox .spk2 { color: #A78BFA; }
+.panel .livebox .spk3 { color: #F472B6; } .panel .livebox .spk4 { color: #FBBF24; }
+.panel .livebox .icon-tile.grey { background-color: #242B3A; }
+.panel .livebox .icon-tile.grey image, .panel .livebox .icon-tile.warn image { color: #CBD5E1; }
 .panel .livebox .icon-tile.warn { background-color: rgba(232,85,43,0.22); }
-.panel .livebox button.outline { background-color: #2A2C32; border-color: #3A3C43; color: #F2F3F5; }
-.panel .livebox.light { background-color: #F3F4F6; }
-.panel .livebox.light .ink, .panel .livebox.light .heading { color: #15171C; }
-.panel .livebox.light .secondary, .panel .livebox.light .tertiary { color: #5A5F6B; }
-.panel .livebox.light .icon-tile.grey { background-color: #FFFFFF; }
-.panel .livebox.light .icon-tile.grey image { color: #5A5F6B; }
-.panel .livebox.light .icon-tile.warn image { color: #B23A12; }
-.panel .livebox.light button.outline { background-color: #FFFFFF; border-color: #E4E6EA; color: #15171C; }
+.panel .livebox button.outline { background-color: #242B3A; border-color: #2A3140; color: #F1F5F9; }
+.panel .livebox.light { background-color: #1C212C; }
+.panel .livebox.light .ink, .panel .livebox.light .heading { color: #F1F5F9; }
+.panel .livebox.light .secondary, .panel .livebox.light .tertiary { color: #94A3B8; }
+.panel .livebox.light .icon-tile.grey { background-color: #242B3A; }
+.panel .livebox.light .icon-tile.grey image { color: #94A3B8; }
+.panel .livebox.light .icon-tile.warn image { color: #FBBF24; }
+.panel .livebox.light button.outline { background-color: #242B3A; border-color: #2A3140; color: #F1F5F9; }
 .panel .footer { border-top: none; }
-.panel.dark .livebox.light { background-color: #2A2C32; }
-.panel.dark .livebox.light .ink, .panel.dark .livebox.light .heading { color: #F2F3F5; }
-.panel.dark .livebox.light .secondary, .panel.dark .livebox.light .tertiary { color: #A3A7B1; }
-.panel.dark .livebox.light .icon-tile.grey { background-color: #34363D; }
-.panel.dark .livebox.light .icon-tile.grey image { color: #A3A7B1; }
-.panel.dark .livebox.light button.outline { background-color: #34363D; border-color: #3A3C43; color: #F2F3F5; }
-.panel.dark { background-color: #1F2025; border-color: #34363D; }
-.panel.dark .livebox { background-color: #2E3037; }
-.panel.dark .ink, .panel.dark .heading, .panel.dark button.iconbtn, .panel.dark button.iconbtn image { color: #F2F3F5; }
-.panel.dark .body { color: #D4D6DB; }
-.panel.dark .secondary, .panel.dark .tertiary { color: #A3A7B1; }
-.panel.dark .chip { background-color: #34363D; color: #F2F3F5; }
+.panel.dark .livebox.light { background-color: #1C212C; }
+.panel.dark .livebox.light .ink, .panel.dark .livebox.light .heading { color: #F1F5F9; }
+.panel.dark .livebox.light .secondary, .panel.dark .livebox.light .tertiary { color: #94A3B8; }
+.panel.dark .livebox.light .icon-tile.grey { background-color: #242B3A; }
+.panel.dark .livebox.light .icon-tile.grey image { color: #94A3B8; }
+.panel.dark .livebox.light button.outline { background-color: #242B3A; border-color: #2A3140; color: #F1F5F9; }
+.panel.dark { background-color: #151922; border-color: #2A3140; }
+.panel.dark .livebox { background-color: #1C212C; }
+.panel.dark .ink, .panel.dark .heading, .panel.dark button.iconbtn, .panel.dark button.iconbtn image { color: #F1F5F9; }
+.panel.dark .body { color: #CBD5E1; }
+.panel.dark .secondary, .panel.dark .tertiary { color: #94A3B8; }
+.panel.dark .chip { background-color: #242B3A; color: #F1F5F9; }
 .panel.dark .chip.now { background-color: #E8552B; }
-.panel.dark .chip.time { background-color: transparent; color: #F08A6C; }
-.panel.dark .placetag { border-color: #44474F; }
-.panel.dark .placetag.room { background-color: #34363D; border-color: #34363D; }
-.panel.dark .placetag label { color: #A3A7B1; }
-.panel.dark .metag label { color: #F08A6C; }
-.panel.dark .link { color: #F08A6C; }
-.panel.dark .badge { background-color: rgba(232,85,43,0.18); color: #F08A6C; }
+.panel.dark .chip.time { background-color: transparent; color: #38BDF8; }
+.panel.dark .placetag { border-color: #2A3140; }
+.panel.dark .placetag.room { background-color: #242B3A; border-color: #242B3A; }
+.panel.dark .placetag label { color: #94A3B8; }
+.panel.dark .metag label { color: #FF906D; }
+.panel.dark .link { color: #38BDF8; }
+.panel.dark .badge { background-color: rgba(0,200,133,0.16); color: #34D399; }
 .panel.dark button.iconbtn:hover { background-color: rgba(255,255,255,0.08); }
 .panel.dark button.iconbtn.stop { background-color: rgba(232,85,43,0.18); }
 .panel.dark button.iconbtn.stop image { color: #E8552B; }
-.panel.dark .icon-tile.grey { background-color: #34363D; }
-.panel.dark .icon-tile.grey image { color: #A3A7B1; }
+.panel.dark .icon-tile.grey { background-color: #242B3A; }
+.panel.dark .icon-tile.grey image { color: #94A3B8; }
 .panel.dark .icon-tile.warn { background-color: rgba(232,85,43,0.16); }
-.panel.dark button.outline { background-color: #2A2C32; border-color: #3A3C43; color: #F2F3F5; }
+.panel.dark button.outline { background-color: #1C212C; border-color: #2A3140; color: #F1F5F9; }
 
-/* Listening, no notes asked for yet (NotesListeningView): a pale-accent row with SoundBars, then the
-   notes' shape shimmering. Both move by CSS alone, so GNOME's Reduce Animation stops them. */
-.listenrow { background-color: rgba(252,237,231,0.7); border-radius: 12px; }
+.listenrow { background-color: rgba(232,85,43,0.14); border-radius: 12px; }
 .panel.dark .listenrow { background-color: rgba(232,85,43,0.14); }
-/* SoundBars: four 3 px bars of fixed size whose orange fill grows 30% -> 100% from the middle (a
-   background, so nothing is laid out again 30 times a second); each lags the last by 0.15 s. */
 @keyframes soundbar { 0% { background-size: 100% 30%; } 50% { background-size: 100% 100%; } 100% { background-size: 100% 30%; } }
-.soundbar { min-width: 3px; min-height: 22px; border-radius: 2px; background-image: linear-gradient(#E8552B, #E8552B);
+.soundbar { min-width: 3px; min-height: 22px; border-radius: 2px; background-image: linear-gradient(#00C885, #38BDF8);
             background-repeat: no-repeat; background-position: center; background-size: 100% 60%;
             animation: soundbar 1.1s ease-in-out infinite; }
 .soundbar.b1 { animation-delay: -0.95s; } .soundbar.b2 { animation-delay: -0.8s; } .soundbar.b3 { animation-delay: -0.65s; }
-/* SkeletonBar: a light sweeping left to right every 1.4 s. The gradient is three bars wide, so moving
-   it from 100% to 0% takes its light (+-0.6 of a bar around the middle) from -0.5 to 1.5, the Mac's. */
 @keyframes shimmer { from { background-position: 100% 0; } to { background-position: 0% 0; } }
-.skeleton { border-radius: 5px; background-color: #EEF0F3; background-repeat: no-repeat; background-size: 300% 100%;
-            background-image: linear-gradient(to right, #EEF0F3 0%, #EEF0F3 30%, #F7F8FA 50%, #EEF0F3 70%, #EEF0F3 100%);
+.skeleton { border-radius: 5px; background-color: #1C212C; background-repeat: no-repeat; background-size: 300% 100%;
+            background-image: linear-gradient(to right, #1C212C 0%, #1C212C 30%, #242B3A 50%, #1C212C 70%, #1C212C 100%);
             animation: shimmer 1.4s linear infinite; }
 .skeleton.thin { border-radius: 4px; }
-.panel.dark .skeleton { background-color: #2E3037;
-            background-image: linear-gradient(to right, #2E3037 0%, #2E3037 30%, #3A3C43 50%, #2E3037 70%, #2E3037 100%); }
-.ghost { color: #B8BDC6; }
-.panel.dark .ghost { color: #5A5F6B; }
-.slot { border: 1.5px dashed #E4E6EA; border-radius: 12px; }
-.panel.dark .slot { border-color: #3A3C43; }
-.pill { background-color: #F2F3F5; border-radius: 13px; }
-.panel.dark .pill { background-color: #34363D; }
+.panel.dark .skeleton { background-color: #1C212C;
+            background-image: linear-gradient(to right, #1C212C 0%, #1C212C 30%, #242B3A 50%, #1C212C 70%, #1C212C 100%); }
+.ghost { color: #475569; }
+.panel.dark .ghost { color: #475569; }
+.slot { border: 1.5px dashed #2A3140; border-radius: 12px; }
+.panel.dark .slot { border-color: #2A3140; }
+.pill { background-color: #242B3A; border-radius: 13px; }
+.panel.dark .pill { background-color: #242B3A; }
 
-levelbar trough { min-height: 6px; padding: 0; border: none; background-color: #ECEEF1; border-radius: 3px; }
+levelbar trough { min-height: 6px; padding: 0; border: none; background-color: #2A3140; border-radius: 3px; }
 levelbar block { min-height: 6px; border: none; border-radius: 3px; }
-levelbar block.filled, levelbar block.low, levelbar block.high, levelbar block.full { background-color: #E8552B; }
+levelbar block.filled, levelbar block.low, levelbar block.high, levelbar block.full { background-color: #00C885; }
 levelbar block.empty { background-color: transparent; }
 entry.keyentry { border-radius: 10px; min-height: 34px; }
 
-/* Onboarding (Onboarding.swift): 860 x 640 on the ground, white 18 px cards, a 44 px ink button. */
-.stepbar { background-color: #DDDEE2; border-radius: 2px; min-height: 4px; }
-.stepbar.on { background-color: #15171C; }
-.bigcard { background-color: #FFFFFF; border: 1px solid #E4E6EA; border-radius: 18px; }
-.raised { background-color: #F6F7F9; border-radius: 8px; }
-/* The own-voice row and sheet (VoicePicker.swift): an accent wash for the voice the room hears. */
-.voicewash { background-color: #FFFAF8; }
-.voicemeter { background-color: #FFFAF8; border-radius: 12px; }
-.voicefail { background-color: #FDECEA; border-radius: 12px; }
-.voicefail label { color: #B42318; }
-.voicerows { background-color: #FFFFFF; border: 1px solid #E4E6EA; border-radius: 14px; }
-.voicepassage { background-color: #F6F7F9; border-radius: 14px; }
-button.voiceplay { background-image: none; background-color: #F2F3F5; border: none; box-shadow: none; border-radius: 16px; min-width: 32px; min-height: 32px; padding: 0; color: #15171C; }
-button.voiceplay.accent { background-color: #E8552B; color: #FFFFFF; }
-button.voiceplay.accent image { color: #FFFFFF; }
-button.voiceplay.accent spinner { color: #FFFFFF; }
-checkbutton.voicecheck check { background-image: none; background-color: #FFFFFF; border: 1px solid #B8BCC4; border-radius: 4px; min-width: 14px; min-height: 14px; box-shadow: none; color: transparent; }
-checkbutton.voicecheck check:checked { background-color: #15171C; border-color: #15171C; color: #FFFFFF; }
-checkbutton.voicecheck check:disabled { background-color: #F3F4F6; }
-checkbutton.voicecheck check:checked:disabled { background-color: #8A8E98; border-color: #8A8E98; }
-.voicetag { background-color: #E8552B; color: #FFFFFF; border-radius: 5px; padding: 1px 6px; }
-.midcard { background-color: #FFFFFF; border: 1px solid #E4E6EA; border-radius: 12px; }
-.tipcard { background-color: #FFFFFF; border-radius: 14px; }
-.hair { background-color: #E4E6EA; min-height: 1px; }
-.srccard { background-color: #FFFFFF; border: 1px solid #E4E6EA; border-radius: 14px; }
-.srccard.on { border: 2px solid #15171C; }
-.srcbadge { background-color: #F3F4F6; border-radius: 5px; padding: 0 6px; }
-.srcbadge label { color: #5A5F6B; }
-.srcstep { background-color: #F3F4F6; border-radius: 6px; padding: 1px 7px 2px 7px; }
-.srcstep label { color: #15171C; }
-.srcstep.on { background-color: #15171C; }
-.srcstep.on label { color: #FFFFFF; }
+.stepbar { background-color: #2A3140; border-radius: 2px; min-height: 4px; }
+.stepbar.on { background-color: #00C885; }
+.bigcard { background-color: #1C212C; border: 1px solid #2A3140; border-radius: 18px; }
+.raised { background-color: #151922; border-radius: 8px; }
+.voicewash { background-color: #162522; }
+.voicemeter { background-color: #162522; border-radius: 12px; }
+.voicefail { background-color: rgba(248,113,113,0.16); border-radius: 12px; }
+.voicefail label { color: #F87171; }
+.voicerows { background-color: #1C212C; border: 1px solid #2A3140; border-radius: 14px; }
+.voicepassage { background-color: #151922; border-radius: 14px; }
+button.voiceplay { background-image: none; background-color: #242B3A; border: none; box-shadow: none; border-radius: 16px; min-width: 32px; min-height: 32px; padding: 0; color: #F1F5F9; }
+button.voiceplay.accent { background-color: #00C885; color: #091311; }
+button.voiceplay.accent image { color: #091311; }
+button.voiceplay.accent spinner { color: #091311; }
+checkbutton.voicecheck check { background-image: none; background-color: #151922; border: 1px solid #475569; border-radius: 4px; min-width: 14px; min-height: 14px; box-shadow: none; color: transparent; }
+checkbutton.voicecheck check:checked { background-color: #00C885; border-color: #00C885; color: #091311; }
+checkbutton.voicecheck check:disabled { background-color: #1C212C; }
+checkbutton.voicecheck check:checked:disabled { background-color: #2A3140; border-color: #2A3140; }
+.voicetag { background-color: #00C885; color: #091311; border-radius: 5px; padding: 1px 6px; }
+.midcard { background-color: #1C212C; border: 1px solid #2A3140; border-radius: 12px; }
+.tipcard { background-color: #1C212C; border-radius: 14px; }
+.hair { background-color: #2A3140; min-height: 1px; }
+.srccard { background-color: #1C212C; border: 1px solid #2A3140; border-radius: 14px; }
+.srccard.on { border: 2px solid #00C885; }
+.srcbadge { background-color: #242B3A; border-radius: 5px; padding: 0 6px; }
+.srcbadge label { color: #94A3B8; }
+.srcstep { background-color: #242B3A; border-radius: 6px; padding: 1px 7px 2px 7px; }
+.srcstep label { color: #F1F5F9; }
+.srcstep.on { background-color: #00C885; }
+.srcstep.on label { color: #091311; }
 .srccard flowbox, .srccard flowboxchild { padding: 0; background: none; }
-button.quietbtn.greytext label { color: #5A5F6B; }
-button.ctapill { background-image: none; background-color: #15171C; border: none; box-shadow: none; border-radius: 22px; min-height: 44px; padding: 0 22px; }
-button.ctapill:hover { background-color: #2A2D34; }
-button.ctapill label { color: #FFFFFF; }
-.ctakeys { border: 1px solid rgba(255,255,255,0.35); border-radius: 5px; }
-.ctakeys label { color: #BDC0C7; }
-.setupcard { background-color: #F7F8FA; border-radius: 16px; }
-.setupdisc { background-color: #FFFFFF; border: 1px solid #E4E6EA; border-radius: 13px; }
-.setupdisc label { color: #3A3E48; }
-.setupdisc.done { background-color: #15171C; border-color: #15171C; }
-.setupdisc.done image { color: #FFFFFF; }
+button.quietbtn.greytext label { color: #94A3B8; }
+button.ctapill { background-image: none; background-color: #00C885; border: none; box-shadow: none; border-radius: 22px; min-height: 44px; padding: 0 22px; }
+button.ctapill:hover { background-color: #1ED897; }
+button.ctapill label { color: #091311; font-weight: 700; }
+.ctakeys { border: 1px solid rgba(9,19,17,0.35); border-radius: 5px; }
+.ctakeys label { color: #091311; }
+.setupcard { background-color: #1C212C; border-radius: 16px; }
+.setupdisc { background-color: #151922; border: 1px solid #2A3140; border-radius: 13px; }
+.setupdisc label { color: #CBD5E1; }
+.setupdisc.done { background-color: #00C885; border-color: #00C885; }
+.setupdisc.done image { color: #091311; }
 .setupdisc.now { background-color: #E8552B; border-color: #E8552B; }
 .setupdisc.now label { color: #FFFFFF; }
-.setuptag { background-color: #FFFFFF; border: 1px solid #E4E6EA; border-radius: 9px; padding: 0 7px; }
-.stepnum { background-color: #15171C; border-radius: 12px; min-width: 24px; min-height: 24px; }
-.stepnum label { color: #FFFFFF; }
-button.bigbtn { background-image: none; background-color: #15171C; color: #FFFFFF; border: none; box-shadow: none; border-radius: 12px; min-height: 44px; padding: 0 28px; font-size: 14px; font-weight: 700; }
-button.bigbtn:hover { background-color: #2A2D34; }
-button.bigbtn label, button.bigbtn image { color: #FFFFFF; }
-button.bigbtn.waiting { background-color: #DDDEE2; }
-button.bigbtn.waiting label, button.bigbtn.waiting image { color: #5A5F6B; }
-button.bigquiet { font-size: 13px; color: #5A5F6B; }
-button.bigquiet label { color: #5A5F6B; }
+.setuptag { background-color: #242B3A; border: 1px solid #2A3140; border-radius: 9px; padding: 0 7px; }
+.stepnum { background-color: #00C885; border-radius: 12px; min-width: 24px; min-height: 24px; }
+.stepnum label { color: #091311; font-weight: 700; }
+button.bigbtn { background-image: none; background-color: #00C885; color: #091311; border: none; box-shadow: none; border-radius: 12px; min-height: 44px; padding: 0 28px; font-size: 14px; font-weight: 700; }
+button.bigbtn:hover { background-color: #1ED897; }
+button.bigbtn label, button.bigbtn image { color: #091311; }
+button.bigbtn.waiting { background-color: #2A3140; }
+button.bigbtn.waiting label, button.bigbtn.waiting image { color: #64748B; }
+button.bigquiet { font-size: 13px; color: #94A3B8; }
+button.bigquiet label { color: #94A3B8; }
 button.midbtn { min-height: 36px; border-radius: 10px; padding: 0 16px; font-size: 13px; font-weight: 700; }
-button.outline.midbtn { border-color: #D6D6D6; }
-.samplestage { background-color: #23262D; border-radius: 18px; }
-.stage-dim { color: #BDC0C7; }
-.stage-ink { color: #FFFFFF; }
+button.outline.midbtn { border-color: #2A3140; }
+.samplestage { background-color: #151922; border: 1px solid #2A3140; border-radius: 18px; }
+.stage-dim { color: #94A3B8; }
+.stage-ink { color: #F1F5F9; }
 button.bigplay { min-height: 36px; border-radius: 18px; padding: 0 18px; font-size: 13px; }
-button.bigplay image { color: #15171C; }
-button.choicecard { background-image: none; background-color: #FFFFFF; border: 1px solid #E4E6EA; box-shadow: none; border-radius: 16px; padding: 0; }
-button.choicecard:hover { border-color: #15171C; }
-.keycap { background-color: #FFFFFF; border: 1px solid #D6D6D6; border-bottom-width: 4px; border-radius: 10px; }
-.topbar { background-color: #1D1E22; border-radius: 17px 17px 0 0; }
-.topbar-ink { color: #E9EAEE; }
-.topbar-pill { background-color: #34363C; border-radius: 10px; }
-.topbar-ring { background-color: rgba(232,85,43,0.22); border: 1.5px solid #E8552B; border-radius: 7px; }
+button.bigplay image { color: #091311; }
+button.choicecard { background-image: none; background-color: #1C212C; border: 1px solid #2A3140; box-shadow: none; border-radius: 16px; padding: 0; }
+button.choicecard:hover { border-color: #00C885; }
+.keycap { background-color: #151922; border: 1px solid #2A3140; border-bottom-width: 4px; border-radius: 10px; }
+.topbar { background-color: #0F1218; border-radius: 17px 17px 0 0; }
+.topbar-ink { color: #F1F5F9; }
+.topbar-pill { background-color: #242B3A; border-radius: 10px; }
+.topbar-ring { background-color: rgba(0,200,133,0.18); border: 1.5px solid #00C885; border-radius: 7px; }
 """
 
 
 def install_css() -> None:
+    settings = Gtk.Settings.get_default()
+    if settings is not None:
+        settings.set_property("gtk-application-prefer-dark-theme", True)
     provider = Gtk.CssProvider()
     provider.load_from_data(CSS)
     Gtk.StyleContext.add_provider_for_screen(Gdk.Screen.get_default(), provider, Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION)
 
 
 def prefers_dark() -> bool:
-    try:
-        source = Gio.SettingsSchemaSource.get_default()
-        if source and source.lookup("org.gnome.desktop.interface", True):
-            s = Gio.Settings.new("org.gnome.desktop.interface")
-            if "color-scheme" in s.list_keys() and s.get_string("color-scheme") == "prefer-dark":
-                return True
-    except GLib.Error:
-        pass
-    theme = Gtk.Settings.get_default().get_property("gtk-theme-name") or ""
-    return theme.lower().endswith("-dark")
+    return True
 
 
 def classes(widget, *names):

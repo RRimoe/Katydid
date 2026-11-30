@@ -608,6 +608,7 @@ sealed class Controller
 
     public async Task EnsureSidecarAsync()
     {
+        if (SidecarClient.FindBinary() is null) Bundled.ExtractSidecar(Paths.Root);
         if (await Sidecar.EnsureRunningAsync()) await Ling.Check();
     }
 

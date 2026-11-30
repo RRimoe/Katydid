@@ -6,7 +6,10 @@ use std::fs;
 use std::net::TcpListener;
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::{Duration, Instant};
+
+static TEMP_SEQ: AtomicU64 = AtomicU64::new(1);
 
 pub struct WorkerProcess {
     pub child: Child,
@@ -14,10 +17,46 @@ pub struct WorkerProcess {
     pub model_id: String,
 }
 
+pub enum SttBackend {
+    WhisperServer(WorkerProcess),
+    WhisperCli {
+        binary: PathBuf,
+        model: PathBuf,
+        model_id: String,
+        threads: usize,
+    },
+    Parakeet {
+        binary: PathBuf,
+        encoder: PathBuf,
+        decoder: PathBuf,
+        joiner: PathBuf,
+        tokens: PathBuf,
+        model_id: String,
+        threads: usize,
+    },
+}
+
+impl SttBackend {
+    pub fn model_id(&self) -> &str {
+        match self {
+            SttBackend::WhisperServer(w) => &w.model_id,
+            SttBackend::WhisperCli { model_id, .. } => model_id,
+            SttBackend::Parakeet { model_id, .. } => model_id,
+        }
+    }
+
+    pub fn kill(&mut self) {
+        if let SttBackend::WhisperServer(w) = self {
+            let _ = w.child.kill();
+            let _ = w.child.wait();
+        }
+    }
+}
+
 pub struct WorkerManager {
     pub data_dir: PathBuf,
     pub llm: Option<WorkerProcess>,
-    pub stt: Option<WorkerProcess>,
+    pub stt: Option<SttBackend>,
     pub loaded_profile: Option<String>,
     pub last_guard: Option<MemoryGuardResult>,
     pub last_activity: Instant,
@@ -48,19 +87,32 @@ impl WorkerManager {
     }
 
     pub fn model_installed(&self, model: &ModelSpec) -> bool {
+        if !model.extract_dir.is_empty() {
+            let dir = self.models_dir().join(&model.extract_dir);
+            return find_file_recursive(&dir, "tokens.txt").is_some()
+                && find_file_matching(&dir, "encoder", ".onnx").is_some();
+        }
         let p = self.model_path(model);
         p.exists() && p.metadata().map(|m| m.len() > 0).unwrap_or(false)
     }
 
-    pub fn runtime_binary(&self, engine: &str, manifest: &Manifest) -> Option<PathBuf> {
+    pub fn runtime_binary(&self, engine: &str, manifest: &Manifest) -> Option<(PathBuf, bool)> {
         let rt = manifest.runtimes.get(engine)?;
-        let bin_name = if cfg!(target_os = "windows") {
-            &rt.binary_windows
+        let (primary, fallback) = if cfg!(target_os = "windows") {
+            (&rt.binary_windows, &rt.fallback_binary_windows)
         } else {
-            &rt.binary_unix
+            (&rt.binary_unix, &rt.fallback_binary_unix)
         };
         let base = self.runtimes_dir().join(engine);
-        find_file_recursive(&base, bin_name)
+        if let Some(p) = find_file_recursive(&base, primary) {
+            return Some((p, false));
+        }
+        if !fallback.is_empty() {
+            if let Some(p) = find_file_recursive(&base, fallback) {
+                return Some((p, true));
+            }
+        }
+        None
     }
 
     pub fn profile_ready(&self, profile: &HardwareProfile, manifest: &Manifest) -> bool {
@@ -92,8 +144,7 @@ impl WorkerManager {
             let _ = w.child.wait();
         }
         if let Some(mut w) = self.stt.take() {
-            let _ = w.child.kill();
-            let _ = w.child.wait();
+            w.kill();
         }
         self.loaded_profile = None;
         had_any
@@ -139,12 +190,70 @@ impl WorkerManager {
             return Err(format!("Modello LLM non ancora scaricato: {}", llm_model.display_name));
         }
 
-        let llama_bin = self
+        let (llama_bin, _) = self
             .runtime_binary("llama.cpp", manifest)
             .ok_or_else(|| "Motore llama-server non ancora scaricato".to_string())?;
-        let whisper_bin = self
-            .runtime_binary("whisper.cpp", manifest)
-            .ok_or_else(|| "Motore whisper-server non ancora scaricato".to_string())?;
+
+        let stt_threads = (hw.cpu_cores / 2).max(2);
+        let stt_backend = if stt_model.engine == "parakeet" {
+            let (bin, _) = self
+                .runtime_binary("parakeet", manifest)
+                .ok_or_else(|| "Motore sherpa-onnx-offline non ancora scaricato".to_string())?;
+            let dir = self.models_dir().join(&stt_model.extract_dir);
+            let encoder = find_file_matching(&dir, "encoder", ".onnx")
+                .ok_or_else(|| "File encoder.onnx di Parakeet mancante".to_string())?;
+            let decoder = find_file_matching(&dir, "decoder", ".onnx")
+                .ok_or_else(|| "File decoder.onnx di Parakeet mancante".to_string())?;
+            let joiner = find_file_matching(&dir, "joiner", ".onnx")
+                .ok_or_else(|| "File joiner.onnx di Parakeet mancante".to_string())?;
+            let tokens = find_file_recursive(&dir, "tokens.txt")
+                .ok_or_else(|| "File tokens.txt di Parakeet mancante".to_string())?;
+            SttBackend::Parakeet {
+                binary: bin,
+                encoder,
+                decoder,
+                joiner,
+                tokens,
+                model_id: stt_model.id.clone(),
+                threads: stt_threads,
+            }
+        } else {
+            let (whisper_bin, is_cli) = self
+                .runtime_binary("whisper.cpp", manifest)
+                .ok_or_else(|| "Motore whisper.cpp non ancora scaricato".to_string())?;
+            if is_cli {
+                SttBackend::WhisperCli {
+                    binary: whisper_bin,
+                    model: self.model_path(stt_model),
+                    model_id: stt_model.id.clone(),
+                    threads: stt_threads,
+                }
+            } else {
+                let stt_port = allocate_port()?;
+                let mut stt_cmd = Command::new(&whisper_bin);
+                stt_cmd
+                    .arg("-m")
+                    .arg(self.model_path(stt_model))
+                    .arg("--host")
+                    .arg("127.0.0.1")
+                    .arg("--port")
+                    .arg(stt_port.to_string())
+                    .arg("-t")
+                    .arg(stt_threads.to_string())
+                    .stdin(Stdio::null())
+                    .stdout(Stdio::null())
+                    .stderr(Stdio::null());
+                hide_window(&mut stt_cmd);
+                let stt_child = stt_cmd
+                    .spawn()
+                    .map_err(|e| format!("Impossibile avviare whisper-server: {e}"))?;
+                SttBackend::WhisperServer(WorkerProcess {
+                    child: stt_child,
+                    port: stt_port,
+                    model_id: stt_model.id.clone(),
+                })
+            }
+        };
 
         let llm_port = allocate_port()?;
         let mut llm_cmd = Command::new(&llama_bin);
@@ -172,32 +281,12 @@ impl WorkerManager {
             llm_cmd.arg("-fa");
         }
         hide_window(&mut llm_cmd);
-        let llm_child = llm_cmd
-            .spawn()
-            .map_err(|e| format!("Impossibile avviare llama-server: {e}"))?;
-
-        let stt_port = allocate_port()?;
-        let mut stt_cmd = Command::new(&whisper_bin);
-        stt_cmd
-            .arg("-m")
-            .arg(self.model_path(stt_model))
-            .arg("--host")
-            .arg("127.0.0.1")
-            .arg("--port")
-            .arg(stt_port.to_string())
-            .arg("-t")
-            .arg((hw.cpu_cores / 2).max(2).to_string())
-            .stdin(Stdio::null())
-            .stdout(Stdio::null())
-            .stderr(Stdio::null());
-        hide_window(&mut stt_cmd);
-        let stt_child = match stt_cmd.spawn() {
+        let llm_child = match llm_cmd.spawn() {
             Ok(c) => c,
             Err(e) => {
-                let mut tmp = llm_child;
-                let _ = tmp.kill();
-                let _ = tmp.wait();
-                return Err(format!("Impossibile avviare whisper-server: {e}"));
+                let mut stt_cleanup = stt_backend;
+                stt_cleanup.kill();
+                return Err(format!("Impossibile avviare llama-server: {e}"));
             }
         };
 
@@ -206,19 +295,21 @@ impl WorkerManager {
             port: llm_port,
             model_id: llm_model.id.clone(),
         });
-        self.stt = Some(WorkerProcess {
-            child: stt_child,
-            port: stt_port,
-            model_id: stt_model.id.clone(),
-        });
+        let stt_health_port = match &stt_backend {
+            SttBackend::WhisperServer(w) => Some(w.port),
+            _ => None,
+        };
+        self.stt = Some(stt_backend);
 
         if let Err(e) = wait_health(llm_port, "/health", Duration::from_secs(30)) {
             self.unload();
             return Err(format!("llama-server non pronto: {e}"));
         }
-        if let Err(e) = wait_health(stt_port, "/", Duration::from_secs(20)) {
-            self.unload();
-            return Err(format!("whisper-server non pronto: {e}"));
+        if let Some(port) = stt_health_port {
+            if let Err(e) = wait_health(port, "/", Duration::from_secs(20)) {
+                self.unload();
+                return Err(format!("whisper-server non pronto: {e}"));
+            }
         }
 
         self.loaded_profile = Some(guard.effective_profile.clone());
@@ -279,56 +370,122 @@ impl WorkerManager {
             return Err((503, "Motore trascrizione locale non caricato.".into()));
         };
 
-        let boundary = "----KatydidAudioBoundary948271";
-        let mut payload = Vec::with_capacity(speech_wav.len() + 512);
-        payload.extend_from_slice(
-            format!(
-                "--{boundary}\r\nContent-Disposition: form-data; name=\"file\"; filename=\"audio.wav\"\r\nContent-Type: audio/wav\r\n\r\n"
-            )
-            .as_bytes(),
-        );
-        payload.extend_from_slice(&speech_wav);
-        payload.extend_from_slice(b"\r\n");
-        payload.extend_from_slice(
-            format!("--{boundary}\r\nContent-Disposition: form-data; name=\"response_format\"\r\n\r\nverbose_json\r\n")
-                .as_bytes(),
-        );
-        if let Some(lang) = language.filter(|l| !l.is_empty() && *l != "auto") {
-            let short = lang.split('-').next().unwrap_or(lang);
-            payload.extend_from_slice(
-                format!("--{boundary}\r\nContent-Disposition: form-data; name=\"language\"\r\n\r\n{short}\r\n")
+        match stt {
+            SttBackend::WhisperServer(w) => {
+                let boundary = "----KatydidAudioBoundary948271";
+                let mut payload = Vec::with_capacity(speech_wav.len() + 512);
+                payload.extend_from_slice(
+                    format!(
+                        "--{boundary}\r\nContent-Disposition: form-data; name=\"file\"; filename=\"audio.wav\"\r\nContent-Type: audio/wav\r\n\r\n"
+                    )
                     .as_bytes(),
-            );
+                );
+                payload.extend_from_slice(&speech_wav);
+                payload.extend_from_slice(b"\r\n");
+                payload.extend_from_slice(
+                    format!("--{boundary}\r\nContent-Disposition: form-data; name=\"response_format\"\r\n\r\nverbose_json\r\n")
+                        .as_bytes(),
+                );
+                if let Some(lang) = language.filter(|l| !l.is_empty() && *l != "auto") {
+                    let short = lang.split('-').next().unwrap_or(lang);
+                    payload.extend_from_slice(
+                        format!("--{boundary}\r\nContent-Disposition: form-data; name=\"language\"\r\n\r\n{short}\r\n")
+                            .as_bytes(),
+                    );
+                }
+                payload.extend_from_slice(format!("--{boundary}--\r\n").as_bytes());
+
+                let url = format!("http://127.0.0.1:{}/inference", w.port);
+                let agent = ureq::AgentBuilder::new()
+                    .timeout_connect(Duration::from_secs(5))
+                    .timeout_read(Duration::from_secs(30))
+                    .build();
+                let resp = agent
+                    .post(&url)
+                    .set("Content-Type", &format!("multipart/form-data; boundary={boundary}"))
+                    .send_bytes(&payload)
+                    .map_err(|e| (502, format!("Errore whisper-server: {e}")))?;
+
+                let raw: Value = resp
+                    .into_json()
+                    .map_err(|e| (502, format!("Risposta JSON non valida da whisper-server: {e}")))?;
+                let text = raw
+                    .get("text")
+                    .and_then(|v| v.as_str())
+                    .unwrap_or("")
+                    .trim()
+                    .to_string();
+                let detected = raw
+                    .get("language")
+                    .and_then(|v| v.as_str())
+                    .or(language)
+                    .unwrap_or("")
+                    .to_string();
+                Ok(json!({ "text": text, "language": detected }))
+            }
+            SttBackend::WhisperCli {
+                binary,
+                model,
+                threads,
+                ..
+            } => {
+                let wav_path = write_temp_wav(&speech_wav).map_err(|e| (500, e))?;
+                let mut cmd = Command::new(binary);
+                cmd.arg("-m")
+                    .arg(model)
+                    .arg("-f")
+                    .arg(&wav_path)
+                    .arg("-nt")
+                    .arg("-np")
+                    .arg("-t")
+                    .arg(threads.to_string());
+                if let Some(lang) = language.filter(|l| !l.is_empty() && *l != "auto") {
+                    let short = lang.split('-').next().unwrap_or(lang);
+                    cmd.arg("-l").arg(short);
+                }
+                hide_window(&mut cmd);
+                let out = cmd.output();
+                let _ = fs::remove_file(&wav_path);
+                let out = out.map_err(|e| (502, format!("Errore whisper-cli: {e}")))?;
+                if !out.status.success() {
+                    let err = String::from_utf8_lossy(&out.stderr).trim().to_string();
+                    return Err((502, format!("whisper-cli fallito: {err}")));
+                }
+                let text = String::from_utf8_lossy(&out.stdout).trim().to_string();
+                Ok(json!({ "text": text, "language": language.unwrap_or("") }))
+            }
+            SttBackend::Parakeet {
+                binary,
+                encoder,
+                decoder,
+                joiner,
+                tokens,
+                threads,
+                ..
+            } => {
+                let wav_path = write_temp_wav(&speech_wav).map_err(|e| (500, e))?;
+                let mut cmd = Command::new(binary);
+                cmd.arg(format!("--tokens={}", tokens.display()))
+                    .arg(format!("--encoder={}", encoder.display()))
+                    .arg(format!("--decoder={}", decoder.display()))
+                    .arg(format!("--joiner={}", joiner.display()))
+                    .arg("--model-type=nemo_transducer")
+                    .arg(format!("--num-threads={threads}"))
+                    .arg(&wav_path);
+                hide_window(&mut cmd);
+                let out = cmd.output();
+                let _ = fs::remove_file(&wav_path);
+                let out = out.map_err(|e| (502, format!("Errore sherpa-onnx-offline: {e}")))?;
+                if !out.status.success() {
+                    let err = String::from_utf8_lossy(&out.stderr).trim().to_string();
+                    return Err((502, format!("sherpa-onnx-offline fallito: {err}")));
+                }
+                let stdout = String::from_utf8_lossy(&out.stdout);
+                let stderr = String::from_utf8_lossy(&out.stderr);
+                let text = parse_parakeet_output(&stdout, &stderr);
+                Ok(json!({ "text": text, "language": language.unwrap_or("") }))
+            }
         }
-        payload.extend_from_slice(format!("--{boundary}--\r\n").as_bytes());
-
-        let url = format!("http://127.0.0.1:{}/inference", stt.port);
-        let agent = ureq::AgentBuilder::new()
-            .timeout_connect(Duration::from_secs(5))
-            .timeout_read(Duration::from_secs(30))
-            .build();
-        let resp = agent
-            .post(&url)
-            .set("Content-Type", &format!("multipart/form-data; boundary={boundary}"))
-            .send_bytes(&payload)
-            .map_err(|e| (502, format!("Errore whisper-server: {e}")))?;
-
-        let raw: Value = resp
-            .into_json()
-            .map_err(|e| (502, format!("Risposta JSON non valida da whisper-server: {e}")))?;
-        let text = raw
-            .get("text")
-            .and_then(|v| v.as_str())
-            .unwrap_or("")
-            .trim()
-            .to_string();
-        let detected = raw
-            .get("language")
-            .and_then(|v| v.as_str())
-            .or(language)
-            .unwrap_or("")
-            .to_string();
-        Ok(json!({ "text": text, "language": detected }))
     }
 }
 
@@ -383,6 +540,72 @@ fn find_file_recursive(dir: &Path, filename: &str) -> Option<PathBuf> {
     None
 }
 
+fn find_file_matching(dir: &Path, prefix: &str, suffix: &str) -> Option<PathBuf> {
+    if !dir.exists() {
+        return None;
+    }
+    let entries = fs::read_dir(dir).ok()?;
+    for entry in entries.flatten() {
+        let p = entry.path();
+        if p.is_file() {
+            if let Some(name) = p.file_name().and_then(|n| n.to_str()) {
+                let lower = name.to_lowercase();
+                if lower.starts_with(prefix) && lower.ends_with(suffix) {
+                    return Some(p);
+                }
+            }
+        }
+        if p.is_dir() {
+            if let Some(found) = find_file_matching(&p, prefix, suffix) {
+                return Some(found);
+            }
+        }
+    }
+    None
+}
+
+fn write_temp_wav(wav: &[u8]) -> Result<PathBuf, String> {
+    let seq = TEMP_SEQ.fetch_add(1, Ordering::Relaxed);
+    let path = std::env::temp_dir().join(format!("katydid-stt-{}-{seq}.wav", std::process::id()));
+    fs::write(&path, wav).map_err(|e| format!("write temp wav failed: {e}"))?;
+    Ok(path)
+}
+
+pub fn parse_parakeet_output(stdout: &str, stderr: &str) -> String {
+    for stream in [stdout, stderr] {
+        for line in stream.lines() {
+            let trimmed = line.trim();
+            if trimmed.starts_with('{') && trimmed.contains("\"text\"") {
+                if let Ok(v) = serde_json::from_str::<Value>(trimmed) {
+                    if let Some(t) = v.get("text").and_then(|x| x.as_str()) {
+                        return t.trim().to_string();
+                    }
+                }
+            }
+        }
+    }
+    for stream in [stdout, stderr] {
+        let mut after_wav = false;
+        for line in stream.lines() {
+            let trimmed = line.trim();
+            if trimmed.is_empty() {
+                continue;
+            }
+            if trimmed.to_lowercase().ends_with(".wav") {
+                after_wav = true;
+                continue;
+            }
+            if after_wav {
+                if trimmed.starts_with("----") {
+                    break;
+                }
+                return trimmed.to_string();
+            }
+        }
+    }
+    String::new()
+}
+
 fn hide_window(cmd: &mut Command) {
     #[cfg(target_os = "windows")]
     {
@@ -392,5 +615,19 @@ fn hide_window(cmd: &mut Command) {
     #[cfg(not(target_os = "windows"))]
     {
         let _ = cmd;
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn parses_parakeet_json_and_plain_outputs() {
+        let json_out = "C:\\Temp\\katydid-stt-1.wav\n{\"lang\":\"\",\"text\":\" Ciao a tutti, benvenuti.\",\"tokens\":[]}\n----\nElapsed seconds: 0.42\n";
+        assert_eq!(parse_parakeet_output(json_out, ""), "Ciao a tutti, benvenuti.");
+
+        let plain_stderr = "Started\n/tmp/katydid-stt-2.wav\nBuongiorno dal team.\n----\nnum threads: 4\n";
+        assert_eq!(parse_parakeet_output("", plain_stderr), "Buongiorno dal team.");
     }
 }

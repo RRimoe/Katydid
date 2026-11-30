@@ -2,6 +2,7 @@ import Foundation
 
 struct AIProvider: Identifiable, Equatable {
     enum Kind: String, CaseIterable, Identifiable {
+        case local = "katydid-local"
         case ling, openrouter, zenmux, openai, custom
         var id: String { rawValue }
     }
@@ -60,11 +61,17 @@ struct AIProvider: Identifiable, Equatable {
         textModels: [Model(id: "gpt-5.4-nano", note: L("够用、更省"))],
         voiceModels: [], voices: [], clones: false, hearsAudio: false, spacing: 0.1)
 
+    static let local = AIProvider(
+        id: .local, name: L("Katydid 本机 AI（免配置）"), base: URL(string: "http://127.0.0.1:18765/v1/"), site: nil,
+        textModels: [Model(id: "qwen3.5-4b-q4_k_m", note: ""), Model(id: "ministral-3-3b-q4_k_m", note: ""),
+                     Model(id: "qwen3.5-9b-q4_k_m", note: ""), Model(id: "gemma-4-e4b-q4_k_m", note: "")],
+        voiceModels: [], voices: [], clones: false, hearsAudio: true, spacing: 0.05)
+
     static let custom = AIProvider(
         id: .custom, name: L("自定义服务"), base: nil, site: nil,
         textModels: [], voiceModels: [], voices: [], clones: false, hearsAudio: false, spacing: 0.1)
 
-    static let all: [AIProvider] = [.ling, .openrouter, .zenmux, .openai, .custom]
+    static let all: [AIProvider] = [.local, .ling, .openrouter, .zenmux, .openai, .custom]
 
     static func named(_ raw: String) -> AIProvider { all.first { $0.id.rawValue == raw } ?? .ling }
 
@@ -155,7 +162,7 @@ struct AIConfig: Equatable {
         case .openai:
             body["max_completion_tokens"] = maxTokens
             body["reasoning_effort"] = "none"
-        case .custom:
+        case .custom, .local:
             body["max_tokens"] = maxTokens
             body["temperature"] = 0.2
             if templateKwargs { body["chat_template_kwargs"] = ["enable_thinking": false] }

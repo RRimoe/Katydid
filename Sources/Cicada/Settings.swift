@@ -90,6 +90,15 @@ final class AppSettings: ObservableObject {
     @Published var aiProvider: String {
         didSet { save() }
     }
+    @Published var localProfile: String {
+        didSet { save() }
+    }
+    @Published var sidecarPort: Int {
+        didSet { save() }
+    }
+    @Published var aiLocalOnly: Bool {
+        didSet { save() }
+    }
     @Published var aiModels: [String: String] {
         didSet { save() }
     }
@@ -129,6 +138,11 @@ final class AppSettings: ObservableObject {
     var aiConfig: AIConfig {
         let p = provider
         switch p.id {
+        case .local:
+            let models = KatydidSidecar.profileModels(localProfile)
+            let base = KatydidSidecar.baseURL(port: sidecarPort)
+            return AIConfig(provider: p, base: base, textModel: aiModels[p.id.rawValue] ?? models.llm,
+                            voiceModel: nil, voiceBase: nil, hearModel: models.stt, hearBase: base)
         case .ling:
             return AIConfig(provider: p, base: p.base, textModel: aiModel, voiceModel: p.voiceModels.first?.id, voiceBase: p.base)
         case .custom:
@@ -244,7 +258,10 @@ final class AppSettings: ObservableObject {
         talkKey = Shortcut(stored: defaults.string(forKey: "talkKey")) ?? .defaultTalk
         toggleKey = Shortcut(stored: defaults.string(forKey: "toggleKey")) ?? .defaultToggle
         aiModel = defaults.string(forKey: "aiModel") ?? "Ling-3.1-flash"
-        aiProvider = defaults.string(forKey: "aiProvider") ?? "ling"
+        aiProvider = defaults.string(forKey: "aiProvider") ?? AIProvider.Kind.local.rawValue
+        localProfile = defaults.string(forKey: "localProfile") ?? "auto"
+        sidecarPort = defaults.object(forKey: "sidecarPort") as? Int ?? KatydidSidecar.defaultPort
+        aiLocalOnly = defaults.object(forKey: "aiLocalOnly") as? Bool ?? true
         aiModels = defaults.dictionary(forKey: "aiModels") as? [String: String] ?? [:]
         aiVoiceModels = defaults.dictionary(forKey: "aiVoiceModels") as? [String: String] ?? [:]
         aiCustomBase = defaults.string(forKey: "aiCustomBase") ?? ""
@@ -308,6 +325,9 @@ final class AppSettings: ObservableObject {
         defaults.set(toggleKey.stored, forKey: "toggleKey")
         defaults.set(aiModel, forKey: "aiModel")
         defaults.set(aiProvider, forKey: "aiProvider")
+        defaults.set(localProfile, forKey: "localProfile")
+        defaults.set(sidecarPort, forKey: "sidecarPort")
+        defaults.set(aiLocalOnly, forKey: "aiLocalOnly")
         defaults.set(aiModels, forKey: "aiModels")
         defaults.set(aiVoiceModels, forKey: "aiVoiceModels")
         defaults.set(aiCustomBase, forKey: "aiCustomBase")

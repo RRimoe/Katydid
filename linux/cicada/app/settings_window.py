@@ -551,7 +551,7 @@ class SettingsWindow(Gtk.Window):
     def _ai_section(self, page) -> None:
         from ..core import providers
         app, s = self.app, self.app.settings
-        self.provider_menu = choice([(p.id, "Ling" + L("（推荐）") if p.id == "ling" else L(p.name)) for p in providers.ALL],
+        self.provider_menu = choice([(p.id, L("Katydid 本机 AI（免配置）") if p.id == "katydid-local" else "Ling" + L("（推荐）") if p.id == "ling" else L(p.name)) for p in providers.ALL],
                                     s.aiProvider, app.set_ai_provider)
         self.key_line = ui.text("", 13, "ink mono", wrap=False)
         self.key_status = ui.hbox(6)
@@ -578,6 +578,7 @@ class SettingsWindow(Gtk.Window):
         self.key_hint = ui.hbox(8)
         self.key_hint.set_no_show_all(True)
         self.entry_row = ui.panel(ui.pad(ui.vbox(8, entry_row, self.key_hint), 12, 16), "prow")
+        self.local_page = self._local_page()
         self.custom_page = self._custom_page()
         self.get_key = Gtk.Button()
         self.get_key_label = ui.text("", 13, "ink", wrap=False)
@@ -599,7 +600,7 @@ class SettingsWindow(Gtk.Window):
         self.balance_row = ui.hbox(8)
         self.balance_strip = ui.panel(ui.pad(self.balance_row, 10, 12), "warnstrip")
         self.balance_strip.set_no_show_all(True)
-        page.pack_start(ui.vbox(6, title, self.custom_page, self.key_group, self.steps_card, self.balance_strip,
+        page.pack_start(ui.vbox(6, title, self.local_page, self.custom_page, self.key_group, self.steps_card, self.balance_strip,
                                 ui.pad(self.lock_line, 0, 2, 0, 2)), False, False, 0)
         self.uses = ui.vbox(0)
         self.uses_group = self._group(L("现在能用的"), self.uses)
@@ -620,6 +621,176 @@ class SettingsWindow(Gtk.Window):
         fold.set_no_show_all(True)
         fold.get_child().show_all()
         page.pack_start(ui.vbox(6, fold, self.models, ui.pad(self.footnote, 0, 2, 0, 2)), False, False, 0)
+
+    def _local_page(self) -> Gtk.Widget:
+        s = self.app.settings
+        self.local_hw_title = ui.text(L("正在检测这台电脑的 CPU / GPU 加速…"), 13, "ink", bold=True, width_chars=52)
+        self.local_hw_sub = ui.text(L("无需 API Key、无需安装 Ollama 或 LM Studio。模型清单会自动从远端同步并保留离线缓存。"), 11, "tertiary", width_chars=56)
+        self.local_start_btn = ui.button(L("启动引擎"), self._local_start, "darkbtn")
+        self.local_start_btn.set_valign(Gtk.Align.CENTER)
+        hw_row = ui.hbox(10, ui.vbox(3, self.local_hw_title, self.local_hw_sub))
+        hw_row.pack_end(self.local_start_btn, False, False, 0)
+        hw_card = ui.boxed([ui.pad(hw_row, 12, 14)])
+
+        self.local_profiles_box = ui.vbox(8)
+        self.local_dl_box = ui.vbox(6)
+        self.local_dl_label = ui.text("", 12, "secondary", width_chars=54)
+        self.local_dl_bar = Gtk.ProgressBar()
+        self.local_dl_box.pack_start(self.local_dl_label, False, False, 0)
+        self.local_dl_box.pack_start(self.local_dl_bar, False, False, 0)
+        self.local_dl_card = ui.boxed([ui.pad(self.local_dl_box, 10, 14)])
+        self.local_dl_card.set_no_show_all(True)
+
+        self.local_only_switch = Gtk.Switch()
+        self.local_only_switch.set_active(s.aiLocalOnly)
+        self.local_only_switch.connect("notify::active", lambda w, _p: self.app.set_local_only(w.get_active()))
+        load_btn = ui.button(L("预热加载"), self._local_load_now, "outline")
+        unload_btn = ui.button(L("立即释放内存"), self._local_unload_now, "outline")
+        mem_btns = ui.hbox(8, load_btn, unload_btn)
+        mem_card = ui.boxed([
+            ui.prow(L("动态内存管理（防交换）"), mem_btns, L("开会时自动加载模型，结束后立即释放全部 RAM 和 VRAM。")),
+            ui.prow(L("100% 本机离线运行"), self.local_only_switch, L("不经过 Google 或外部云端，所有声音和字幕只留在这台电脑上")),
+        ])
+        page = ui.vbox(10, hw_card, self.local_profiles_box, self.local_dl_card, mem_card)
+        page.set_no_show_all(True)
+        for w in page.get_children():
+            if w is not self.local_dl_card:
+                w.show_all()
+        self._local_poll_id = None
+        return page
+
+    def _local_start(self) -> None:
+        def run():
+            self.app.ensure_sidecar()
+            GLib.idle_add(self._refresh_local)
+        threading.Thread(target=run, daemon=True).start()
+
+    def _local_load_now(self) -> None:
+        prof = self.app.settings.localProfile
+        def run():
+            if self.app.sidecar.ensure_running():
+                self.app.sidecar.load_for_meeting(prof)
+            GLib.idle_add(self._refresh_local)
+        threading.Thread(target=run, daemon=True).start()
+
+    def _local_unload_now(self) -> None:
+        def run():
+            self.app.sidecar.unload_after_meeting()
+            GLib.idle_add(self._refresh_local)
+        threading.Thread(target=run, daemon=True).start()
+
+    def _local_pick_profile(self, pid: str, installed: bool) -> None:
+        self.app.select_local_profile(pid)
+        if not installed:
+            def run():
+                if self.app.sidecar.ensure_running():
+                    self.app.sidecar.start_download(pid)
+                GLib.idle_add(self._start_local_poll)
+            threading.Thread(target=run, daemon=True).start()
+        else:
+            GLib.timeout_add(300, lambda: self._refresh_local() and False)
+
+    def _start_local_poll(self) -> bool:
+        if self._local_poll_id is None:
+            self._local_poll_id = GLib.timeout_add(800, self._poll_local_download)
+        self._refresh_local()
+        return False
+
+    def _poll_local_download(self) -> bool:
+        if not self.get_visible() or self.app.settings.aiProvider != "katydid-local":
+            self._local_poll_id = None
+            return False
+        self._refresh_local()
+        return True
+
+    def _refresh_local(self) -> bool:
+        def fetch():
+            st = self.app.sidecar.status(timeout=1.5)
+            GLib.idle_add(lambda: self._render_local(st) and False)
+        threading.Thread(target=fetch, daemon=True).start()
+        return False
+
+    def _render_local(self, st: dict | None) -> bool:
+        s = self.app.settings
+        if self.local_only_switch.get_active() != s.aiLocalOnly:
+            self.local_only_switch.set_active(s.aiLocalOnly)
+        ui.clear(self.local_profiles_box)
+        if st is None:
+            ui.retext(self.local_hw_title, L("本机 AI 引擎未运行"))
+            ui.retext(self.local_hw_sub, L("点击“启动引擎”自动检测硬件并配置离线模型。"))
+            self.local_start_btn.set_visible(True)
+            self.local_dl_card.set_visible(False)
+            return False
+
+        self.local_start_btn.set_visible(False)
+        hw = st.get("hardware") or {}
+        accel = str(hw.get("accelerator") or "cpu").upper()
+        gpu = hw.get("gpu_name") or ""
+        ram_gb = round((hw.get("total_ram_mb") or 0) / 1024)
+        vram_gb = round((hw.get("total_vram_mb") or 0) / 1024)
+        hw_line = f"{accel} · {gpu} ({vram_gb} GB VRAM) · {ram_gb} GB RAM" if gpu and vram_gb > 0 else f"{accel} · {hw.get('cpu_cores', 0)} cores · {ram_gb} GB RAM"
+        ui.retext(self.local_hw_title, hw_line)
+        guard = st.get("anti_swap") or {}
+        if guard.get("downgraded") and guard.get("reason"):
+            ui.retext(self.local_hw_sub, str(guard.get("reason")))
+        elif st.get("workers_running"):
+            ui.retext(self.local_hw_sub, L("模型已加载并就绪"))
+        else:
+            ui.retext(self.local_hw_sub, L("引擎待命中 · 开会时自动按需加载"))
+
+        dl = st.get("download") or {}
+        stage = dl.get("stage") or "idle"
+        if stage in ("resolving", "downloading", "verifying", "extracting"):
+            pct = float(dl.get("percent") or 0.0)
+            item = dl.get("current_item") or ""
+            idx = int(dl.get("item_index") or 1)
+            cnt = int(dl.get("item_count") or 1)
+            ui.retext(self.local_dl_label, LF("正在下载 %@（%lld/%lld · %lld%%）", item, idx, cnt, int(round(pct))))
+            self.local_dl_bar.set_fraction(max(0.0, min(1.0, pct / 100.0)))
+            self.local_dl_card.show_all()
+            self.local_dl_card.set_visible(True)
+            if self._local_poll_id is None:
+                self._local_poll_id = GLib.timeout_add(800, self._poll_local_download)
+        elif stage == "failed" and dl.get("error"):
+            ui.retext(self.local_dl_label, str(dl.get("error")))
+            self.local_dl_bar.set_fraction(0.0)
+            self.local_dl_card.show_all()
+            self.local_dl_card.set_visible(True)
+            if self._local_poll_id is not None:
+                GLib.source_remove(self._local_poll_id)
+                self._local_poll_id = None
+        else:
+            self.local_dl_card.set_visible(False)
+            if self._local_poll_id is not None:
+                GLib.source_remove(self._local_poll_id)
+                self._local_poll_id = None
+
+        en = s.ui_code.startswith("en")
+        for p in st.get("profiles") or []:
+            pid = p.get("id") or ""
+            title = p.get("name_en") if en else p.get("name")
+            hint = p.get("hardware_hint_en") if en else p.get("hardware_hint")
+            desc = p.get("description_en") if en else p.get("description")
+            installed = bool(p.get("installed"))
+            selected = bool(p.get("selected"))
+            recommended = bool(p.get("recommended"))
+            badges = []
+            if recommended:
+                badges.append(ui.panel(ui.pad(ui.text(L("推荐"), 10, "ok", bold=True, wrap=False), 1, 6), "aitag ok"))
+            if installed:
+                badges.append(ui.panel(ui.pad(ui.text(L("已下载"), 10, "secondary", wrap=False), 1, 6), "aitag off"))
+            top = ui.hbox(8, ui.text(f"{title} · {hint}", 13, "ink", bold=True, wrap=False), *badges)
+            sub = ui.text(desc or "", 11, "secondary", width_chars=46)
+            left = ui.vbox(3, top, sub)
+            btn_label = L("已选用") if (selected and installed) else (L("使用") if installed else L("下载并使用"))
+            btn = ui.button(btn_label, lambda i=pid, ok=installed: self._local_pick_profile(i, ok), "darkbtn" if not selected else "outline")
+            btn.set_valign(Gtk.Align.CENTER)
+            row = ui.hbox(10, left)
+            row.pack_end(btn, False, False, 0)
+            card = ui.panel(ui.pad(row, 10, 14), "profilecard selected" if selected else "profilecard")
+            self.local_profiles_box.pack_start(card, False, False, 0)
+        self.local_profiles_box.show_all()
+        return False
 
     def _custom_page(self) -> Gtk.Widget:
         s = self.app.settings
@@ -1190,12 +1361,20 @@ class SettingsWindow(Gtk.Window):
                 self.balance_row.pack_end(b, False, False, 0)
                 self.balance_strip.get_child().show_all()
             self.balance_strip.set_visible(bool(low))
+        local = p.id == "katydid-local"
         custom = p.id == "custom"
+        self.local_page.set_visible(local)
         self.custom_page.set_visible(custom)
-        self.key_group.set_visible(not custom)
-        self.uses_group.set_visible(not custom)
-        self.fold.set_visible(not custom)
-        if custom:
+        self.key_group.set_visible(not custom and not local)
+        self.uses_group.set_visible(not custom and not local)
+        self.fold.set_visible(not custom and not local)
+        self.lock_line.set_visible(not local)
+        if local:
+            self.steps_card.set_visible(False)
+            self.balance_strip.set_visible(False)
+            self.models.set_visible(False)
+            self._refresh_local()
+        elif custom:
             self.steps_card.set_visible(False)
             self.models.set_visible(False)
             self._show_custom()
@@ -1207,7 +1386,9 @@ class SettingsWindow(Gtk.Window):
             host = _hosts_words(hosts(c, notes=not app.ling.notes_has_own_key))
         ui.retext(self.lock_line, L("仅保存在本机当前账户下，仅发送至 Ling（ant-ling.com）") if p.id == "ling"
                   else LF("仅保存在本机当前账户下，仅发送至 %@", host) if p.id == "custom" else LF("仅保存在本机当前账户下，仅发送至 %@（%@）", name, host))
-        if custom:
+        if local:
+            ui.retext(self.footnote, L("无需 API Key、无需安装 Ollama 或 LM Studio。模型清单会自动从远端同步并保留离线缓存。"))
+        elif custom:
             from ..core.providers import is_nearby
             cost = L("跑在你自己的机器上，不按量计费。") if c.base and is_nearby(c.base) else L("费用以这个服务为准。")
             if app.settings.aiCustomOnly:

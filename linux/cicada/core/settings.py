@@ -13,7 +13,10 @@ class AppSettings:
         "target": "system",
         "notesLanguage": "mine",
         "model": DEFAULT_MODEL,
-        "aiProvider": "ling",
+        "aiProvider": "katydid-local",
+        "localProfile": "auto",
+        "sidecarPort": 18765,
+        "aiLocalOnly": True,
         "aiModels": {},
         "aiHearModels": {},
         "aiVoiceModels": {},
@@ -74,7 +77,7 @@ class AppSettings:
 
     @property
     def google_off(self) -> bool:
-        return self.aiProvider == "custom" and self.aiCustomOnly
+        return (self.aiProvider == "custom" and self.aiCustomOnly) or (self.aiProvider == "katydid-local" and self.aiLocalOnly)
 
     @property
     def hears_room(self) -> bool:

@@ -35,7 +35,7 @@ struct SettingsCard<Content: View>: View {
     @ViewBuilder var content: Content
     var body: some View {
         VStack(spacing: 0) { content }
-            .background(RoundedRectangle(cornerRadius: 12).fill(Color.white))
+            .background(RoundedRectangle(cornerRadius: 12).fill(Palette.surface))
             .overlay(RoundedRectangle(cornerRadius: 12).stroke(Palette.line, lineWidth: 1))
     }
 }
@@ -80,8 +80,8 @@ struct Segments: View {
                     Text(o.title).font(.system(size: 12, weight: on ? .semibold : .regular))
                         .foregroundStyle(on ? Palette.ink : Palette.secondary).lineLimit(1)
                         .padding(.horizontal, fill ? 6 : 10).frame(maxWidth: fill ? .infinity : nil).frame(height: 26)
-                        .background(RoundedRectangle(cornerRadius: 7).fill(on ? Color.white : .clear)
-                            .shadow(color: .black.opacity(on ? 0.08 : 0), radius: 1.5, y: 1))
+                        .background(RoundedRectangle(cornerRadius: 7).fill(on ? Palette.surface : .clear)
+                            .shadow(color: .black.opacity(on ? 0.25 : 0), radius: 1.5, y: 1))
                         .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
@@ -141,9 +141,9 @@ struct SoftButton: View {
     var body: some View {
         Button(action: action) {
             Text(title).font(.system(size: 12, weight: .semibold))
-                .foregroundStyle(dark ? Color.white : Palette.ink)
+                .foregroundStyle(dark ? Palette.primaryInk : Palette.ink)
                 .padding(.horizontal, 12).frame(height: 28)
-                .background(RoundedRectangle(cornerRadius: 7).fill(dark ? Palette.ink : onGrey ? Color.white : Color(white: 0.925)))
+                .background(RoundedRectangle(cornerRadius: 7).fill(dark ? Palette.primary : onGrey ? Palette.surface : Palette.fill))
                 .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
@@ -401,7 +401,8 @@ struct SettingsView: View {
             ScrollView { page }
         }
         .frame(width: 720, height: 600)
-        .background(Color(red: 0.965, green: 0.969, blue: 0.976))
+        .background(Palette.ground)
+        .preferredColorScheme(.dark)
     }
 
     var page: some View {
@@ -447,7 +448,7 @@ struct SettingsView: View {
                         }
                     }
                     .padding(.horizontal, 10).frame(height: 32)
-                    .background(RoundedRectangle(cornerRadius: 8).fill(on ? Color.white : .clear))
+                    .background(RoundedRectangle(cornerRadius: 8).fill(on ? Palette.surface : .clear))
                     .overlay(RoundedRectangle(cornerRadius: 8).stroke(on ? Palette.line : .clear, lineWidth: 1))
                     .contentShape(Rectangle())
                 }

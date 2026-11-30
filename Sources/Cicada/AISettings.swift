@@ -19,7 +19,9 @@ struct AISettingsView: View {
     @State private var open: Set<String> = []
 
     var body: some View {
-        if provider.id == .custom { customPage } else { servicePage }
+        if provider.id == .local { LocalAISettingsView(model: model, settings: settings) }
+        else if provider.id == .custom { customPage }
+        else { servicePage }
     }
 
     private var servicePage: some View {
@@ -783,6 +785,7 @@ struct AISettingsView: View {
             return L("一小时会议约 ¥0.15–1（目前优惠价）。说话的声音分段发给 Ling 识别和翻译；会议录音和文字记录只存在这台 Mac 上。")
         }
         switch provider.id {
+        case .local: return L("无需 API Key、无需安装 Ollama 或 LM Studio。模型清单会自动从远端同步并保留离线缓存。")
         case .ling: return L("一小时会议约 ¥0.15–1（目前优惠价）。发出去的只有文字（用你自己的声音时还有那段录音），语音识别留在本机。")
         case .custom:
             let nearby = settings.aiConfig.base.map { AIProvider.isNearby($0.absoluteString) } ?? false
@@ -798,7 +801,9 @@ struct AIServiceMenu: View {
     @ObservedObject var model: AppModel
     @ObservedObject var settings: AppSettings
 
-    static func title(_ p: AIProvider) -> String { p.id == .custom ? L("其他（兼容 OpenAI）") : p.name }
+    static func title(_ p: AIProvider) -> String {
+        p.id == .local ? L("Katydid 本机 AI（免配置）") : p.id == .custom ? L("其他（兼容 OpenAI）") : p.name
+    }
 
     var body: some View {
         PillMenu(value: Self.title(settings.provider),

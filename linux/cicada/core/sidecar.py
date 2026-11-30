@@ -71,6 +71,19 @@ class SidecarClient:
                 return True
         return False
 
+    def select_profile(self, profile: str) -> dict | None:
+        return self._post("/v1/katydid/profile", {"profile": profile})
+
+    def start_download(self, profile: str) -> dict | None:
+        return self._post("/v1/katydid/download", {"profile": profile})
+
+    def download_progress(self, timeout: float = 3.0) -> dict | None:
+        try:
+            with urllib.request.urlopen(self._url("/v1/katydid/download/progress"), timeout=timeout) as r:
+                return json.loads(r.read().decode("utf-8"))
+        except (OSError, urllib.error.URLError, ValueError):
+            return None
+
     def load_for_meeting(self, profile: str = "auto") -> dict | None:
         return self._post("/v1/katydid/load", {"profile": profile})
 
@@ -86,6 +99,7 @@ class SidecarClient:
     def find_binary() -> str | None:
         here = os.path.dirname(os.path.abspath(__file__))
         candidates = [
+            os.path.join(here, "..", "..", "bin", "katydid-sidecar"),
             os.path.join(here, "..", "..", "..", "sidecar", "target", "release", "katydid-sidecar"),
             os.path.join(here, "..", "..", "..", "sidecar", "target", "debug", "katydid-sidecar"),
             os.path.expanduser("~/.local/bin/katydid-sidecar"),

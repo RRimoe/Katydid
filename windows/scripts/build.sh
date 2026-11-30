@@ -28,12 +28,15 @@ open(sys.argv[2], "wb").write(b"RIFF" + struct.pack("<I", 4 + 8 + len(fmt) + 8 +
 PY
 
 config=Debug; [ "${RELEASE:-}" = 1 ] && config=Release
+if command -v cargo >/dev/null 2>&1 && [ -f "$root/sidecar/Cargo.toml" ]; then
+  cargo build --release --manifest-path "$root/sidecar/Cargo.toml" || true
+fi
 for rid in win-x64 win-arm64; do
   out="build/Cicada-$rid"
   rm -rf "$out"
   scripts/dotnet.sh publish src/Cicada -c "$config" -r "$rid" -o "$out" -p:DebugType=embedded -v quiet -nologo 2>&1 | grep -E ' error |warning CS' | sort -u || true
   [ -f "$out/Cicada.exe" ] || { echo "build failed for $rid" >&2; exit 1; }
-  [ "$(ls "$out" | grep -v '^Cicada.exe$' | grep -v '^test$' | grep -v '^Cicada Dev.cmd$' || true)" = "" ] || { echo "unexpected files beside Cicada.exe in $out: $(ls "$out")" >&2; exit 1; }
+  [ "$(ls "$out" | grep -v '^Cicada.exe$' | grep -v '^katydid-sidecar.exe$' | grep -v '^test$' | grep -v '^Cicada Dev.cmd$' || true)" = "" ] || { echo "unexpected files beside Cicada.exe in $out: $(ls "$out")" >&2; exit 1; }
   if [ "$config" = Release ]; then
     arch=x64; [ "$rid" = win-arm64 ] && arch=ARM64
     setup="build/Cicada-$(cat "$root/VERSION")-Windows-$arch.exe"

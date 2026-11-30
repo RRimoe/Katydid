@@ -80,20 +80,33 @@ pub struct ModelSpec {
     #[serde(default)]
     pub verify_hf_etag: bool,
     #[serde(default)]
+    pub extract_dir: String,
+    #[serde(default)]
     pub languages: Vec<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct RuntimeSpec {
     pub version: String,
+    #[serde(default)]
+    pub github_repo: String,
     pub binary_windows: String,
     pub binary_unix: String,
+    #[serde(default)]
+    pub fallback_binary_windows: String,
+    #[serde(default)]
+    pub fallback_binary_unix: String,
     pub targets: HashMap<String, DownloadTarget>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct DownloadTarget {
+    #[serde(default)]
     pub url: String,
+    #[serde(default)]
+    pub asset_match: Vec<String>,
+    #[serde(default)]
+    pub asset_fallback: Vec<String>,
     #[serde(default)]
     pub sha256: String,
 }
@@ -174,5 +187,8 @@ mod tests {
         assert!(m.runtime_target("llama.cpp", "windows", "x64", "cuda").is_some());
         assert!(m.runtime_target("llama.cpp", "macos", "arm64", "metal").is_some());
         assert!(m.runtime_target("whisper.cpp", "windows", "x64", "cpu-avx2").is_some());
+        assert!(m.runtime_target("parakeet", "windows", "x64", "cpu-avx2").is_some());
+        assert!(m.runtime_target("parakeet", "macos", "arm64", "metal").is_some());
+        assert!(m.runtime_target("parakeet", "linux", "x64", "cpu-avx2").is_some());
     }
 }

@@ -400,3 +400,7 @@
 "正在检测这台电脑的 CPU / GPU 加速…" = "Detecting CPU / GPU acceleration…";
 "选择本机 AI 档位" = "Choose your local AI profile";
 "一键下载并自动配置 Whisper / Parakeet 与本地大模型，全程无需 API Key。" = "One-click download and auto-setup for Whisper / Parakeet and local LLMs, with zero API keys.";
+
+"同时安装虚拟声卡 VB-Cable" = "Also install VB-Cable virtual microphone";
+"用于同声传译把你的译文送进会议室（需要一次管理员确认）" = "Lets voice interpreting send your translated speech into the call (requires one administrator prompt)";
+"安装虚拟声卡 VB-Cable" = "Install VB-Cable virtual audio driver";

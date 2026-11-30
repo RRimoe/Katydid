@@ -1682,3 +1682,24 @@
 "听不到你自己说的话 · 顶部红色结束后消失" = "Your own voice isn't included · The red at the top goes when it ends";
 "先在知了里点开始听" = "Start listening in Katydid first";
 "知了已结束收听" = "Katydid stopped listening";
+
+/* Katydid local AI sidecar & 1-click profiles */
+"Katydid 本机 AI（免配置）" = "Katydid Local AI (zero-config)";
+"正在检测这台电脑的 CPU / GPU 加速…" = "Detecting CPU / GPU acceleration…";
+"无需 API Key、无需安装 Ollama 或 LM Studio。模型清单会自动从远端同步并保留离线缓存。" = "No API key, no Ollama or LM Studio needed. The model manifest syncs automatically with an offline cache.";
+"启动引擎" = "Start engine";
+"预热加载" = "Preload";
+"立即释放内存" = "Release RAM/VRAM";
+"动态内存管理（防交换）" = "Dynamic memory guard (Anti-Swap)";
+"开会时自动加载模型，结束后立即释放全部 RAM 和 VRAM。" = "Loads models automatically when a meeting starts and releases all RAM/VRAM as soon as it ends.";
+"100% 本机离线运行" = "100% local offline mode";
+"不经过 Google 或外部云端，所有声音和字幕只留在这台电脑上" = "Never sends audio or text to Google or external clouds; everything stays on this computer";
+"本机 AI 引擎未运行" = "Local AI engine is stopped";
+"点击“启动引擎”自动检测硬件并配置离线模型。" = "Click “Start engine” to auto-detect hardware and configure offline models.";
+"模型已加载并就绪" = "Models loaded and ready";
+"引擎待命中 · 开会时自动按需加载" = "Engine on standby · loads on demand when a meeting starts";
+"正在下载 %@（%lld/%lld · %lld%%）" = "Downloading %@ (%lld/%lld · %lld%%)";
+"已下载" = "Downloaded";
+"已选用" = "Active";
+"使用" = "Use";
+"下载并使用" = "Download & Use";

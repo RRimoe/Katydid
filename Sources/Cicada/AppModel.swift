@@ -658,6 +658,11 @@ final class AppModel: ObservableObject {
             roomListen.router.setRecording(store.roomAudioURL(session.id))
         }
         listen.start()
+        if settings.aiProvider == AIProvider.Kind.local.rawValue {
+            let prof = settings.localProfile
+            let port = settings.sidecarPort
+            Task { _ = await KatydidSidecar.ensureRunning(port: port); _ = await KatydidSidecar.loadForMeeting(profile: prof, port: port) }
+        }
         if listen.isRunning, settings.hearsBoth { startRoomSide() }
         if settings.hearsRoom { store.markLiveInRoom() }
         notes.begin(session.id)
@@ -688,6 +693,10 @@ final class AppModel: ObservableObject {
         if settings.speakerVoices, let ended { speakerNamer.guess(ended, force: true) }
         notes.finish()
         if let ended { folderExport.ended(ended) }
+        if settings.aiProvider == AIProvider.Kind.local.rawValue {
+            let port = settings.sidecarPort
+            Task { await KatydidSidecar.unloadAfterMeeting(port: port) }
+        }
         overlay.hide()
         refresh()
         updates.notifyIfDue()
@@ -2359,7 +2368,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, UNUs
         model.installDebugControl()
         UNUserNotificationCenter.current().delegate = self
         installDeviceListener()
-        Task { await model.launch() }
+        NSApp.appearance = NSAppearance(named: .darkAqua)
+        Task {
+            if model.settings.aiProvider == AIProvider.Kind.local.rawValue {
+                _ = await KatydidSidecar.ensureRunning(port: model.settings.sidecarPort)
+            }
+            await model.launch()
+        }
         model.updates.start()
     }
 
@@ -2404,6 +2419,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, UNUs
     func applicationWillTerminate(_ notification: Notification) {
         model.stop()
         model.systemMic.release()
+        let port = model.settings.sidecarPort
+        Task { await KatydidSidecar.shutdown(port: port) }
     }
 
     func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
@@ -2444,6 +2461,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, UNUs
         }
         popover.behavior = .transient
         popover.animates = false
+        popover.appearance = NSAppearance(named: .darkAqua)
         let panel = NSHostingController(rootView: MenuPanelView(model: model, settings: model.settings))
         panel.sizingOptions = .preferredContentSize
         popover.contentViewController = panel
@@ -2478,6 +2496,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, UNUs
                              styleMask: [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView],
                              backing: .buffered, defer: false)
             w.title = appDisplayName
+            w.appearance = NSAppearance(named: .darkAqua)
             w.titlebarAppearsTransparent = true
             w.titleVisibility = .hidden
             w.isReleasedWhenClosed = false
@@ -2504,6 +2523,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, UNUs
                              styleMask: [.titled, .closable, .fullSizeContentView],
                              backing: .buffered, defer: false)
             w.title = L("设置")
+            w.appearance = NSAppearance(named: .darkAqua)
             w.titlebarAppearsTransparent = true
             w.titleVisibility = .hidden
             w.isReleasedWhenClosed = false
@@ -2526,6 +2546,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, UNUs
                              styleMask: [.titled, .closable, .fullSizeContentView],
                              backing: .buffered, defer: false)
             w.title = L("欢迎使用\(appDisplayName)")
+            w.appearance = NSAppearance(named: .darkAqua)
             w.titlebarAppearsTransparent = true
             w.titleVisibility = .hidden
             w.isReleasedWhenClosed = false

@@ -200,7 +200,7 @@ class AIConfig:
             body["thinking"] = {"type": "disabled"}
         elif self.provider.id in ("openrouter", "zenmux"):
             body["reasoning"] = {"enabled": False}
-        elif self.provider.id == "custom" and template_kwargs:
+        elif self.provider.id in ("custom", "katydid-local") and template_kwargs:
             body["chat_template_kwargs"] = {"enable_thinking": False}
 
     def audio_part(self, wav: bytes, model: str) -> dict:
@@ -215,6 +215,13 @@ class AIConfig:
 def config_from(settings) -> AIConfig:
     p = named(settings.aiProvider)
     models, hears, voices = settings.aiModels, settings.aiHearModels, settings.aiVoiceModels
+    if p.id == "katydid-local":
+        from . import sidecar
+        port = getattr(settings, "sidecarPort", sidecar.DEFAULT_PORT)
+        prof = getattr(settings, "localProfile", "auto")
+        stt, llm = sidecar.profile_models(prof)
+        base = sidecar.base_url(port)
+        return AIConfig(p, base, models.get(p.id) or llm, hears.get(p.id) or stt, None, None)
     if p.id == "ling":
         text = settings.model if settings.model in [m.id for m in p.text_models] else p.text_models[0].id
         return AIConfig(p, p.base, text, p.hear_models[0].id, p.voice_models[0].id, p.base)

@@ -9,6 +9,7 @@ static class Install
 {
     public static string Folder => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Programs", "Cicada");
     public static string Exe => Path.Combine(Folder, "Cicada.exe");
+    public static string SidecarExe => Path.Combine(Folder, "katydid-sidecar.exe");
     const string UninstallKey = @"Software\Microsoft\Windows\CurrentVersion\Uninstall\Cicada";
     public const string Mutex = "com.wquguru.cicada";
 
@@ -40,6 +41,19 @@ static class Install
         return false;
     }
 
+    static void StopSidecar()
+    {
+        try
+        {
+            foreach (var p in Process.GetProcessesByName("katydid-sidecar"))
+            {
+                try { p.Kill(); p.WaitForExit(3000); } catch { }
+                finally { p.Dispose(); }
+            }
+        }
+        catch { }
+    }
+
     public static void Run((bool StartMenu, bool AutoStart)? choices, Action<int> step)
     {
         var self = Environment.ProcessPath ?? throw new IOException("no exe path");
@@ -47,11 +61,22 @@ static class Install
         var next = Exe + ".new";
         File.Copy(self, next, overwrite: true);
         QuitRunning();
+        StopSidecar();
         for (int i = 0; ; i++)
         {
             try { File.Move(next, Exe, overwrite: true); break; }
             catch (IOException) when (i < 20) { Thread.Sleep(250); }
             catch (UnauthorizedAccessException) when (i < 20) { Thread.Sleep(250); }
+        }
+        var siblingSidecar = Path.Combine(Path.GetDirectoryName(self) ?? "", "katydid-sidecar.exe");
+        if (File.Exists(siblingSidecar) && !SetupPlan.Same(siblingSidecar, SidecarExe))
+        {
+            try { File.Copy(siblingSidecar, SidecarExe, overwrite: true); }
+            catch (Exception e) { Log.Debug($"setup: sidecar copy failed {e.GetType().Name}"); }
+        }
+        else if (!File.Exists(SidecarExe))
+        {
+            Bundled.ExtractSidecar(Folder);
         }
         step(1);
         var hadShortcut = Shortcuts().Any(File.Exists);
@@ -72,6 +97,7 @@ static class Install
     public static void Uninstall(bool keepRecords)
     {
         QuitRunning();
+        StopSidecar();
         AutoStart.Set(Exe, false);
         foreach (var f in Shortcuts()) try { File.Delete(f); } catch { }
         try { Registry.CurrentUser.DeleteSubKeyTree(UninstallKey, throwOnMissingSubKey: false); } catch { }

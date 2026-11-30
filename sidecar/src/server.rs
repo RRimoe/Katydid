@@ -79,7 +79,7 @@ impl AppState {
             "selected_profile": selected,
             "loaded_profile": workers.loaded_profile,
             "loaded_llm": workers.llm.as_ref().map(|w| w.model_id.as_str()),
-            "loaded_stt": workers.stt.as_ref().map(|w| w.model_id.as_str()),
+            "loaded_stt": workers.stt.as_ref().map(|w| w.model_id()),
             "workers_running": workers.llm.is_some() && workers.stt.is_some(),
             "anti_swap": workers.last_guard.as_ref().unwrap_or(&guard),
             "download": download,
@@ -250,45 +250,120 @@ fn start_profile_download(state: Arc<AppState>, profile_id: String) -> (u16, Val
     let hw = state.hardware_now();
     let st = Arc::clone(&state);
     thread::spawn(move || {
-        let mut tasks: Vec<(String, String, PathBuf, String, bool, u64, Option<PathBuf>)> = Vec::new();
+        enum DownloadJob {
+            Direct {
+                label: String,
+                url: String,
+                dest: PathBuf,
+                sha: String,
+                verify_etag: bool,
+                size: u64,
+                extract_to: Option<PathBuf>,
+            },
+            GitHubRuntime {
+                label: String,
+                engine: String,
+                repo: String,
+                match_tokens: Vec<String>,
+                fallback_tokens: Vec<String>,
+                sha: String,
+                extract_to: PathBuf,
+            },
+        }
+
+        let mut tasks: Vec<DownloadJob> = Vec::new();
         let models_dir = st.data_dir.join("models");
         let runtimes_dir = st.data_dir.join("runtimes");
+        let mut needed_engines: Vec<String> = vec!["llama.cpp".to_string()];
+
+        let already_installed = {
+            let w = st.workers.lock().unwrap();
+            let stt_ok = st
+                .manifest
+                .model(&profile.stt_model)
+                .map(|m| w.model_installed(m))
+                .unwrap_or(false);
+            let llm_ok = st
+                .manifest
+                .model(&profile.llm_model)
+                .map(|m| w.model_installed(m))
+                .unwrap_or(false);
+            (stt_ok, llm_ok)
+        };
 
         if let Some(stt) = st.manifest.model(&profile.stt_model) {
-            tasks.push((
-                stt.display_name.clone(),
-                stt.url.clone(),
-                models_dir.join(&stt.filename),
-                stt.sha256.clone(),
-                stt.verify_hf_etag,
-                stt.size_bytes,
-                None,
-            ));
+            if !needed_engines.iter().any(|e| e == &stt.engine) {
+                needed_engines.push(stt.engine.clone());
+            }
+            if !already_installed.0 {
+                let extract_to = if stt.extract_dir.is_empty() {
+                    None
+                } else {
+                    Some(models_dir.join(&stt.extract_dir))
+                };
+                tasks.push(DownloadJob::Direct {
+                    label: stt.display_name.clone(),
+                    url: stt.url.clone(),
+                    dest: models_dir.join(&stt.filename),
+                    sha: stt.sha256.clone(),
+                    verify_etag: stt.verify_hf_etag,
+                    size: stt.size_bytes,
+                    extract_to,
+                });
+            }
         }
         if let Some(llm) = st.manifest.model(&profile.llm_model) {
-            tasks.push((
-                llm.display_name.clone(),
-                llm.url.clone(),
-                models_dir.join(&llm.filename),
-                llm.sha256.clone(),
-                llm.verify_hf_etag,
-                llm.size_bytes,
-                None,
-            ));
+            if !already_installed.1 {
+                tasks.push(DownloadJob::Direct {
+                    label: llm.display_name.clone(),
+                    url: llm.url.clone(),
+                    dest: models_dir.join(&llm.filename),
+                    sha: llm.sha256.clone(),
+                    verify_etag: llm.verify_hf_etag,
+                    size: llm.size_bytes,
+                    extract_to: None,
+                });
+            }
         }
-        for engine in ["llama.cpp", "whisper.cpp"] {
-            if let Some((_rt, target)) = st.manifest.runtime_target(engine, &hw.os, &hw.arch, &hw.accelerator) {
-                let zip_dest = runtimes_dir.join(format!("{engine}.zip"));
+        for engine in &needed_engines {
+            let has_bin = st
+                .workers
+                .lock()
+                .unwrap()
+                .runtime_binary(engine, &st.manifest)
+                .is_some();
+            if has_bin {
+                continue;
+            }
+            if let Some((rt, target)) = st.manifest.runtime_target(engine, &hw.os, &hw.arch, &hw.accelerator) {
                 let extract_dir = runtimes_dir.join(engine);
-                tasks.push((
-                    format!("{engine} ({})", hw.accelerator),
-                    target.url.clone(),
-                    zip_dest,
-                    target.sha256.clone(),
-                    false,
-                    0,
-                    Some(extract_dir),
-                ));
+                if !target.url.is_empty() {
+                    let archive_name = target
+                        .url
+                        .rsplit('/')
+                        .next()
+                        .filter(|s| !s.is_empty())
+                        .unwrap_or("runtime.zip");
+                    tasks.push(DownloadJob::Direct {
+                        label: format!("{engine} ({})", hw.accelerator),
+                        url: target.url.clone(),
+                        dest: runtimes_dir.join(archive_name),
+                        sha: target.sha256.clone(),
+                        verify_etag: false,
+                        size: 0,
+                        extract_to: Some(extract_dir),
+                    });
+                } else if !rt.github_repo.is_empty() {
+                    tasks.push(DownloadJob::GitHubRuntime {
+                        label: format!("{engine} ({})", hw.accelerator),
+                        engine: engine.clone(),
+                        repo: rt.github_repo.clone(),
+                        match_tokens: target.asset_match.clone(),
+                        fallback_tokens: target.asset_fallback.clone(),
+                        sha: target.sha256.clone(),
+                        extract_to: extract_dir,
+                    });
+                }
             }
         }
 
@@ -296,32 +371,81 @@ fn start_profile_download(state: Arc<AppState>, profile_id: String) -> (u16, Val
         {
             let mut p = st.download.lock().unwrap();
             *p = DownloadProgress {
-                stage: "downloading".into(),
+                stage: if count == 0 { "ready".into() } else { "downloading".into() },
                 profile_id: Some(profile.id.clone()),
                 item_count: count,
+                percent: if count == 0 { 100.0 } else { 0.0 },
                 ..Default::default()
             };
         }
 
         let mut failed: Option<String> = None;
-        for (idx, (label, url, dest, sha, verify_etag, size, extract_to)) in tasks.into_iter().enumerate() {
-            {
-                let mut p = st.download.lock().unwrap();
-                p.item_index = idx + 1;
-                p.current_item = Some(label.clone());
-            }
-            if let Err(e) = downloader::download_file(&url, &dest, &sha, verify_etag, size, &label, &st.download) {
-                failed = Some(e);
-                break;
-            }
-            if let Some(dir) = extract_to {
-                {
-                    let mut p = st.download.lock().unwrap();
-                    p.stage = "extracting".into();
+        for (idx, job) in tasks.into_iter().enumerate() {
+            match job {
+                DownloadJob::Direct {
+                    label,
+                    url,
+                    dest,
+                    sha,
+                    verify_etag,
+                    size,
+                    extract_to,
+                } => {
+                    {
+                        let mut p = st.download.lock().unwrap();
+                        p.item_index = idx + 1;
+                        p.current_item = Some(label.clone());
+                    }
+                    if let Err(e) = downloader::download_file(&url, &dest, &sha, verify_etag, size, &label, &st.download) {
+                        failed = Some(e);
+                        break;
+                    }
+                    if let Some(dir) = extract_to {
+                        {
+                            let mut p = st.download.lock().unwrap();
+                            p.stage = "extracting".into();
+                        }
+                        if let Err(e) = downloader::extract_archive(&dest, &dir) {
+                            failed = Some(e);
+                            break;
+                        }
+                    }
                 }
-                if let Err(e) = downloader::extract_zip(&dest, &dir) {
-                    failed = Some(e);
-                    break;
+                DownloadJob::GitHubRuntime {
+                    label,
+                    engine,
+                    repo,
+                    match_tokens,
+                    fallback_tokens,
+                    sha,
+                    extract_to,
+                } => {
+                    {
+                        let mut p = st.download.lock().unwrap();
+                        p.item_index = idx + 1;
+                        p.current_item = Some(label.clone());
+                        p.stage = "resolving".into();
+                    }
+                    let (asset_name, url) = match downloader::resolve_github_asset(&repo, &match_tokens, &fallback_tokens) {
+                        Ok(res) => res,
+                        Err(e) => {
+                            failed = Some(e);
+                            break;
+                        }
+                    };
+                    let dest = runtimes_dir.join(format!("{engine}-{asset_name}"));
+                    if let Err(e) = downloader::download_file(&url, &dest, &sha, false, 0, &label, &st.download) {
+                        failed = Some(e);
+                        break;
+                    }
+                    {
+                        let mut p = st.download.lock().unwrap();
+                        p.stage = "extracting".into();
+                    }
+                    if let Err(e) = downloader::extract_archive(&dest, &extract_to) {
+                        failed = Some(e);
+                        break;
+                    }
                 }
             }
         }
