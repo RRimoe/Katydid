@@ -43,7 +43,7 @@ class UpdateChecker(
     }
 
     companion object {
-        const val FEED = "https://api.github.com/repos/wquguru/cicada/releases?per_page=20"
+        const val FEED = "https://api.github.com/repos/RRimoe/Katydid/releases?per_page=20"
         const val STALE = 3600_000L
 
         fun due(last: Long?, now: Long, age: Long): Boolean =
@@ -64,7 +64,7 @@ class UpdateChecker(
                 if (r["draft"].bool() == true || r["prerelease"].bool() == true) continue
                 val apk = r["assets"].arr().mapNotNull { it.obj() }.firstOrNull {
                     val name = it["name"].str() ?: ""
-                    name.startsWith("Cicada-") && name.endsWith("-Android.apk")
+                    name.startsWith("Katydid-") && name.endsWith("-Android.apk")
                 } ?: continue
                 val u = Update((r["tag_name"].str() ?: continue).trimStart('v'), r["html_url"].str() ?: "",
                                apk["browser_download_url"].str(), apk["size"].num()?.toLong() ?: 0)
