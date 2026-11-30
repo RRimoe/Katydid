@@ -17,7 +17,7 @@ notarize() {
   }
 }
 ARCHS="${ARCH:-arm64 x86_64}"
-rm -f build/Cicada-*.zip build/Cicada-*.dmg build/LiveSubs-*.zip build/LiveSubs-*.dmg build/checksums.txt
+rm -f build/Katydid-*.zip build/Katydid-*.dmg build/Cicada-*.zip build/Cicada-*.dmg build/LiveSubs-*.zip build/LiveSubs-*.dmg build/checksums.txt
 rm -rf build/dmg && mkdir -p build/dmg
 
 for A in $ARCHS; do
@@ -26,10 +26,10 @@ for A in $ARCHS; do
   else
     SUFFIX="macOS-AppleSilicon"
   fi
-  NAME="Cicada-$VERSION-$SUFFIX"
+  NAME="Katydid-$VERSION-$SUFFIX"
 
   ARCH="$A" RELEASE=1 scripts/build.sh
-  APP=build/Cicada.app
+  APP=build/Katydid.app
   ID=$(/usr/libexec/PlistBuddy -c "Print CFBundleIdentifier" "$APP/Contents/Info.plist")
   [[ "$ID" == com.wquguru.cicada ]] || { echo "Not a release build: $ID" >&2; exit 1; }
 
@@ -60,7 +60,7 @@ for A in $ARCHS; do
   cp build/dmg/background.tiff "$STAGE/.background/background.tiff"
   [[ -f Resources/dmg/DS_Store ]] && cp Resources/dmg/DS_Store "$STAGE/.DS_Store"
   cp "$APP/Contents/Resources/AppIcon.icns" "$STAGE/.VolumeIcon.icns"
-  hdiutil create -quiet -srcfolder "$STAGE" -volname "Cicada" -fs HFS+ -format UDRW -ov build/dmg/rw.dmg
+  hdiutil create -quiet -srcfolder "$STAGE" -volname "Katydid" -fs HFS+ -format UDRW -ov build/dmg/rw.dmg
   hdiutil attach -quiet -readwrite -noverify -noautoopen -nobrowse -mountpoint "$MOUNT" build/dmg/rw.dmg
   SetFile -a C "$MOUNT" 2>/dev/null || true
   hdiutil detach -quiet "$MOUNT"
@@ -74,6 +74,6 @@ for A in $ARCHS; do
 done
 
 rm -f build/notary.json
-(cd build && shasum -a 256 Cicada-*.dmg Cicada-*.zip > checksums.txt)
+(cd build && shasum -a 256 Katydid-*.dmg Katydid-*.zip > checksums.txt)
 echo "Packaged:"
-ls -1 build/Cicada-*.dmg build/Cicada-*.zip build/checksums.txt
+ls -1 build/Katydid-*.dmg build/Katydid-*.zip build/checksums.txt

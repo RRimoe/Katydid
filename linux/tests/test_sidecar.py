@@ -1,0 +1,108 @@
+from __future__ import annotations
+
+import io
+import os
+import sys
+import tempfile
+import unittest
+from unittest import mock
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, os.path.dirname(HERE))
+
+from cicada.core import sidecar  # noqa: E402
+from cicada.core.ling import AIKey, LingClient, Response  # noqa: E402
+from cicada.core.settings import AppSettings  # noqa: E402
+from cicada.core.support import Paths  # noqa: E402
+
+TOKEN = "ab" * 32
+
+
+class Headers:
+    def __init__(self):
+        self.sent = []
+
+    def send(self, url, method, body, headers, timeout):
+        self.sent.append((url, dict(headers)))
+        return Response(200, '{"data":[]}')
+
+
+class Token(unittest.TestCase):
+    def setUp(self):
+        self.dir = tempfile.mkdtemp(prefix="katydid-sidecar-")
+        self.home = tempfile.mkdtemp(prefix="cicada-sidecar-")
+        Paths.home_override = self.home
+        Paths.log_override = os.path.join(self.home, "debug.log")
+        self.env = mock.patch.dict(os.environ, {"KATYDID_DATA_DIR": self.dir})
+        self.env.start()
+
+    def tearDown(self):
+        self.env.stop()
+        Paths.home_override = None
+        Paths.log_override = None
+
+    def write(self, text):
+        with open(os.path.join(self.dir, "sidecar.token"), "w", encoding="utf-8") as f:
+            f.write(text)
+
+    def test_data_dir(self):
+        self.assertEqual(os.path.join(self.dir, "sidecar.token"), sidecar.token_path())
+        with mock.patch.dict(os.environ, {"KATYDID_DATA_DIR": "", "XDG_DATA_HOME": "/x/data"}):
+            self.assertEqual("/x/data/katydid/sidecar", sidecar.data_dir())
+        env = {k: v for k, v in os.environ.items() if k not in ("KATYDID_DATA_DIR", "XDG_DATA_HOME")}
+        with mock.patch.dict(os.environ, env, clear=True):
+            self.assertEqual(os.path.expanduser("~/.local/share/katydid/sidecar"), sidecar.data_dir())
+
+    def test_read_fresh_and_trimmed(self):
+        self.assertIsNone(sidecar.read_token())
+        self.assertEqual({}, sidecar.auth_headers())
+        self.write("  \n")
+        self.assertEqual({}, sidecar.auth_headers())
+        self.write(TOKEN + "\n")
+        self.assertEqual({"Authorization": "Bearer " + TOKEN}, sidecar.auth_headers())
+        self.write("cd" * 32)
+        self.assertEqual("cd" * 32, sidecar.read_token())
+
+    def test_client_calls_carry_the_token(self):
+        self.write(TOKEN)
+        seen = []
+
+        def urlopen(req, timeout=None):
+            if isinstance(req, str):
+                seen.append((req, None, None))
+            else:
+                seen.append((req.full_url, req.get_header("Authorization"), req.get_header("Origin")))
+            return io.BytesIO(b"{}")
+
+        c = sidecar.SidecarClient(4321)
+        with mock.patch.object(sidecar._DIRECT, "open", urlopen):
+            c.status()
+            c.download_progress()
+            c.select_profile("light")
+            c.load_for_meeting()
+            c.shutdown()
+        self.assertEqual(5, len(seen))
+        for url, auth, origin in seen:
+            self.assertTrue(url.startswith("http://127.0.0.1:4321/v1/katydid/"), url)
+            self.assertEqual("Bearer " + TOKEN, auth, url)
+            self.assertIsNone(origin)
+
+    def test_ai_calls_to_the_sidecar_carry_the_token(self):
+        self.write(TOKEN)
+        fake = Headers()
+        s = AppSettings(aiProvider="katydid-local")
+        LingClient(AIKey(service=lambda: s.aiProvider), fake, config=s.ai_config).fetch_catalog()
+        self.assertEqual("http://127.0.0.1:18765/v1/models", fake.sent[0][0])
+        self.assertEqual("Bearer " + TOKEN, fake.sent[0][1].get("Authorization"))
+
+    def test_other_local_servers_never_see_it(self):
+        self.write(TOKEN)
+        fake = Headers()
+        s = AppSettings(aiProvider="custom", aiCustomBase="localhost:11434/v1", aiModels={"custom": "qwen3:14b"})
+        LingClient(AIKey(service=lambda: s.aiProvider), fake, config=s.ai_config).fetch_catalog()
+        self.assertTrue(fake.sent)
+        self.assertNotIn("Authorization", fake.sent[0][1])
+
+
+if __name__ == "__main__":
+    unittest.main()

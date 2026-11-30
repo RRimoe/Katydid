@@ -1,3 +1,5 @@
+> **注意**：本文件是上游 [Cicada（知了）](https://github.com/wquguru/cicada) 的说明，保留作参考，描述的不是 Katydid。Katydid 的说明（包括哪些内容会联网）见 [README.md](README.md)（英文）或 [README.it.md](README.it.md)（意大利文）。
+
 <p align="center">
   <img src="docs/icon.png" width="128" height="128" alt="知了图标">
 </p>

@@ -513,6 +513,16 @@ class GoogleOff(unittest.TestCase):
         self.assertTrue(s.aiCustomOnly)
         self.assertFalse(AppSettings(aiProvider="custom", **custom()).google_off)
 
+    def test_the_local_service_keeps_google_off_unless_the_user_allows_it(self):
+        s = AppSettings(aiProvider="katydid-local")
+        self.assertTrue(s.aiLocalOnly)
+        self.assertTrue(s.google_off)
+        s.aiLocalOnly = False
+        self.assertFalse(s.google_off)
+        s.aiLocalOnly = True
+        s.aiProvider = "ling"
+        self.assertFalse(s.google_off)
+
     def test_the_footnote_names_one_host_only_when_every_use_shares_it(self):
         s = AppSettings(aiProvider="custom", **custom())
         self.assertEqual("192.168.1.20", providers.only_host(s.ai_config()))

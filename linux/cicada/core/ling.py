@@ -11,9 +11,9 @@ import urllib.parse
 import urllib.request
 import wave
 
-from . import aicheck, jsonfmt, proxy, strings
+from . import aicheck, jsonfmt, proxy, sidecar, strings
 from .jsonfmt import arr, obj, string
-from .providers import LING, AIConfig, catalog, is_nearby, thought
+from .providers import LING, AIConfig, catalog, is_local, is_nearby, thought
 from .support import Log, Paths
 
 
@@ -615,7 +615,7 @@ class LingClient:
     def _get_json(self, path: str, k: str):
         c = self.config()
         try:
-            res = self.transport.send(c.base + path, "GET", None, self._headers(k), 15.0)
+            res = self.transport.send(c.base + path, "GET", None, self._headers(k, c.base + path), 15.0)
         except (OSError, TimeoutError):
             return None
         return jsonfmt.parse_object(res.body) if res.status == 200 else None
@@ -626,7 +626,7 @@ class LingClient:
         if c.is_ling or k is None or c.base is None:
             return
         try:
-            res = self.transport.send(c.base + "models", "GET", None, self._headers(k), 20.0)
+            res = self.transport.send(c.base + "models", "GET", None, self._headers(k, c.base), 20.0)
         except (OSError, TimeoutError):
             return
         if res.status != 200:
@@ -644,7 +644,7 @@ class LingClient:
         if not c.notes_apart or n.base is None or n.base == c.base or k is None:
             return
         try:
-            res = self.transport.send(n.base + "models", "GET", None, self._headers(k), 20.0)
+            res = self.transport.send(n.base + "models", "GET", None, self._headers(k, n.base), 20.0)
         except (OSError, TimeoutError):
             return
         if res.status != 200:
@@ -760,7 +760,7 @@ class LingClient:
             body["voice"] = voice if voice in ids else (ids[0] if ids else (c.custom_voice or "Kore"))
         self._acquire(SPEAK, c.provider.spacing)
         try:
-            res = self.transport.stream(c.voice_base + "audio/speech", jsonfmt.write(body, pretty=False), self._headers(k), timeout)
+            res = self.transport.stream(c.voice_base + "audio/speech", jsonfmt.write(body, pretty=False), self._headers(k, c.voice_base), timeout)
         except TimeoutError:
             raise LingError(LingError.TIMEOUT) from None
         except OSError:
@@ -797,10 +797,12 @@ class LingClient:
             for b in res.chunks:
                 yield b
 
-    def _headers(self, k: str) -> dict:
+    def _headers(self, k: str, url: str | None = None) -> dict:
         h = {"Content-Type": "application/json", "User-Agent": "Cicada-Linux/0.1"}
         if k:
             h["Authorization"] = "Bearer " + k
+        elif url and is_local(url) and self.config().provider.id == "katydid-local":
+            h.update(sidecar.auth_headers())
         return h
 
     def _post_chat(self, base: str, body: dict, k: str, timeout: float, notes: bool = False) -> dict:
@@ -817,7 +819,7 @@ class LingClient:
 
     def _post(self, url: str, payload: str, k: str, timeout: float, notes: bool = False) -> dict:
         try:
-            res = self.transport.send(url, "POST", payload, self._headers(k), timeout)
+            res = self.transport.send(url, "POST", payload, self._headers(k, url), timeout)
         except TimeoutError:
             raise LingError(LingError.TIMEOUT) from None
         except OSError as e:

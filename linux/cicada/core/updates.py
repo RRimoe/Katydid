@@ -18,7 +18,7 @@ import urllib.request
 from . import jsonfmt, proxy
 from .support import Log, Paths
 
-FEED = "https://api.github.com/repos/wquguru/cicada/releases?per_page=20"
+FEED = "https://api.github.com/repos/RRimoe/Katydid/releases?per_page=20"
 EVERY = 4 * 60 * 60
 STALE = 60 * 60
 USER_AGENT = "Cicada-Linux"
@@ -86,7 +86,7 @@ def newest_linux(releases: list) -> Update | None:
         if not isinstance(r, dict) or r.get("draft") or r.get("prerelease"):
             continue
         assets = [a for a in r.get("assets") or [] if isinstance(a, dict)]
-        tar = next((a for a in assets if str(a.get("name", "")).startswith("Cicada-")
+        tar = next((a for a in assets if str(a.get("name", "")).startswith("Katydid-")
                     and str(a.get("name", "")).endswith("-Linux.tar.gz")), None)
         if tar is None or not r.get("tag_name") or not r.get("html_url"):
             continue

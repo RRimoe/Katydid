@@ -76,7 +76,7 @@ struct AIProviderTests {
     }
 
     @Test func onlyLingClonesAndHearsAudio() {
-        for p in AIProvider.all { #expect(p.clones == (p.id == .ling) && p.hearsAudio == (p.id == .ling)) }
+        for p in AIProvider.all { #expect(p.clones == (p.id == .ling) && p.hearsAudio == (p.id == .ling || p.id == .local)) }
         #expect(!AIProvider.openai.hasVoices && AIProvider.zenmux.hasVoices && AIProvider.openrouter.hasVoices)
     }
 

@@ -204,7 +204,7 @@ struct AISettingsView: View {
                     SoftButton(check.running ? L("正在检查…") : L("保存并检查"), dark: true, action: save)
                         .disabled(check.running)
                 }
-                if let slow = check.slowLine(googleOff: settings.aiCustomOnly) {
+                if let slow = check.slowLine(googleOff: settings.googleOff) {
                     Text(slow).font(.system(size: 12)).foregroundStyle(Palette.warn).fixedSize(horizontal: false, vertical: true)
                 }
                 if showSteps {

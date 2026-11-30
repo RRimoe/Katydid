@@ -13,12 +13,12 @@ import Testing
 
     @Test func checksumIsFoundByName() {
         let file = Data("""
-            AAA111  Cicada-2.1.0-macOS-AppleSilicon.dmg
-            BBB222 *Cicada-2.1.0-macOS-AppleSilicon.zip
+            AAA111  Katydid-2.1.0-macOS-AppleSilicon.dmg
+            BBB222 *Katydid-2.1.0-macOS-AppleSilicon.zip
             """.utf8)
-        #expect(Updater.expectedHash(of: "Cicada-2.1.0-macOS-AppleSilicon.zip", in: file) == "bbb222")
-        #expect(Updater.expectedHash(of: "Cicada-2.1.0-macOS-AppleSilicon.dmg", in: file) == "aaa111")
-        #expect(Updater.expectedHash(of: "Cicada-2.0.0-macOS-AppleSilicon.zip", in: file) == nil)
+        #expect(Updater.expectedHash(of: "Katydid-2.1.0-macOS-AppleSilicon.zip", in: file) == "bbb222")
+        #expect(Updater.expectedHash(of: "Katydid-2.1.0-macOS-AppleSilicon.dmg", in: file) == "aaa111")
+        #expect(Updater.expectedHash(of: "Katydid-2.0.0-macOS-AppleSilicon.zip", in: file) == nil)
     }
 }
 
@@ -34,29 +34,35 @@ import Testing
     }
 
     @Test func aReleaseWithoutTheMacZipIsSkipped() {
-        let mac = Self.release("v1.1.0", ["Cicada-1.1.0-macOS-AppleSilicon.zip", "checksums.txt"])
-        let windows = Self.release("v1.2.0", ["Cicada-1.2.0-Windows-x64.zip", "checksums.txt"])
+        let mac = Self.release("v1.1.0", ["Katydid-1.1.0-macOS-AppleSilicon.zip", "checksums.txt"])
+        let windows = Self.release("v1.2.0", ["Katydid-1.2.0-Windows-x64.zip", "checksums.txt"])
         #expect(Self.newest([windows, mac]) == "1.1.0")
         #expect(Self.newest([windows]) == nil)
     }
 
     @Test func intelMacMatchesIntelZip() {
-        let armOnly = Self.release("v1.1.0", ["Cicada-1.1.0-macOS-AppleSilicon.zip", "checksums.txt"])
-        let both = Self.release("v1.2.0", ["Cicada-1.2.0-macOS-AppleSilicon.zip", "Cicada-1.2.0-macOS-Intel.zip", "checksums.txt"])
+        let armOnly = Self.release("v1.1.0", ["Katydid-1.1.0-macOS-AppleSilicon.zip", "checksums.txt"])
+        let both = Self.release("v1.2.0", ["Katydid-1.2.0-macOS-AppleSilicon.zip", "Katydid-1.2.0-macOS-Intel.zip", "checksums.txt"])
         #expect(Self.newest([armOnly], suffix: "-macOS-Intel.zip") == nil)
         #expect(Self.newest([armOnly, both], suffix: "-macOS-Intel.zip") == "1.2.0")
         #expect(Self.newest([armOnly, both], suffix: "-macOS-AppleSilicon.zip") == "1.2.0")
     }
 
     @Test func prereleasesAreSkippedAndNewestWins() {
-        let old = Self.release("v1.0.0", ["Cicada-1.0.0-macOS-AppleSilicon.zip"])
-        let new = Self.release("v1.10.0", ["Cicada-1.10.0-macOS-AppleSilicon.zip"])
-        let beta = Self.release("v2.0.0", ["Cicada-2.0.0-macOS-AppleSilicon.zip"], prerelease: true)
+        let old = Self.release("v1.0.0", ["Katydid-1.0.0-macOS-AppleSilicon.zip"])
+        let new = Self.release("v1.10.0", ["Katydid-1.10.0-macOS-AppleSilicon.zip"])
+        let beta = Self.release("v2.0.0", ["Katydid-2.0.0-macOS-AppleSilicon.zip"], prerelease: true)
         #expect(Self.newest([beta, old, new]) == "1.10.0")
     }
 
+    @Test func upstreamCicadaReleasesAreNeverOffered() {
+        let upstream = Self.release("v9.0.0", ["Cicada-9.0.0-macOS-AppleSilicon.zip", "checksums.txt"])
+        #expect(Self.newest([upstream]) == nil)
+        #expect(UpdateChecker.repository.absoluteString == "https://github.com/RRimoe/Katydid")
+    }
+
     @Test func aSingleReleaseFeedStillWorks() {
-        let one = Self.release("v1.3.0", ["Cicada-1.3.0-macOS-AppleSilicon.zip"])
+        let one = Self.release("v1.3.0", ["Katydid-1.3.0-macOS-AppleSilicon.zip"])
         #expect(UpdateChecker.decode(Data(one.utf8)).flatMap { UpdateChecker.newestMac(in: $0, suffix: "-macOS-AppleSilicon.zip") }?.version == "1.3.0")
     }
 }

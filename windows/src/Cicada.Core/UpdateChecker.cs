@@ -16,7 +16,7 @@ public sealed class UpdateChecker
     public static readonly TimeSpan Stale = TimeSpan.FromHours(1);
 
     public string Feed { get; set; } = Environment.GetEnvironmentVariable("CICADA_UPDATE_FEED") is { Length: > 0 } f
-        ? f : "https://api.github.com/repos/wquguru/cicada/releases?per_page=20";
+        ? f : "https://api.github.com/repos/RRimoe/Katydid/releases?per_page=20";
 
     public string Current { get; set; } = "0";
 
@@ -123,12 +123,10 @@ public sealed class UpdateChecker
             if (best is null || IsNewer(u.Version, best.Version)) best = u;
         }
         return best;
-        static bool IsZip(string name, string arch) => name.StartsWith("Cicada-") && name.EndsWith($"-Windows-{arch}.zip");
+        static bool IsZip(string name, string arch) => name.StartsWith("Katydid-") && name.EndsWith($"-Windows-{arch}.zip");
     }
 
-    public static bool IsSetup(string name, string arch) =>
-        (name.StartsWith("Cicada-") && name.EndsWith($"-Windows-{arch}.exe")) || name == LegacySetupName(arch);
-    public static string LegacySetupName(string arch) => arch == "ARM64" ? "Cicada-Setup-arm64.exe" : "Cicada-Setup.exe";
+    public static bool IsSetup(string name, string arch) => name.StartsWith("Katydid-") && name.EndsWith($"-Windows-{arch}.exe");
 
     public static bool ShouldNotify(string version, string? notified, bool busy) => !busy && version != notified;
 

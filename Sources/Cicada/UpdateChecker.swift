@@ -11,10 +11,10 @@ final class UpdateChecker {
         let size: Int
     }
 
-    static let repository = URL(string: "https://github.com/wquguru/cicada")!
+    static let repository = URL(string: "https://github.com/RRimoe/Katydid")!
 
     var feed = ProcessInfo.processInfo.environment["CICADA_UPDATE_FEED"].flatMap(URL.init(string:))
-        ?? URL(string: "https://api.github.com/repos/wquguru/cicada/releases?per_page=20")!
+        ?? URL(string: "https://api.github.com/repos/RRimoe/Katydid/releases?per_page=20")!
     private let onUpdate: (Update?) -> Void
     private var timer: Timer?
     private var wakeObserver: Any?
@@ -86,7 +86,7 @@ final class UpdateChecker {
         let shipped = releases.compactMap { release -> Update? in
             guard release.draft != true, release.prerelease != true,
                   let url = URL(string: release.html_url),
-                  let zip = release.assets.first(where: { $0.name.hasPrefix("Cicada-") && $0.name.hasSuffix(suffix) })
+                  let zip = release.assets.first(where: { $0.name.hasPrefix("Katydid-") && $0.name.hasSuffix(suffix) })
             else { return nil }
             let checksums = release.assets.first { $0.name == "checksums.txt" }
             return Update(version: release.tag_name.trimmingCharacters(in: CharacterSet(charactersIn: "v")), url: url,

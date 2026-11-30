@@ -77,7 +77,7 @@ import Testing
     @Test func speakLocaleComesFromMyLanguage() {
         #expect(speakLocale(forLanguage: "zh-TW") == "zh-CN")
         #expect(speakLocale(forLanguage: "ja") == "ja-JP")
-        #expect(speakLocale(forLanguage: "it") == "en-US")
+        #expect(speakLocale(forLanguage: "it") == "it-IT")
     }
 
     @Test func likelyLanguagesPutLastThenSystemThenEnglish() {
@@ -85,7 +85,7 @@ import Testing
         #expect(locales(likelySourceLanguages(last: nil, systemLanguages: ["zh-Hans-CN"])) == ["zh-CN", "en-US"])
         #expect(locales(likelySourceLanguages(last: nil, systemLanguages: ["zh-Hant-TW", "en-US"])) == ["zh-CN", "en-US"])
         #expect(locales(likelySourceLanguages(last: "ja-JP", systemLanguages: ["fr-FR", "en-GB"])) == ["ja-JP", "fr-FR", "en-US"])
-        #expect(locales(likelySourceLanguages(last: "xx", systemLanguages: ["it-IT"])) == ["en-US"])
+        #expect(locales(likelySourceLanguages(last: "xx", systemLanguages: ["it-IT"])) == ["it-IT", "en-US"])
     }
 
     @Test func autoStartsInTheMacLanguageNotEnglish() {
