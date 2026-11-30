@@ -195,6 +195,10 @@ mod tests {
         assert!(m.runtime_target("parakeet", "windows", "x64", "cpu-avx2").is_some());
         assert!(m.runtime_target("parakeet", "macos", "arm64", "metal").is_some());
         assert!(m.runtime_target("parakeet", "linux", "x64", "cpu-avx2").is_some());
+        for t in m.models.iter().filter(|t| t.kind == "tts") {
+            assert_eq!(t.sha256.len(), 64, "tts {} needs a sha256", t.id);
+            assert!(t.size_bytes > 0, "tts {} needs a size", t.id);
+        }
         assert!(m.runtime_target("kokoro", "windows", "x64", "cpu-avx2").is_some());
         assert!(m.runtime_target("kokoro", "macos", "arm64", "metal").is_some());
         assert!(m.runtime_target("kokoro", "linux", "x64", "cpu-avx2").is_some());

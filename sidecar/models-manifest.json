@@ -199,8 +199,8 @@
       "display_name": "Kokoro 82M Multilingual TTS",
       "filename": "kokoro-multi-lang-v1_0.tar.bz2",
       "url": "https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/kokoro-multi-lang-v1_0.tar.bz2",
-      "size_bytes": 330000000,
-      "sha256": "",
+      "size_bytes": 349886476,
+      "sha256": "60703707bc05ccd48d60e1eb723f38b07d6e474795a0b6a588d7220400e0f7a4",
       "verify_hf_etag": false,
       "extract_dir": "kokoro-multi-lang-v1_0",
       "languages": ["it", "en", "es", "fr", "pt", "ja", "zh"]
