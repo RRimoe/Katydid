@@ -13,6 +13,10 @@ on:
     paths: ["linux/**", "Resources/**/Localizable.strings", "VERSION", ".github/workflows/linux.yml"]
   workflow_dispatch:
 
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 jobs:
   # The voiceprint library for each architecture, on 22.04 so it loads on 22.04 and 24.04 (glibc).
   native:

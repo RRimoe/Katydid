@@ -66,6 +66,9 @@ pub fn download_file(
     label: &str,
     progress: &Arc<Mutex<DownloadProgress>>,
 ) -> Result<(), String> {
+    if !is_sha256_hex(expected_sha256) && !verify_hf_etag && github_release_parts(url).is_none() {
+        return Err(format!("No SHA-256 pinned for {label}: refusing an unverified download"));
+    }
     if dest.exists() {
         if is_sha256_hex(expected_sha256) {
             if let Ok(actual) = sha256_file(dest) {
@@ -110,13 +113,22 @@ pub fn download_file(
         fallback_total
     };
 
-    let hf_etag_sha = if verify_hf_etag {
-        resp.header("X-Linked-Etag")
-            .or_else(|| resp.header("ETag"))
-            .map(|s| s.trim_matches('"').trim_start_matches("W/").trim_matches('"').to_string())
-            .filter(|s| is_sha256_hex(s))
-    } else {
-        None
+    let pinned = is_sha256_hex(expected_sha256).then(|| expected_sha256.to_lowercase());
+    let check_hash = match pinned {
+        Some(h) => h,
+        None => {
+            let from_etag = if verify_hf_etag {
+                resp.header("X-Linked-Etag")
+                    .or_else(|| resp.header("ETag"))
+                    .map(etag_sha256)
+                    .filter(|s| is_sha256_hex(s))
+            } else {
+                None
+            };
+            from_etag
+                .or_else(|| github_release_digest_for_url(url))
+                .ok_or_else(|| format!("No SHA-256 available for {label}: refusing an unverified download"))?
+        }
     };
 
     let mut file = if resumed {
@@ -166,55 +178,191 @@ pub fn download_file(
     file.flush().map_err(|e| format!("flush failed: {e}"))?;
     drop(file);
 
-    let check_hash = if is_sha256_hex(expected_sha256) {
-        Some(expected_sha256.to_string())
-    } else {
-        hf_etag_sha
-    };
-
-    if let Some(expected) = check_hash {
-        {
-            let mut p = progress.lock().unwrap();
-            p.stage = "verifying".to_string();
-        }
-        let actual = sha256_file(&part_path).map_err(|e| format!("sha256 failed: {e}"))?;
-        if !actual.eq_ignore_ascii_case(&expected) {
-            let _ = fs::remove_file(&part_path);
-            return Err(format!(
-                "SHA-256 mismatch for {label}: expected {expected}, got {actual}"
-            ));
-        }
+    {
+        let mut p = progress.lock().unwrap();
+        p.stage = "verifying".to_string();
+    }
+    let actual = sha256_file(&part_path).map_err(|e| format!("sha256 failed: {e}"))?;
+    if !actual.eq_ignore_ascii_case(&check_hash) {
+        let _ = fs::remove_file(&part_path);
+        return Err(format!(
+            "SHA-256 mismatch for {label}: expected {check_hash}, got {actual}"
+        ));
     }
 
     fs::rename(&part_path, dest).map_err(|e| format!("finalize file failed: {e}"))?;
     Ok(())
 }
 
-pub fn resolve_github_asset(
-    repo: &str,
-    match_tokens: &[String],
-    fallback_tokens: &[String],
-) -> Result<(String, String), String> {
-    let url = format!("https://api.github.com/repos/{repo}/releases/latest");
-    let agent = ureq::AgentBuilder::new()
+#[derive(Debug, Clone, PartialEq)]
+pub struct ResolvedAsset {
+    pub name: String,
+    pub url: String,
+    pub sha256: Option<String>,
+}
+
+fn github_agent() -> ureq::Agent {
+    ureq::AgentBuilder::new()
         .timeout_connect(Duration::from_secs(10))
         .timeout_read(Duration::from_secs(15))
-        .build();
-    let resp = agent
-        .get(&url)
+        .build()
+}
+
+fn github_json(url: &str) -> Result<Value, String> {
+    github_agent()
+        .get(url)
         .set("User-Agent", "Katydid-Sidecar/0.2")
         .set("Accept", "application/vnd.github+json")
         .call()
-        .map_err(|e| format!("GitHub release lookup failed for {repo}: {e}"))?;
-    let body: Value = resp
+        .map_err(|e| format!("GitHub lookup failed ({url}): {e}"))?
         .into_json()
-        .map_err(|e| format!("Invalid GitHub JSON for {repo}: {e}"))?;
+        .map_err(|e| format!("Invalid GitHub JSON ({url}): {e}"))
+}
+
+pub fn release_api_url(repo: &str, version: &str) -> String {
+    let v = version.trim();
+    if v.is_empty() || v.eq_ignore_ascii_case("latest") {
+        format!("https://api.github.com/repos/{repo}/releases/latest")
+    } else {
+        format!("https://api.github.com/repos/{repo}/releases/tags/{v}")
+    }
+}
+
+pub fn resolve_github_asset(
+    repo: &str,
+    version: &str,
+    asset_name: &str,
+    match_tokens: &[String],
+    fallback_tokens: &[String],
+) -> Result<ResolvedAsset, String> {
+    let body = github_json(&release_api_url(repo, version))?;
     let assets = body
         .get("assets")
         .and_then(|a| a.as_array())
         .ok_or_else(|| format!("No release assets found in {repo}"))?;
-    pick_github_asset(assets, match_tokens, fallback_tokens)
-        .ok_or_else(|| format!("No matching release asset in {repo} for {match_tokens:?}"))
+    let (name, url) = if asset_name.is_empty() {
+        pick_github_asset(assets, match_tokens, fallback_tokens)
+            .ok_or_else(|| format!("No matching release asset in {repo} for {match_tokens:?}"))?
+    } else {
+        find_asset(assets, asset_name)
+            .ok_or_else(|| format!("Release asset {asset_name} not found in {repo} {version}"))?
+    };
+    let sha256 = asset_digest(assets, &name).or_else(|| checksum_from_release_files(assets, &name));
+    Ok(ResolvedAsset { name, url, sha256 })
+}
+
+pub fn expected_runtime_sha(pinned: &str, published: Option<&str>, name: &str) -> Result<String, String> {
+    let pinned = is_sha256_hex(pinned).then(|| pinned.to_lowercase());
+    let published = published.filter(|h| is_sha256_hex(h)).map(str::to_lowercase);
+    match (pinned, published) {
+        (Some(p), Some(g)) if p != g => Err(format!(
+            "SHA-256 of {name} does not match: manifest {p}, release {g}"
+        )),
+        (Some(p), _) => Ok(p),
+        (None, Some(g)) => Ok(g),
+        (None, None) => Err(format!(
+            "{name} has no published SHA-256 and none is pinned: refusing to install it"
+        )),
+    }
+}
+
+fn find_asset(assets: &[Value], name: &str) -> Option<(String, String)> {
+    assets.iter().find_map(|a| {
+        let n = a.get("name")?.as_str()?;
+        let dl = a.get("browser_download_url")?.as_str()?;
+        (n == name).then(|| (n.to_string(), dl.to_string()))
+    })
+}
+
+pub fn asset_digest(assets: &[Value], name: &str) -> Option<String> {
+    assets
+        .iter()
+        .find(|a| a.get("name").and_then(|v| v.as_str()) == Some(name))
+        .and_then(|a| a.get("digest"))
+        .and_then(|d| d.as_str())
+        .and_then(|d| d.strip_prefix("sha256:"))
+        .map(|h| h.to_lowercase())
+        .filter(|h| is_sha256_hex(h))
+}
+
+fn checksum_from_release_files(assets: &[Value], name: &str) -> Option<String> {
+    let lower = name.to_lowercase();
+    let candidates: Vec<&str> = assets
+        .iter()
+        .filter_map(|a| a.get("name").and_then(|v| v.as_str()))
+        .filter(|n| {
+            let l = n.to_lowercase();
+            l == format!("{lower}.sha256")
+                || l == format!("{lower}.sha256sum")
+                || l == "sha256sums"
+                || l == "sha256sums.txt"
+                || l == "checksums.txt"
+        })
+        .collect();
+    for c in candidates {
+        let (_, url) = find_asset(assets, c)?;
+        let text = github_agent()
+            .get(&url)
+            .set("User-Agent", "Katydid-Sidecar/0.2")
+            .call()
+            .ok()?
+            .into_string()
+            .ok()?;
+        if let Some(h) = parse_checksum_file(&text, name) {
+            return Some(h);
+        }
+    }
+    None
+}
+
+pub fn parse_checksum_file(text: &str, name: &str) -> Option<String> {
+    let lines: Vec<&str> = text.lines().map(str::trim).filter(|l| !l.is_empty()).collect();
+    for line in &lines {
+        let mut parts = line.split_whitespace();
+        let (Some(hash), file) = (parts.next(), parts.next()) else {
+            continue;
+        };
+        let hash = hash.to_lowercase();
+        if !is_sha256_hex(&hash) {
+            continue;
+        }
+        match file {
+            Some(f) if f.trim_start_matches('*') == name => return Some(hash),
+            None if lines.len() == 1 => return Some(hash),
+            _ => {}
+        }
+    }
+    None
+}
+
+pub fn etag_sha256(raw: &str) -> String {
+    raw.trim()
+        .trim_start_matches("W/")
+        .trim_matches('"')
+        .to_lowercase()
+}
+
+pub fn github_release_parts(url: &str) -> Option<(String, String, String)> {
+    let rest = url.strip_prefix("https://github.com/")?;
+    let mut it = rest.splitn(6, '/');
+    let owner = it.next()?;
+    let repo = it.next()?;
+    if it.next()? != "releases" || it.next()? != "download" {
+        return None;
+    }
+    let tag = it.next()?;
+    let name = it.next()?;
+    if owner.is_empty() || repo.is_empty() || tag.is_empty() || name.is_empty() || name.contains('/') {
+        return None;
+    }
+    Some((format!("{owner}/{repo}"), tag.to_string(), name.to_string()))
+}
+
+fn github_release_digest_for_url(url: &str) -> Option<String> {
+    let (repo, tag, name) = github_release_parts(url)?;
+    let body = github_json(&release_api_url(&repo, &tag)).ok()?;
+    let assets = body.get("assets")?.as_array()?;
+    asset_digest(assets, &name).or_else(|| checksum_from_release_files(assets, &name))
 }
 
 pub fn pick_github_asset(
@@ -337,6 +485,67 @@ mod tests {
         assert_eq!(hash.len(), 64);
         assert!(is_sha256_hex(&hash));
         assert!(!is_sha256_hex("not-a-hash"));
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn reads_release_digests_and_checksum_files() {
+        let hash = "a".repeat(64);
+        let assets = vec![
+            serde_json::json!({ "name": "rt.zip", "browser_download_url": "https://x/rt.zip", "digest": format!("sha256:{}", hash.to_uppercase()) }),
+            serde_json::json!({ "name": "other.zip", "browser_download_url": "https://x/o.zip", "digest": null }),
+        ];
+        assert_eq!(asset_digest(&assets, "rt.zip"), Some(hash.clone()));
+        assert_eq!(asset_digest(&assets, "other.zip"), None);
+        assert_eq!(asset_digest(&assets, "missing.zip"), None);
+
+        let sums = format!("{hash}  rt.zip\n{}  *other.zip\n", "b".repeat(64));
+        assert_eq!(parse_checksum_file(&sums, "rt.zip"), Some(hash.clone()));
+        assert_eq!(parse_checksum_file(&sums, "other.zip"), Some("b".repeat(64)));
+        assert_eq!(parse_checksum_file(&sums, "nope.zip"), None);
+        assert_eq!(parse_checksum_file(&format!("{hash}\n"), "rt.zip"), Some(hash.clone()));
+        assert_eq!(parse_checksum_file("not a hash rt.zip", "rt.zip"), None);
+        assert_eq!(etag_sha256(&format!("W/\"{}\"", hash.to_uppercase())), hash);
+    }
+
+    #[test]
+    fn runtime_hash_must_be_known_and_agree() {
+        let a = "a".repeat(64);
+        let b = "b".repeat(64);
+        assert_eq!(expected_runtime_sha(&a, None, "x"), Ok(a.clone()));
+        assert_eq!(expected_runtime_sha("", Some(&b), "x"), Ok(b.clone()));
+        assert_eq!(expected_runtime_sha(&a.to_uppercase(), Some(&a), "x"), Ok(a.clone()));
+        assert!(expected_runtime_sha(&a, Some(&b), "x").is_err());
+        assert!(expected_runtime_sha("", None, "x").is_err());
+        assert!(expected_runtime_sha("", Some("short"), "x").is_err());
+    }
+
+    #[test]
+    fn parses_github_release_download_urls() {
+        assert_eq!(
+            github_release_parts("https://github.com/k2-fsa/sherpa-onnx/releases/download/asr-models/model.tar.bz2"),
+            Some(("k2-fsa/sherpa-onnx".into(), "asr-models".into(), "model.tar.bz2".into()))
+        );
+        assert_eq!(github_release_parts("https://huggingface.co/a/b/resolve/main/x.gguf"), None);
+        assert_eq!(github_release_parts("https://github.com/a/b/archive/main.zip"), None);
+        assert_eq!(release_api_url("a/b", "latest"), "https://api.github.com/repos/a/b/releases/latest");
+        assert_eq!(release_api_url("a/b", "v1.2.3"), "https://api.github.com/repos/a/b/releases/tags/v1.2.3");
+    }
+
+    #[test]
+    fn refuses_downloads_without_a_hash() {
+        let dir = std::env::temp_dir().join(format!("katydid-nohash-{}", std::process::id()));
+        let progress = Arc::new(Mutex::new(DownloadProgress::default()));
+        let err = download_file(
+            "https://example.com/bin.zip",
+            &dir.join("bin.zip"),
+            "",
+            false,
+            0,
+            "runtime",
+            &progress,
+        );
+        assert!(err.unwrap_err().contains("refusing"));
         let _ = fs::remove_dir_all(&dir);
     }
 

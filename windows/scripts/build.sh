@@ -35,19 +35,19 @@ for rid in win-x64 win-arm64; do
   out="build/Cicada-$rid"
   rm -rf "$out"
   scripts/dotnet.sh publish src/Cicada -c "$config" -r "$rid" -o "$out" -p:DebugType=embedded -v quiet -nologo 2>&1 | grep -E ' error |warning CS' | sort -u || true
-  [ -f "$out/Cicada.exe" ] || { echo "build failed for $rid" >&2; exit 1; }
-  [ "$(ls "$out" | grep -v '^Cicada.exe$' | grep -v '^katydid-sidecar.exe$' | grep -v '^test$' | grep -v '^Cicada Dev.cmd$' || true)" = "" ] || { echo "unexpected files beside Cicada.exe in $out: $(ls "$out")" >&2; exit 1; }
+  [ -f "$out/Katydid.exe" ] || { echo "build failed for $rid" >&2; exit 1; }
+  [ "$(ls "$out" | grep -v '^Katydid.exe$' | grep -v '^katydid-sidecar.exe$' | grep -v '^test$' | grep -v '^Katydid Dev.cmd$' || true)" = "" ] || { echo "unexpected files beside Katydid.exe in $out: $(ls "$out")" >&2; exit 1; }
   if [ "$config" = Release ]; then
     arch=x64; [ "$rid" = win-arm64 ] && arch=ARM64
-    setup="build/Cicada-$(cat "$root/VERSION")-Windows-$arch.exe"
-    cp "$out/Cicada.exe" "$setup"; echo "$setup"
+    setup="build/Katydid-$(cat "$root/VERSION")-Windows-$arch.exe"
+    cp "$out/Katydid.exe" "$setup"; echo "$setup"
   fi
   if [ "$config" = Debug ]; then
-    printf '@echo off\r\nstart "" "%%~dp0Cicada.exe" --dev\r\n' > "$out/Cicada Dev.cmd"
+    printf '@echo off\r\nstart "" "%%~dp0Katydid.exe" --dev\r\n' > "$out/Katydid Dev.cmd"
     mkdir -p "$out/test"
     scripts/dotnet.sh publish spike/LoopbackProbe -c Release -r "$rid" -o "$out/test" -p:DebugType=none -v quiet -nologo >/dev/null
     cp scripts/cicadactl.ps1 "$out/test/"
     cp spike/clips/*.wav "$out/test/" 2>/dev/null || echo "no clips: run spike/make-clips.sh" >&2
   fi
-  echo "$out/Cicada.exe ($(du -h "$out/Cicada.exe" | cut -f1))"
+  echo "$out/Katydid.exe ($(du -h "$out/Katydid.exe" | cut -f1))"
 done

@@ -64,7 +64,7 @@ brew install qemu
 # 放进 ~/VMs/cicada-win11/：win11.iso（微软官网 ARM64 ISO）、virtio-win.iso、vm_key（ssh-keygen 生成）
 vm/run.sh                      # 第一次会自动装 Windows，约 30 分钟；之后几十秒开机
 scripts/build.sh && vm/deploy.sh
-vm/vmctl.sh g launch 'C:\cicada-test\Cicada-win-arm64\Cicada.exe' --dev
+vm/vmctl.sh g launch 'C:\cicada-test\Cicada-win-arm64\Katydid.exe' --dev
 vm/vmctl.sh ssh '& C:\cicada-test\Cicada-win-arm64\test\cicadactl.ps1 state'
 vm/vmctl.sh g play 'C:\cicada-test\Cicada-win-arm64\test\zh.wav'   # 另一个进程放声音
 vm/vmctl.sh shot out.png       # 屏幕本身（看得到纪要窗）

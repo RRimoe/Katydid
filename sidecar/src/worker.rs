@@ -1369,3 +1369,7 @@ mod tests {
         assert_eq!(i16::from_le_bytes([pcm[2], pcm[3]]), 1000);
     }
 }
+
+#[cfg(test)]
+#[path = "worker_tests.rs"]
+mod lifecycle_tests;

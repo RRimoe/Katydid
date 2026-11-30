@@ -147,6 +147,8 @@ def route(url: str, env=None, settings=None) -> Route:
     u = urllib.parse.urlsplit(url)
     if u.scheme not in ("http", "https") or not u.hostname:
         return Route("direct")
+    if u.hostname in ("127.0.0.1", "localhost", "::1"):
+        return Route("direct")
     port = u.port or (443 if u.scheme == "https" else 80)
     if _env(env, u.scheme + "_proxy"):
         return Route("env", origin="env")

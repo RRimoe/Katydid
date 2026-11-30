@@ -33,11 +33,11 @@ PY
 git add CHANGELOG.md VERSION site/changelog.json
 git commit -q --allow-empty -m "chore: release $TAG"
 trap - ERR
-git tag -a "$TAG" -m "Cicada $VERSION"
+git tag -a "$TAG" -m "Katydid $VERSION"
 if ! git push --atomic origin HEAD:main "$TAG"; then
   git tag -d "$TAG" >/dev/null
   git reset -q --keep HEAD~1
   echo "push rejected (main moved): rebase on origin/main and run again" >&2
   exit 1
 fi
-echo "Pushed $TAG ($(git rev-parse --short HEAD)); follow it at https://github.com/wquguru/cicada/actions/workflows/release.yml, then try the draft and scripts/publish-release.sh $VERSION"
+echo "Pushed $TAG ($(git rev-parse --short HEAD)); follow it at https://github.com/RRimoe/Katydid/actions/workflows/release.yml, then try the draft and scripts/publish-release.sh $VERSION"

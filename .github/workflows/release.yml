@@ -97,13 +97,13 @@ jobs:
           NOTARY_ISSUER: ${{ secrets.NOTARY_ISSUER_ID }}
       - name: Check Gatekeeper accepts the packages
         run: |
-          for f in build/Cicada-*.dmg; do spctl -a -t open --context context:primary-signature -v "$f"; done
+          for f in build/Katydid-*.dmg; do spctl -a -t open --context context:primary-signature -v "$f"; done
       - uses: actions/upload-artifact@v4
         with:
           name: mac
           path: |
-            build/Cicada-*.dmg
-            build/Cicada-*.zip
+            build/Katydid-*.dmg
+            build/Katydid-*.zip
 
   windows:
     needs: plan
@@ -132,10 +132,7 @@ jobs:
             dotnet publish windows/src/Cicada -c Release -r $pair[0] -o $out -p:DebugType=embedded
             if ($LASTEXITCODE -ne 0) { exit 1 }
             # The download: the app's exe, which installs itself (Install.cs) and is what updates fetch.
-            Copy-Item "$out/Cicada.exe" "dist/Cicada-$v-Windows-$($pair[1]).exe"
-            # The same exe under 1.1.0's names: Cicada 1.1.0 only looks for these when checking for
-            # updates. Drop once few people are left on 1.1.0.
-            Copy-Item "$out/Cicada.exe" "dist/Cicada-Setup$(if ($pair[1] -eq 'ARM64') { '-arm64' }).exe"
+            Copy-Item "$out/Katydid.exe" "dist/Katydid-$v-Windows-$($pair[1]).exe"
           }
       - uses: actions/upload-artifact@v4
         with:
@@ -178,7 +175,7 @@ jobs:
         run: |
           sudo apt-get update -q && sudo apt-get install -y -q ffmpeg
           linux/scripts/build.sh
-          mkdir -p dist && cp linux/build/cicada-linux-*.tar.gz "dist/Cicada-${TAG#v}-Linux.tar.gz"
+          mkdir -p dist && cp linux/build/cicada-linux-*.tar.gz "dist/Katydid-${TAG#v}-Linux.tar.gz"
       # What a user gets, as the linux workflow checks it on every push: the tarball installed by its
       # install.sh, unit tests against the shipped voiceprint library, then the GTK app under Xvfb.
       - name: Desktop libraries
@@ -241,8 +238,8 @@ jobs:
           export CICADA_KEYSTORE="$RUNNER_TEMP/release.jks"
           base64 -d <<< "$ANDROID_KEYSTORE_BASE64" > "$CICADA_KEYSTORE"
           gradle --console=plain -q :app:assembleRelease
-          mkdir -p ../dist && cp app/build/outputs/apk/release/app-release.apk "../dist/Cicada-${TAG#v}-Android.apk"
-          scripts/check-release.sh "../dist/Cicada-${TAG#v}-Android.apk"
+          mkdir -p ../dist && cp app/build/outputs/apk/release/app-release.apk "../dist/Katydid-${TAG#v}-Android.apk"
+          scripts/check-release.sh "../dist/Katydid-${TAG#v}-Android.apk"
           rm -f "$CICADA_KEYSTORE"
       - uses: actions/upload-artifact@v4
         with:
@@ -276,7 +273,7 @@ jobs:
             gh release upload "$TAG" dist/* --clobber
             gh release edit "$TAG" --notes-file notes.md
           else
-            gh release create "$TAG" dist/* --draft --title "知了 Cicada ${TAG#v}" --notes-file notes.md
+            gh release create "$TAG" dist/* --draft --title "Katydid ${TAG#v}" --notes-file notes.md
             echo "::notice::Draft $TAG is ready: try its files, then scripts/publish-release.sh ${TAG#v}"
           fi
         env:

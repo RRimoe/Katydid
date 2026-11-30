@@ -41,10 +41,10 @@ class Versions(unittest.TestCase):
         self.assertFalse(updates.is_newer("2.0.0", "2.0.0"))
 
     def test_checksum_is_found_by_name(self):
-        f = "AAA111  Cicada-2.1.0-Linux.tar.gz\nBBB222 *Cicada-2.1.0-Windows-x64.zip\n"
-        self.assertEqual("bbb222", updates.checksum_for(f, "Cicada-2.1.0-Windows-x64.zip"))
-        self.assertEqual("aaa111", updates.checksum_for(f, "Cicada-2.1.0-Linux.tar.gz"))
-        self.assertIsNone(updates.checksum_for(f, "Cicada-2.0.0-Linux.tar.gz"))
+        f = "AAA111  Katydid-2.1.0-Linux.tar.gz\nBBB222 *Katydid-2.1.0-Windows-x64.zip\n"
+        self.assertEqual("bbb222", updates.checksum_for(f, "Katydid-2.1.0-Windows-x64.zip"))
+        self.assertEqual("aaa111", updates.checksum_for(f, "Katydid-2.1.0-Linux.tar.gz"))
+        self.assertIsNone(updates.checksum_for(f, "Katydid-2.0.0-Linux.tar.gz"))
 
     def test_a_literal_percent(self):
         self.assertEqual("正在下载 1.3.0：42%", LF("正在下载 %@：%lld%%", "1.3.0", 42))
@@ -52,23 +52,28 @@ class Versions(unittest.TestCase):
 
 class Releases(unittest.TestCase):
     def test_a_release_without_the_linux_tarball_is_skipped(self):
-        linux = release("v1.1.0", ["Cicada-1.1.0-Linux.tar.gz", "checksums.txt"])
-        mac = release("v1.2.0", ["Cicada-1.2.0-macOS-AppleSilicon.zip", "checksums.txt"])
+        linux = release("v1.1.0", ["Katydid-1.1.0-Linux.tar.gz", "checksums.txt"])
+        mac = release("v1.2.0", ["Katydid-1.2.0-macOS-AppleSilicon.zip", "checksums.txt"])
         self.assertEqual("1.1.0", newest([mac, linux]))
         self.assertIsNone(newest([mac]))
 
     def test_prereleases_are_skipped_and_newest_wins(self):
-        old = release("v1.0.0", ["Cicada-1.0.0-Linux.tar.gz"])
-        new = release("v1.10.0", ["Cicada-1.10.0-Linux.tar.gz"])
-        beta = release("v2.0.0", ["Cicada-2.0.0-Linux.tar.gz"], prerelease=True)
+        old = release("v1.0.0", ["Katydid-1.0.0-Linux.tar.gz"])
+        new = release("v1.10.0", ["Katydid-1.10.0-Linux.tar.gz"])
+        beta = release("v2.0.0", ["Katydid-2.0.0-Linux.tar.gz"], prerelease=True)
         self.assertEqual("1.10.0", newest([beta, old, new]))
 
     def test_a_single_release_feed_still_works(self):
-        one = release("v1.3.0", ["Cicada-1.3.0-Linux.tar.gz"])
+        one = release("v1.3.0", ["Katydid-1.3.0-Linux.tar.gz"])
         self.assertEqual("1.3.0", updates.newest_linux(updates.decode(json.dumps(one).encode())).version)
 
+    def test_upstream_cicada_releases_are_never_offered(self):
+        upstream = release("v9.0.0", ["Cicada-9.0.0-Linux.tar.gz", "checksums.txt"])
+        self.assertIsNone(newest([upstream]))
+        self.assertIn("RRimoe/Katydid", updates.FEED)
+
     def test_drafts_are_skipped(self):
-        d = release("v3.0.0", ["Cicada-3.0.0-Linux.tar.gz"])
+        d = release("v3.0.0", ["Katydid-3.0.0-Linux.tar.gz"])
         d["draft"] = True
         self.assertIsNone(newest([d]))
 
@@ -93,7 +98,7 @@ class Install(unittest.TestCase):
         self.addCleanup(os.environ.pop, "CICADA_UPDATE_FEED", None)
 
     def publish(self, version="9.0.0", tree_version=None, install_ok=True, extra=None, bad_sum=False):
-        name = "Cicada-%s-Linux.tar.gz" % version
+        name = "Katydid-%s-Linux.tar.gz" % version
         buf = io.BytesIO()
         with tarfile.open(fileobj=buf, mode="w:gz") as t:
             def add(path, text, mode=0o644):
