@@ -125,12 +125,7 @@ impl WorkerManager {
         } else {
             (&rt.binary_unix, &rt.fallback_binary_unix)
         };
-        let mut bases = vec![self.runtimes_dir().join(engine)];
-        if engine == "kokoro" {
-            bases.push(self.runtimes_dir().join("parakeet"));
-        } else if engine == "parakeet" {
-            bases.push(self.runtimes_dir().join("kokoro"));
-        }
+        let bases = self.runtime_bases(engine, &rt.version);
         for base in &bases {
             if let Some(p) = find_file_recursive(base, primary) {
                 return Some((p, false));
@@ -146,12 +141,22 @@ impl WorkerManager {
         None
     }
 
-    pub fn runtime_library(&self, engine: &str, filename: &str) -> Option<PathBuf> {
-        let mut bases = vec![self.runtimes_dir().join(engine)];
+    fn runtime_bases(&self, engine: &str, version: &str) -> Vec<PathBuf> {
+        let mut roots = vec![self.runtimes_dir().join(engine)];
         if engine == "kokoro" {
-            bases.push(self.runtimes_dir().join("parakeet"));
+            roots.push(self.runtimes_dir().join("parakeet"));
+        } else if engine == "parakeet" {
+            roots.push(self.runtimes_dir().join("kokoro"));
         }
-        bases.iter().find_map(|base| find_file_recursive(base, filename))
+        if version.is_empty() || version == "latest" {
+            return roots;
+        }
+        roots
+            .iter()
+            .filter_map(|root| fs::read_dir(root).ok())
+            .flat_map(|entries| entries.flatten().map(|e| e.path()))
+            .filter(|p| p.is_dir() && runtime_dir_matches_version(p, version))
+            .collect()
     }
 
     pub fn tts_ready(&self, manifest: &Manifest) -> bool {
@@ -168,6 +173,7 @@ impl WorkerManager {
             .filter(|m| self.model_installed(m))
             .or_else(|| manifest.models.iter().find(|m| m.kind == "tts" && self.model_installed(m)))?;
         let (binary, _) = self.runtime_binary("kokoro", manifest)?;
+        let library = runtime_library_near(&binary, crate::tts::C_API_LIBRARY);
         let dir = self.models_dir().join(&model_spec.extract_dir);
         let model = find_file_recursive(&dir, "model.onnx")?;
         let voices = find_file_recursive(&dir, "voices.bin")?;
@@ -182,7 +188,7 @@ impl WorkerManager {
         }
         Some(TtsBackend {
             binary,
-            library: self.runtime_library("kokoro", crate::tts::C_API_LIBRARY),
+            library,
             model,
             voices,
             tokens,
@@ -654,6 +660,21 @@ fn wait_health(port: u16, path: &str, timeout: Duration) -> Result<(), String> {
     Err("timeout attesa avvio worker".to_string())
 }
 
+fn runtime_dir_matches_version(dir: &Path, version: &str) -> bool {
+    let name = dir.file_name().and_then(|n| n.to_str()).unwrap_or("");
+    let bare = version.trim_start_matches('v');
+    name.split(|c: char| c == '-' || c == '_')
+        .any(|part| part.trim_start_matches('v') == bare)
+}
+
+fn runtime_library_near(binary: &Path, filename: &str) -> Option<PathBuf> {
+    let root = binary.parent()?.parent()?;
+    ["lib", "bin"]
+        .iter()
+        .map(|d| root.join(d).join(filename))
+        .find(|p| p.is_file())
+}
+
 fn find_file_recursive(dir: &Path, filename: &str) -> Option<PathBuf> {
     if !dir.exists() {
         return None;
@@ -890,6 +911,13 @@ mod tests {
 
         let plain_stderr = "Started\n/tmp/katydid-stt-2.wav\nBuongiorno dal team.\n----\nnum threads: 4\n";
         assert_eq!(parse_parakeet_output("", plain_stderr), "Buongiorno dal team.");
+    }
+
+    #[test]
+    fn ignores_runtimes_from_other_sherpa_versions() {
+        assert!(runtime_dir_matches_version(Path::new("/r/parakeet/sherpa-onnx-v1.13.8-linux-x64-shared"), "v1.13.8"));
+        assert!(!runtime_dir_matches_version(Path::new("/r/parakeet/sherpa-onnx-v2.0.3-linux-x64-static"), "v1.13.8"));
+        assert!(!runtime_dir_matches_version(Path::new("/r/parakeet/sherpa-onnx-v1.13.80-linux-x64-shared"), "v1.13.8"));
     }
 
     #[test]
