@@ -457,7 +457,7 @@ sealed partial class SettingsWindow : Window
         {
             var (bg, fg) = style switch
             {
-                "ok" => ((Brush)new SolidColorBrush(Color.FromRgb(0xE3, 0xF1, 0xE8)), (Brush)Palette.Success),
+                "ok" => ((Brush)Palette.SuccessBg, (Brush)Palette.Success),
                 "warn" => (Palette.WarnBg, Palette.WarnIcon),
                 "local" => (Palette.Mica, Palette.Body),
                 _ => (Palette.Subtle, Palette.Tertiary),
@@ -559,7 +559,7 @@ sealed partial class SettingsWindow : Window
                 : $"{hw.Accelerator.ToUpperInvariant()} · {hw.CpuCores} core";
             var memLine = $"{gpuLabel} · RAM {hw.FreeRamMb / 1024.0:0.1}/{hw.TotalRamMb / 1024.0:0.1} GB";
             var badge = st.WorkersRunning
-                ? Ui.Badge(L("运行中"), new SolidColorBrush(Color.FromRgb(0xE3, 0xF1, 0xE8)), Palette.Success)
+                ? Ui.Badge(L("运行中"), Palette.SuccessBg, Palette.Success)
                 : Ui.Badge(L("待机 · 0 VRAM"), Palette.Mica, Palette.Body);
             yield return Group(Card(Icons.Shield, L("自动硬件加速"), memLine, badge));
 
@@ -573,7 +573,7 @@ sealed partial class SettingsWindow : Window
                     "failed" => dl.Error ?? L("下载失败"),
                     _ => LF("正在下载 %@（%lld/%lld · %lld%%）", dl.CurrentItem ?? "", dl.ItemIndex, Math.Max(1, dl.ItemCount), (long)Math.Round(dl.Percent)),
                 };
-                var bar = new ProgressBar { Minimum = 0, Maximum = 100, Value = Math.Clamp(dl.Percent, 0, 100), Height = 6, Foreground = Palette.Ink, Background = Palette.Line, BorderThickness = new Thickness(0) };
+                var bar = new ProgressBar { Minimum = 0, Maximum = 100, Value = Math.Clamp(dl.Percent, 0, 100), Height = 6, Foreground = Palette.PrimaryFill, Background = Palette.Line, BorderThickness = new Thickness(0) };
                 bar.Margin = new Thickness(0, 8, 0, 4);
                 var box = Ui.Stack(4, Ui.Text(statusText, 13, dl.Stage == "failed" ? Palette.Danger : Palette.Ink), bar);
                 box.Margin = new Thickness(0, 10, 0, 10);
@@ -591,7 +591,7 @@ sealed partial class SettingsWindow : Window
                 var busy = dl.Stage is "downloading" or "verifying" or "extracting";
                 FrameworkElement action;
                 if (pr.Selected && pr.Installed)
-                    action = Ui.Badge(L("已就绪"), new SolidColorBrush(Color.FromRgb(0xE3, 0xF1, 0xE8)), Palette.Success);
+                    action = Ui.Badge(L("已就绪"), Palette.SuccessBg, Palette.Success);
                 else if (pr.Installed)
                     action = Ui.Button(L("切换"), () => _ = app.SelectLocalProfileAsync(pr.Id), height: 32);
                 else

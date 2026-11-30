@@ -125,8 +125,8 @@ sealed class TrayFlyout : Window
         }
         else
         {
-            var label = Ui.Row(10, Ui.Dot(Palette.Live, 8), Ui.Text(L("开始听"), 15, Brushes.White, Palette.Strong, wrap: false), DarkKey(Hotkey.Label.Replace('+', ' ')));
-            var start = new Button { Content = label, Height = 48, HorizontalAlignment = HorizontalAlignment.Stretch, Background = Palette.Ink, BorderThickness = new Thickness(0), Cursor = System.Windows.Input.Cursors.Hand, HorizontalContentAlignment = HorizontalAlignment.Center };
+            var label = Ui.Row(10, Ui.Dot(Palette.Live, 8), Ui.Text(L("开始听"), 15, Palette.OnPrimary, Palette.Strong, wrap: false), new Border { BorderBrush = new SolidColorBrush(Color.FromArgb(0x45, 0x09, 0x13, 0x11)), BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(5), Padding = new Thickness(6, 0, 6, 1), Child = Ui.Text(Hotkey.Label.Replace('+', ' '), 12, Palette.OnPrimary, wrap: false) });
+            var start = new Button { Content = label, Height = 48, HorizontalAlignment = HorizontalAlignment.Stretch, Background = Palette.PrimaryFill, BorderThickness = new Thickness(0), Cursor = System.Windows.Input.Cursors.Hand, HorizontalContentAlignment = HorizontalAlignment.Center };
             start.Template = Surface(12, dim: true);
             start.Click += (_, _) => Do(() => _ = app.ToggleListening());
             System.Windows.Automation.AutomationProperties.SetName(start, L("开始听"));

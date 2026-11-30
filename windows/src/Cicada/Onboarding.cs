@@ -138,7 +138,7 @@ sealed class Onboarding : Window
 
     static Border StepCard(UIElement child, Thickness? padding = null) => new()
     {
-        Background = Brushes.White, CornerRadius = new CornerRadius(18),
+        Background = Palette.Surface, CornerRadius = new CornerRadius(18),
         Padding = padding ?? new Thickness(22, 20, 22, 20), Child = child,
     };
 
@@ -156,7 +156,7 @@ sealed class Onboarding : Window
     static FrameworkElement Disc(int n, bool done = false)
     {
         var disc = new Grid { Width = 26, Height = 26, VerticalAlignment = VerticalAlignment.Top, Margin = new Thickness(0, 0, 14, 0) };
-        disc.Children.Add(new Ellipse { Fill = done ? new SolidColorBrush(Color.FromRgb(0xE3, 0xF1, 0xE8)) : Palette.Mica });
+        disc.Children.Add(new Ellipse { Fill = done ? Palette.SuccessBg : Palette.Mica });
         if (done) disc.Children.Add(Ui.Icon(Icons.Check, 14, Palette.Success, stroke: 1.8));
         else { var num = Ui.Text($"{n}", 13, Palette.Ink, wrap: false); num.HorizontalAlignment = HorizontalAlignment.Center; num.VerticalAlignment = VerticalAlignment.Center; disc.Children.Add(num); }
         return disc;
@@ -312,7 +312,7 @@ sealed class Onboarding : Window
             {
                 var msg = dl.Stage == "failed" ? (dl.Error ?? L("下载失败"))
                     : LF("正在下载 %@（%lld/%lld · %lld%%）", dl.CurrentItem ?? "", dl.ItemIndex, Math.Max(1, dl.ItemCount), (long)Math.Round(dl.Percent));
-                var bar = new ProgressBar { Minimum = 0, Maximum = 100, Value = Math.Clamp(dl.Percent, 0, 100), Height = 6, Foreground = Palette.Ink, Background = Palette.Line, BorderThickness = new Thickness(0) };
+                var bar = new ProgressBar { Minimum = 0, Maximum = 100, Value = Math.Clamp(dl.Percent, 0, 100), Height = 6, Foreground = Palette.PrimaryFill, Background = Palette.Line, BorderThickness = new Thickness(0) };
                 bar.Margin = new Thickness(0, 10, 0, 0);
                 var note = Ui.Text(msg, 13, dl.Stage == "failed" ? Palette.Danger : Palette.Secondary);
                 note.Margin = new Thickness(0, 12, 0, 0);
@@ -698,23 +698,23 @@ sealed class Onboarding : Window
         var c = new Canvas { Height = 150, ClipToBounds = true };
         var ground = new Border { Width = 412, Height = 150, CornerRadius = new CornerRadius(12), Background = new SolidColorBrush(Color.FromRgb(0xE1, 0xE4, 0xEA)) };
         c.Children.Add(ground);
-        var bar = new Border { Width = 412, Height = 40, CornerRadius = new CornerRadius(0, 0, 12, 12), Background = new SolidColorBrush(Color.FromRgb(0xEE, 0xF0, 0xF3)), BorderBrush = new SolidColorBrush(Color.FromRgb(0xD3, 0xD7, 0xDE)), BorderThickness = new Thickness(0, 1, 0, 0) };
+        var bar = new Border { Width = 412, Height = 40, CornerRadius = new CornerRadius(0, 0, 12, 12), Background = Palette.Mica, BorderBrush = Palette.Line, BorderThickness = new Thickness(0, 1, 0, 0) };
         Canvas.SetTop(bar, 110); c.Children.Add(bar);
         FrameworkElement Slot(bool ours, bool ring) => new Border
         {
-            Width = 32, Height = 32, CornerRadius = new CornerRadius(7), Background = Brushes.White,
-            BorderBrush = ring ? Palette.Live : Brushes.Transparent, BorderThickness = new Thickness(ring ? 1.5 : 0),
-            Child = ours ? AppIcon.Small(22) : new Border { Width = 14, Height = 14, CornerRadius = new CornerRadius(3), Background = new SolidColorBrush(Color.FromRgb(0xAE, 0xB3, 0xBF)) },
+            Width = 32, Height = 32, CornerRadius = new CornerRadius(7), Background = Palette.Surface,
+            BorderBrush = ring ? Palette.PrimaryFill : Brushes.Transparent, BorderThickness = new Thickness(ring ? 1.5 : 0),
+            Child = ours ? AppIcon.Small(22) : new Border { Width = 14, Height = 14, CornerRadius = new CornerRadius(3), Background = Palette.ControlStroke },
         };
         var overflow = new Border
         {
-            CornerRadius = new CornerRadius(12), Background = Brushes.White, Padding = new Thickness(10, 8, 10, 8),
+            CornerRadius = new CornerRadius(12), Background = Palette.Surface, BorderBrush = Palette.Line, BorderThickness = new Thickness(1), Padding = new Thickness(10, 8, 10, 8),
             Child = new StackPanel { Orientation = Orientation.Horizontal, Children = { Plain(), Gap2(Slot(true, true)), Gap2(Plain()) } },
         };
-        static FrameworkElement Plain() => new Border { Width = 32, Height = 32, Child = new Border { Width = 14, Height = 14, CornerRadius = new CornerRadius(3), Background = new SolidColorBrush(Color.FromRgb(0xAE, 0xB3, 0xBF)) } };
+        static FrameworkElement Plain() => new Border { Width = 32, Height = 32, Child = new Border { Width = 14, Height = 14, CornerRadius = new CornerRadius(3), Background = Palette.ControlStroke } };
         static FrameworkElement Gap2(FrameworkElement e) { e.Margin = new Thickness(8, 0, 0, 0); return e; }
         Canvas.SetLeft(overflow, 176); Canvas.SetTop(overflow, 48); c.Children.Add(overflow);
-        var chevron = new Border { Width = 28, Height = 28, CornerRadius = new CornerRadius(6), Background = Brushes.White, Child = Ui.Icon("M6,12 L10,8 L14,12", 12, Palette.Body, stroke: 1.6) };
+        var chevron = new Border { Width = 28, Height = 28, CornerRadius = new CornerRadius(6), Background = Palette.Surface, Child = Ui.Icon("M6,12 L10,8 L14,12", 12, Palette.Body, stroke: 1.6) };
         Canvas.SetLeft(chevron, 292); Canvas.SetTop(chevron, 116); c.Children.Add(chevron);
         var mine = Slot(true, true);
         Canvas.SetLeft(mine, 326); Canvas.SetTop(mine, 114); c.Children.Add(mine);

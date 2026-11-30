@@ -9,7 +9,7 @@ namespace Cicada.App;
 
 static class FixViews
 {
-    static readonly SolidColorBrush ChipFill = Frozen(0xF2, 0xF3, 0xF5);
+    static readonly SolidColorBrush ChipFill = Frozen(0x23, 0x29, 0x37);
     static SolidColorBrush Frozen(byte r, byte g, byte b) { var x = new SolidColorBrush(Color.FromRgb(r, g, b)); x.Freeze(); return x; }
 
     static readonly TextDecorationCollection Dotted = MakeDotted();

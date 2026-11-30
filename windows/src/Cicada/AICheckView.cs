@@ -8,7 +8,7 @@ namespace Cicada.App;
 
 static class AICheckView
 {
-    static readonly SolidColorBrush OkPale = Frozen(0xE3, 0xF1, 0xE8);
+    static readonly SolidColorBrush OkPale = Frozen(0x13, 0x32, 0x28);
 
     static SolidColorBrush Frozen(byte r, byte g, byte b) { var x = new SolidColorBrush(Color.FromRgb(r, g, b)); x.Freeze(); return x; }
 

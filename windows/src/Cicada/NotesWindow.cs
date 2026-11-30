@@ -424,8 +424,8 @@ sealed class NotesWindow : Window
     readonly List<ScaleTransform> soundBars = [];
     readonly SolidColorBrush skeleton = new(SkeletonBase);
     int beat;
-    static readonly Color SkeletonBase = Color.FromRgb(0xEE, 0xF0, 0xF3), SkeletonLight = Color.FromRgb(0xF7, 0xF8, 0xFA);
-    static readonly SolidColorBrush Placeholder = Frozen(0xB8, 0xBD, 0xC6), ListeningRow = Frozen(0xFE, 0xF1, 0xEC), ChipFill = Frozen(0xF2, 0xF3, 0xF5);
+    static readonly Color SkeletonBase = Color.FromRgb(0x22, 0x28, 0x36), SkeletonLight = Color.FromRgb(0x2E, 0x36, 0x48);
+    static readonly SolidColorBrush Placeholder = Frozen(0x64, 0x74, 0x8B), ListeningRow = Frozen(0x16, 0x2C, 0x36), ChipFill = Frozen(0x23, 0x29, 0x37);
     static readonly double[] levels = [0.35, 0.7, 1, 0.6, 0.3, 0.85, 0.5];
 
     static SolidColorBrush Frozen(byte r, byte g, byte b) { var x = new SolidColorBrush(Color.FromRgb(r, g, b)); x.Freeze(); return x; }

@@ -11,40 +11,43 @@ namespace Cicada.App;
 static class Palette
 {
     static SolidColorBrush B(uint rgb) { var x = new SolidColorBrush(Color.FromRgb((byte)(rgb >> 16), (byte)(rgb >> 8), (byte)rgb)); x.Freeze(); return x; }
-    public static readonly SolidColorBrush Mica = B(0xF3F4F6);
-    public static readonly SolidColorBrush Surface = B(0xFFFFFF);
-    public static readonly SolidColorBrush SurfaceAlt = B(0xF7F8FA);
-    public static readonly SolidColorBrush Subtle = B(0xF0F1F3);
-    public static readonly SolidColorBrush Selected = B(0xE6E8EB);
-    public static readonly SolidColorBrush Stroke = B(0xE3E5E8);
-    public static readonly SolidColorBrush Line = B(0xE4E6EA);
-    public static readonly SolidColorBrush StrokeSoft = B(0xEEF0F2);
-    public static readonly SolidColorBrush ControlStroke = B(0xD5D8DD);
-    public static readonly SolidColorBrush Ink = B(0x15171C);
-    public static readonly SolidColorBrush Body = B(0x3D414A);
-    public static readonly SolidColorBrush Secondary = B(0x5A5F6B);
-    public static readonly SolidColorBrush Tertiary = B(0x6B7080);
+    public static readonly SolidColorBrush Mica = B(0x151922);
+    public static readonly SolidColorBrush Surface = B(0x1C212C);
+    public static readonly SolidColorBrush SurfaceAlt = B(0x171C26);
+    public static readonly SolidColorBrush Subtle = B(0x232937);
+    public static readonly SolidColorBrush Selected = B(0x2B3345);
+    public static readonly SolidColorBrush Stroke = B(0x2B3242);
+    public static readonly SolidColorBrush Line = B(0x262D3D);
+    public static readonly SolidColorBrush StrokeSoft = B(0x202634);
+    public static readonly SolidColorBrush ControlStroke = B(0x374156);
+    public static readonly SolidColorBrush Ink = B(0xF1F5F9);
+    public static readonly SolidColorBrush Body = B(0xCBD5E1);
+    public static readonly SolidColorBrush Secondary = B(0x94A3B8);
+    public static readonly SolidColorBrush Tertiary = B(0x64748B);
+    public static readonly SolidColorBrush PrimaryFill = B(0x00C885);
+    public static readonly SolidColorBrush OnPrimary = B(0x091311);
     public static readonly SolidColorBrush Live = B(0xE8552B);
-    public static readonly SolidColorBrush AccentFill = B(0xC9441D);
-    public static readonly SolidColorBrush AccentPale = B(0xFDEBE4);
-    public static readonly SolidColorBrush AccentText = B(0xA8370F);
-    public static readonly SolidColorBrush TimeLink = B(0xB33B14);
-    public static readonly SolidColorBrush Playing = B(0xFCEDE7);
-    public static readonly SolidColorBrush PlayerFill = B(0xF5F6F8);
-    public static readonly SolidColorBrush Raised = B(0xF5F6F8);
-    public static readonly SolidColorBrush Success = B(0x0F7B3F);
-    public static readonly SolidColorBrush Danger = B(0xC42B1C);
-    public static readonly SolidColorBrush ErrorBg = B(0xFDECEA);
-    public static readonly SolidColorBrush ErrorStroke = B(0xF3CBC4);
-    public static readonly SolidColorBrush WarnBg = B(0xFFF6E5);
-    public static readonly SolidColorBrush WarnStroke = B(0xF1DDB0);
-    public static readonly SolidColorBrush WarnIcon = B(0x9D5D00);
-    public static readonly SolidColorBrush Night = B(0x15171C);
-    public static readonly SolidColorBrush Toggle = B(0xD9DBE0);
-    public static readonly SolidColorBrush FieldLine = B(0xD1D4D9);
-    public static readonly SolidColorBrush Page = B(0xF7F8FA);
-    public static readonly SolidColorBrush NightText = B(0xB4B9C2);
-    static readonly SolidColorBrush[] inks = [B(0x0F7B6C), B(0x7A4CC2), B(0xB03A7A), B(0x8A5A00)];
+    public static readonly SolidColorBrush AccentFill = B(0x00A870);
+    public static readonly SolidColorBrush AccentPale = B(0x132E27);
+    public static readonly SolidColorBrush AccentText = B(0x34E8A8);
+    public static readonly SolidColorBrush TimeLink = B(0x38BDF8);
+    public static readonly SolidColorBrush Playing = B(0x162C36);
+    public static readonly SolidColorBrush PlayerFill = B(0x181D27);
+    public static readonly SolidColorBrush Raised = B(0x242B3B);
+    public static readonly SolidColorBrush Success = B(0x34D399);
+    public static readonly SolidColorBrush SuccessBg = B(0x133228);
+    public static readonly SolidColorBrush Danger = B(0xE5484D);
+    public static readonly SolidColorBrush ErrorBg = B(0x36181C);
+    public static readonly SolidColorBrush ErrorStroke = B(0x6E2A32);
+    public static readonly SolidColorBrush WarnBg = B(0x332713);
+    public static readonly SolidColorBrush WarnStroke = B(0x6B4F1D);
+    public static readonly SolidColorBrush WarnIcon = B(0xFBBF24);
+    public static readonly SolidColorBrush Night = B(0x0B0E14);
+    public static readonly SolidColorBrush Toggle = B(0x3A4356);
+    public static readonly SolidColorBrush FieldLine = B(0x3A455C);
+    public static readonly SolidColorBrush Page = B(0x0F1218);
+    public static readonly SolidColorBrush NightText = B(0x94A3B8);
+    static readonly SolidColorBrush[] inks = [B(0x2DD4BF), B(0xC084FC), B(0xF472B6), B(0xFBBF24)];
     public static SolidColorBrush Speaker(int n) => inks[(Math.Max(1, n) - 1) % inks.Length];
     public static readonly FontFamily Font = new("Segoe UI Variable Text, Segoe UI, Microsoft YaHei UI, Yu Gothic UI, Malgun Gothic");
     public static readonly FontWeight Strong = FontWeights.Bold;
@@ -145,7 +148,7 @@ static class Ui
     {
         var (bg, fg) = kind switch
         {
-            Kind.Primary => (Palette.Ink, Brushes.White),
+            Kind.Primary => (Palette.PrimaryFill, Palette.OnPrimary),
             Kind.Accent => (Palette.AccentFill, Brushes.White),
             Kind.Danger => (Palette.Danger, Brushes.White),
             Kind.Pale => (Palette.AccentPale, Palette.AccentText),
@@ -325,10 +328,10 @@ static class Ui
         var box = new Border { Width = 18, Height = 18, CornerRadius = new CornerRadius(4) };
         void Paint(bool v)
         {
-            box.Background = v ? Palette.Ink : Palette.Surface;
-            box.BorderBrush = v ? Palette.Ink : Palette.Secondary;
+            box.Background = v ? Palette.PrimaryFill : Palette.Surface;
+            box.BorderBrush = v ? Palette.PrimaryFill : Palette.Secondary;
             box.BorderThickness = new Thickness(v ? 0 : 1.5);
-            box.Child = v ? Icon(Icons.Check, 14, Brushes.White, stroke: 2.2) : null;
+            box.Child = v ? Icon(Icons.Check, 14, Palette.OnPrimary, stroke: 2.2) : null;
         }
         Paint(on);
         var c = new CheckBox
@@ -410,7 +413,7 @@ static class Ui
         var track = new Border { Width = 38, Height = 22, CornerRadius = new CornerRadius(11), Child = knob, Padding = new Thickness(2) };
         void Paint(bool v)
         {
-            track.Background = v ? Palette.Ink : Palette.Toggle;
+            track.Background = v ? Palette.PrimaryFill : Palette.Toggle;
             knob.HorizontalAlignment = v ? HorizontalAlignment.Right : HorizontalAlignment.Left;
         }
         Paint(on);
@@ -502,10 +505,10 @@ static class Ui
 
     public static Border FieldFrame(UIElement child, Control? focus = null)
     {
-        var border = new Border { Background = Brushes.White, BorderBrush = Palette.FieldLine, BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(10), Height = 40, Padding = new Thickness(12, 0, 12, 0), Child = child };
+        var border = new Border { Background = Palette.Mica, BorderBrush = Palette.FieldLine, BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(10), Height = 40, Padding = new Thickness(12, 0, 12, 0), Child = child };
         if (focus is not null)
         {
-            focus.GotKeyboardFocus += (_, _) => border.BorderBrush = Palette.Ink;
+            focus.GotKeyboardFocus += (_, _) => border.BorderBrush = Palette.PrimaryFill;
             focus.LostKeyboardFocus += (_, _) => border.BorderBrush = Palette.FieldLine;
         }
         return border;
@@ -515,6 +518,9 @@ static class Ui
     {
         box.BorderThickness = new Thickness(0);
         box.Background = Brushes.Transparent;
+        box.Foreground = Palette.Ink;
+        if (box is TextBox tb) tb.CaretBrush = Palette.Ink;
+        if (box is PasswordBox pb) pb.CaretBrush = Palette.Ink;
         box.FontSize = 14;
         box.FontFamily = Palette.Font;
         box.Padding = new Thickness(0);
@@ -528,7 +534,7 @@ static class Ui
 
     public static Border Keycap(string label, bool big = false) => new()
     {
-        Background = Brushes.White, BorderBrush = Palette.ControlStroke, BorderThickness = new Thickness(1, 1, 1, big ? 3 : 2),
+        Background = Palette.Raised, BorderBrush = Palette.ControlStroke, BorderThickness = new Thickness(1, 1, 1, big ? 3 : 2),
         CornerRadius = new CornerRadius(big ? 9 : 6), Padding = big ? new Thickness(18, 8, 18, 7) : new Thickness(7, 2, 7, 2), VerticalAlignment = VerticalAlignment.Center,
         Child = Text(label, big ? 15 : 12, Palette.Ink, big ? FontWeights.Bold : FontWeights.Normal, wrap: false),
     };
@@ -559,7 +565,7 @@ static class Ui
             bg.AppendChild(cp);
             t.VisualTree = bg;
             var hover = new Trigger { Property = UIElement.IsMouseOverProperty, Value = true };
-            hover.Setters.Add(new Setter(Border.BackgroundProperty, danger ? Palette.Danger : new SolidColorBrush(Color.FromArgb(0x0F, 0, 0, 0)), "bg"));
+            hover.Setters.Add(new Setter(Border.BackgroundProperty, danger ? Palette.Danger : new SolidColorBrush(Color.FromArgb(0x1A, 0xFF, 0xFF, 0xFF)), "bg"));
             t.Triggers.Add(hover);
             b.Template = t;
             if (danger) { b.MouseEnter += (_, _) => b.Content = Icon(glyph, 16, Brushes.White, stroke: 1); b.MouseLeave += (_, _) => b.Content = Icon(glyph, 16, Palette.Body, stroke: 1); }

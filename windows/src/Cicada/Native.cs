@@ -34,7 +34,7 @@ static class Native
     [DllImport("dwmapi.dll")] static extern int DwmExtendFrameIntoClientArea(IntPtr hwnd, ref Margins margins);
     [StructLayout(LayoutKind.Sequential)] struct Margins { public int Left, Right, Top, Bottom; }
 
-    public static void UseSystemFrame(Window window, bool dark = false)
+    public static void UseSystemFrame(Window window, bool dark = true)
     {
         var hwnd = new WindowInteropHelper(window).EnsureHandle();
         int round = 2;

@@ -30,7 +30,7 @@ static class Program
         Controller.Arrived = args.FirstOrDefault(a => a is "--installed" or "--updated" or "--opened");
         var app = new Application { ShutdownMode = ShutdownMode.OnExplicitShutdown };
 #pragma warning disable WPF0001
-        app.ThemeMode = ThemeMode.Light;
+        app.ThemeMode = ThemeMode.Dark;
 #pragma warning restore WPF0001
         app.DispatcherUnhandledException += (_, e) => { Log.Debug($"ui: unhandled {e.Exception.GetType().Name}: {e.Exception.Message}"); e.Handled = true; };
         var controller = new Controller(app) { Background = args.Contains("--background") };

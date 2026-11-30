@@ -26,7 +26,7 @@ sealed class SetupWindow : Window
     {
         var app = new Application { ShutdownMode = ShutdownMode.OnMainWindowClose };
 #pragma warning disable WPF0001
-        app.ThemeMode = ThemeMode.Light;
+        app.ThemeMode = ThemeMode.Dark;
 #pragma warning restore WPF0001
         app.DispatcherUnhandledException += (_, e) => { Log.Debug($"setup: unhandled {e.Exception.GetType().Name}: {e.Exception.Message}"); e.Handled = true; };
         var ui = AppSettings.Load().UiLanguage;
@@ -162,7 +162,7 @@ sealed class SetupWindow : Window
 
     static Border Card(UIElement child) => new()
     {
-        Background = Brushes.White, CornerRadius = new CornerRadius(18), Padding = new Thickness(22, 20, 22, 20), Child = child,
+        Background = Palette.Surface, CornerRadius = new CornerRadius(18), Padding = new Thickness(22, 20, 22, 20), Child = child,
     };
 
     static FrameworkElement Footer(UIElement? left, params Button[] buttons)
