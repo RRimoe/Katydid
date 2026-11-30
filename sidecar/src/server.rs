@@ -313,6 +313,8 @@ fn start_profile_download(state: Arc<AppState>, profile_id: String) -> (u16, Val
                 label: String,
                 engine: String,
                 repo: String,
+                version: String,
+                asset_name: String,
                 match_tokens: Vec<String>,
                 fallback_tokens: Vec<String>,
                 sha: String,
@@ -437,6 +439,8 @@ fn start_profile_download(state: Arc<AppState>, profile_id: String) -> (u16, Val
                         label: format!("{engine} ({})", hw.accelerator),
                         engine: engine.clone(),
                         repo: rt.github_repo.clone(),
+                        version: rt.version.clone(),
+                        asset_name: target.asset_name.clone(),
                         match_tokens: target.asset_match.clone(),
                         fallback_tokens: target.asset_fallback.clone(),
                         sha: target.sha256.clone(),
@@ -494,6 +498,8 @@ fn start_profile_download(state: Arc<AppState>, profile_id: String) -> (u16, Val
                     label,
                     engine,
                     repo,
+                    version,
+                    asset_name,
                     match_tokens,
                     fallback_tokens,
                     sha,
@@ -505,14 +511,22 @@ fn start_profile_download(state: Arc<AppState>, profile_id: String) -> (u16, Val
                         p.current_item = Some(label.clone());
                         p.stage = "resolving".into();
                     }
-                    let (asset_name, url) = match downloader::resolve_github_asset(&repo, &match_tokens, &fallback_tokens) {
+                    let asset = match downloader::resolve_github_asset(&repo, &version, &asset_name, &match_tokens, &fallback_tokens) {
                         Ok(res) => res,
                         Err(e) => {
                             failed = Some(e);
                             break;
                         }
                     };
-                    let dest = runtimes_dir.join(format!("{engine}-{asset_name}"));
+                    let sha = match downloader::expected_runtime_sha(&sha, asset.sha256.as_deref(), &asset.name) {
+                        Ok(h) => h,
+                        Err(e) => {
+                            failed = Some(e);
+                            break;
+                        }
+                    };
+                    let url = asset.url;
+                    let dest = runtimes_dir.join(format!("{engine}-{}", asset.name));
                     if let Err(e) = downloader::download_file(&url, &dest, &sha, false, 0, &label, &st.download) {
                         failed = Some(e);
                         break;
