@@ -16,8 +16,8 @@ let cmd = args.joined(separator: " ")
 let limit = timeout ?? (waitExpr == nil ? 3 : 10)
 if cmd.isEmpty && waitExpr == nil { FileHandle.standardError.write("usage: lsctl [--json] [--timeout s] [--wait expr] <command>\n".data(using: .utf8)!); exit(64) }
 
-let channel = ProcessInfo.processInfo.environment["CICADA_DEBUG_CHANNEL"].map { $0.isEmpty ? "" : "." + $0 } ?? ""
-let name = "com.wquguru.cicada.debug" + channel
+let channel = ProcessInfo.processInfo.environment["KATYDID_DEBUG_CHANNEL"].map { $0.isEmpty ? "" : "." + $0 } ?? ""
+let name = "com.rrimoe.katydid.debug" + channel
 let center = DistributedNotificationCenter.default()
 
 var replies: [String: [String: Any]] = [:]

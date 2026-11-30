@@ -29,7 +29,7 @@ STYLE = """文风：像一个懂行的朋友在说话，口语、直接、短句
 - “声音不出本机/本机识别”只适用于 Apple 芯片的 Mac；Intel Mac、Windows、Linux、Android 把声音交给云端 AI 服务。
 - BlackHole 是下载安装的，从不内置。
 - 中文引号“…”、「…」和反引号 `…` 里的文字是界面原文或键名，一个字都不能改。
-- 知了、Ling、Ming、BlackHole、OpenRouter、ZenMux、Google 翻译等专有名词照旧。"""
+- Katydid、Ling、Ming、BlackHole、OpenRouter、ZenMux、Google 翻译等专有名词照旧。"""
 
 QUOTE = re.compile(r"“[^”]*”|「[^」]*」|`[^`]*`")
 LINK = re.compile(r"\]\([^)#]+\)|src=\"[^\"]+\"|href=\"[^\"]+\"")
@@ -54,7 +54,7 @@ def changelog(version=None):
         sys.exit("polish-copy: no such changelog entry")
     src = {"title": entry["title"], "summary": entry["summary"],
            "items": [{"title": i["title"], "text": i["text"]} for i in entry["items"]]}
-    system = "你是知了（Cicada，实时会议字幕与同声传译应用）网站更新日志的中文编辑。\n" + STYLE + """
+    system = "你是Katydid（实时会议字幕与同声传译应用）网站更新日志的中文编辑。\n" + STYLE + """
 写法：版本 title 一个短语，最多 20 字；summary 一两句，最多 80 字，挑最重要的说；
 条目 title 一句话说清用户得到什么，尽量 40 字以内；条目 text 只补充有用的条件和平台差异，不重复 title。
 原文 text 为空的条目保持空字符串。输入 JSON，输出同样结构的 JSON（同样的键、同样数量和顺序的 items），只输出 JSON。"""
@@ -107,7 +107,7 @@ def readme(ref):
     changed = [k for k, (a, b) in enumerate(zip(old, new)) if a != b]
     if not changed:
         return print("README.zh-CN.md: nothing changed since " + ref)
-    system_zh = "你是知了（Cicada）GitHub README 的中文编辑。\n" + STYLE + """
+    system_zh = "你是 Katydid GitHub README 的中文编辑。\n" + STYLE + """
 改写给你的这一节：更短更自然，删掉重复说明和过细的实现细节，保留用户做决定需要的信息。
 标题行、链接 URL、图片、代码块、命令原样保留；表格可以缩短单元格，但事实不能丢。只输出这一节的 Markdown。"""
     for k in changed:
@@ -125,7 +125,7 @@ def readme(ref):
         if len(parts) != len(new):
             print(f"{READMES[lang]}: sections don't line up with README.zh-CN.md; update it by hand")
             continue
-        system = f"""You translate one section of Cicada's (知了) Chinese README into natural, concise {name} for GitHub.
+        system = f"""You translate one section of Katydid's Chinese README into natural, concise {name} for GitHub.
 Follow the Chinese section in content and length; add nothing it lacks. Take terminology, UI names, the heading line,
 link targets (this language's README and site pages) and badge text from the current {name} section.
 Keep URLs, images, code blocks and commands verbatim. Apple-silicon-only on-device recognition must not be extended

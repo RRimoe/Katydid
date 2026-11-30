@@ -2,12 +2,12 @@
 import PackageDescription
 
 let package = Package(
-    name: "Cicada",
+    name: "Katydid",
     platforms: [.macOS("14.4")],
     targets: [
-        .executableTarget(name: "Cicada", path: "Sources/Cicada"),
-        .executableTarget(name: "CicadaIcon", path: "Sources/CicadaIcon"),
-        .testTarget(name: "CicadaTests", dependencies: ["Cicada"], path: "Tests/CicadaTests"),
+        .executableTarget(name: "Katydid", path: "Sources/Katydid"),
+        .executableTarget(name: "KatydidIcon", path: "Sources/KatydidIcon"),
+        .testTarget(name: "KatydidTests", dependencies: ["Katydid"], path: "Tests/KatydidTests"),
     ],
     swiftLanguageModes: [.v5]
 )

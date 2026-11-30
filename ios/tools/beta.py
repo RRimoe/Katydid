@@ -14,7 +14,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from asc import call
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-BUNDLE = "com.indaloop.cicada"
+BUNDLE = "com.rrimoe.katydid.ios"
 GROUP = "Public"
 
 

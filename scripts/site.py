@@ -12,19 +12,19 @@ ROOT_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 SRC = os.path.join(ROOT_DIR, "site")
 OUT = os.path.join(ROOT_DIR, "build", "site")
 SITE = (os.environ.get("SITE_URL") or "https://cicada.indaloop.app/").rstrip("/") + "/"
-REPO = "https://github.com/wquguru/cicada"
+REPO = "https://github.com/RRimoe/Katydid"
 DOWNLOAD = REPO + "/releases/latest"
 PLATFORMS = ["mac", "windows", "linux", "android"]
 ALL_PLATFORMS = PLATFORMS + ["ios"]
 TESTFLIGHT = "https://testflight.apple.com/join/6qzpqJQf"
 ASSETS = {
-    "mac": {"dmg": "Cicada-{v}-macOS-AppleSilicon.dmg", "zip": "Cicada-{v}-macOS-AppleSilicon.zip",
-            "intel": "Cicada-{v}-macOS-Intel.dmg"},
-    "windows": {"x64": "Cicada-{v}-Windows-x64.exe", "arm64": "Cicada-{v}-Windows-ARM64.exe"},
-    "linux": {"tar": "Cicada-{v}-Linux.tar.gz"},
-    "android": {"apk": "Cicada-{v}-Android.apk"},
+    "mac": {"dmg": "Katydid-{v}-macOS-AppleSilicon.dmg", "zip": "Katydid-{v}-macOS-AppleSilicon.zip",
+            "intel": "Katydid-{v}-macOS-Intel.dmg"},
+    "windows": {"x64": "Katydid-{v}-Windows-x64.exe", "arm64": "Katydid-{v}-Windows-ARM64.exe"},
+    "linux": {"tar": "Katydid-{v}-Linux.tar.gz"},
+    "android": {"apk": "Katydid-{v}-Android.apk"},
 }
-OLD_ASSETS = {("windows", "1.1.0"): {"x64": "Cicada-Setup.exe", "arm64": "Cicada-Setup-arm64.exe"}}
+OLD_ASSETS = {("windows", "1.1.0"): {"x64": "Katydid-Setup.exe", "arm64": "Katydid-Setup-arm64.exe"}}
 FIRST_INTEL = (1, 3, 0)
 X = "https://x.com/wquguru"
 STATIC = ["style.css", "icon.svg", "icon.png", "og.png", "og-en.png", "og-ja.png", "og-ko.png", "img", "audio", "share.js"]
@@ -147,7 +147,7 @@ def download_cards(t, dl, version):
                         f'<a class="btn btn-light" href="{urls["arm64"]}">ARM64<small>{t["dlp_win_arm"]}</small></a></div>')
             elif p == "linux":
                 acts = (f'<a class="btn btn-dark" href="{urls["tar"]}">{arrow}{t["dlp_linux_btn"]}</a>'
-                        f'<code class="cmd">tar xzf Cicada-{v}-Linux.tar.gz &amp;&amp; cicada-linux/install.sh</code>')
+                        f'<code class="cmd">tar xzf Katydid-{v}-Linux.tar.gz &amp;&amp; katydid-linux/install.sh</code>')
             else:
                 acts = f'<a class="btn btn-dark" href="{urls["apk"]}">{arrow}{t["dlp_android_btn"]}</a>'
             ver = f'<span class="dlver">{t["version"]} {v}</span>'
@@ -251,7 +251,7 @@ def main():
                  CANONICAL=SITE + rel, HREFLANG=hreflang, LANG_LINKS=links, LANG_LINKS_FOOT=foot_links,
                  ALTS_JSON=json.dumps(alts), FONTS=FONT_BASE + FONT_EXTRA.get(code, "") + "&amp;display=swap",
                  SCENES="".join(f"<span>{e(x)}</span>" for x in t["scenes"]),
-                 SEND_JSON=json.dumps({"title": "知了 Cicada" if code == "zh" else "Cicada",
+                 SEND_JSON=json.dumps({"title": "Katydid",
                                        "copied": t["send_copied"], "prompt": t["send_prompt"]}, ensure_ascii=False))
         v["HEADER"] = fill(translate(read("header.html"), t), v)
         v["FOOTER"] = fill(translate(read("footer.html"), t), v)
@@ -281,7 +281,7 @@ def main():
                               f'    <div class="rows">{"".join(cards)}</div>\n  </section>')
         app_ld = {
             "@context": "https://schema.org", "@type": "SoftwareApplication",
-            "name": "知了 Cicada", "alternateName": ["知了", "Cicada"], "inLanguage": t["html_lang"],
+            "name": "Katydid", "inLanguage": t["html_lang"],
             "description": t["ld_desc"],
             "applicationCategory": "BusinessApplication",
             "operatingSystem": ["macOS 14.4", "Windows 10", "Ubuntu 22.04", "Android 10", "iOS 26"],
@@ -337,7 +337,7 @@ def main():
     versions = "".join(f'<a href="#{anchor(r["version"])}"><b>{r["version"]}</b>'
                        f'<span>{r["date"] or "即将发布"}</span></a>' for r in log)
     crumbs_ld = {"@context": "https://schema.org", "@type": "BreadcrumbList", "itemListElement": [
-        {"@type": "ListItem", "position": 1, "name": "知了", "item": SITE},
+        {"@type": "ListItem", "position": 1, "name": "Katydid", "item": SITE},
         {"@type": "ListItem", "position": 2, "name": "更新日志", "item": SITE + "changelog/"}]}
     page("changelog.html", "zh", "changelog/", {
         "LATEST_VERSION": latest["version"], "LATEST_TITLE": e(latest["title"]),
@@ -357,7 +357,7 @@ def main():
             f"<content type=\"html\">{e('<p>' + e(r['summary']) + '</p><ul>' + body + '</ul>')}</content></entry>")
     write("feed.xml", '<?xml version="1.0" encoding="utf-8"?>\n'
           '<feed xmlns="http://www.w3.org/2005/Atom" xml:lang="zh-CN">'
-          f'<title>知了更新日志</title><id>{SITE}changelog/</id>'
+          f'<title>Katydid更新日志</title><id>{SITE}changelog/</id>'
           f'<link href="{SITE}changelog/"/><link rel="self" href="{SITE}feed.xml"/>'
           f'<updated>{latest["date"]}T00:00:00Z</updated><author><name>wquguru</name><uri>{X}</uri></author>'
           + "".join(entries) + "</feed>\n")

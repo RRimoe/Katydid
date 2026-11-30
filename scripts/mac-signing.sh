@@ -1,7 +1,7 @@
 #!/bin/bash
 set -euo pipefail
 cd "$(dirname "$0")/.."
-dir="${CICADA_SIGNING:-$HOME/.cicada-signing}"
+dir="${KATYDID_SIGNING:-$HOME/.katydid-signing}"
 key_id="${NOTARY_KEY_ID:-KGZAJRYTXC}"
 p8="$dir/AuthKey_$key_id.p8"
 issuer="${NOTARY_ISSUER_ID:?NOTARY_ISSUER_ID: the Issuer ID on App Store Connect › Users and Access › Integrations}"

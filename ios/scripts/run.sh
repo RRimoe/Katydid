@@ -2,12 +2,12 @@
 set -euo pipefail
 cd "$(dirname "$0")/../.."
 DEVICE=${1:-"iPhone 18 Pro"}; shift || true
-ID=com.indaloop.cicada.dev
+ID=com.rrimoe.katydid.ios.dev
 
 xcrun simctl boot "$DEVICE" 2>/dev/null || true
 xcrun simctl bootstatus "$DEVICE" -b >/dev/null
 xcrun simctl terminate "$DEVICE" "$ID" 2>/dev/null || true
-xcrun simctl install "$DEVICE" ios/build/Cicada.app
+xcrun simctl install "$DEVICE" ios/build/Katydid.app
 if [[ "${1:-}" == --seed ]]; then
   shift
   DATA=$(xcrun simctl get_app_container "$DEVICE" "$ID" data)

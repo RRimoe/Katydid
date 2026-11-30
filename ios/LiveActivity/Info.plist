@@ -7,13 +7,13 @@
 	<key>CFBundleDisplayName</key>
 	<string>Katydid</string>
 	<key>CFBundleExecutable</key>
-	<string>CicadaLive</string>
+	<string>KatydidLive</string>
 	<key>CFBundleIdentifier</key>
-	<string>com.indaloop.cicada.live</string>
+	<string>com.rrimoe.katydid.ios.live</string>
 	<key>CFBundleInfoDictionaryVersion</key>
 	<string>6.0</string>
 	<key>CFBundleName</key>
-	<string>CicadaLive</string>
+	<string>KatydidLive</string>
 	<key>CFBundlePackageType</key>
 	<string>XPC!</string>
 	<key>CFBundleShortVersionString</key>

@@ -17,7 +17,7 @@ notarize() {
   }
 }
 ARCHS="${ARCH:-arm64 x86_64}"
-rm -f build/Katydid-*.zip build/Katydid-*.dmg build/Cicada-*.zip build/Cicada-*.dmg build/LiveSubs-*.zip build/LiveSubs-*.dmg build/checksums.txt
+rm -f build/Katydid-*.zip build/Katydid-*.dmg build/Katydid-*.zip build/Katydid-*.dmg build/LiveSubs-*.zip build/LiveSubs-*.dmg build/checksums.txt
 rm -rf build/dmg && mkdir -p build/dmg
 
 for A in $ARCHS; do
@@ -31,7 +31,7 @@ for A in $ARCHS; do
   ARCH="$A" RELEASE=1 scripts/build.sh
   APP=build/Katydid.app
   ID=$(/usr/libexec/PlistBuddy -c "Print CFBundleIdentifier" "$APP/Contents/Info.plist")
-  [[ "$ID" == com.wquguru.cicada ]] || { echo "Not a release build: $ID" >&2; exit 1; }
+  [[ "$ID" == com.rrimoe.katydid ]] || { echo "Not a release build: $ID" >&2; exit 1; }
 
   ditto -c -k --keepParent "$APP" "build/$NAME.zip"
   if [[ -n "${SIGN_IDENTITY:-}" ]]; then
@@ -41,10 +41,10 @@ for A in $ARCHS; do
   fi
 
   if [[ ! -f build/dmg/background.tiff ]]; then
-    RENDER_BIN="$APP/Contents/MacOS/Cicada"
+    RENDER_BIN="$APP/Contents/MacOS/Katydid"
     if [[ "$A" != "$(uname -m)" ]]; then
-      swift build -c release --product Cicada
-      RENDER_BIN="$(swift build -c release --show-bin-path)/Cicada"
+      swift build -c release --product Katydid
+      RENDER_BIN="$(swift build -c release --show-bin-path)/Katydid"
     fi
     "$RENDER_BIN" --render-dmg-background build/dmg/background.png 1
     "$RENDER_BIN" --render-dmg-background build/dmg/background@2x.png 2
