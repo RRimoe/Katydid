@@ -120,4 +120,12 @@ public static class Languages
         int s = (int)Math.Max(0, t);
         return s >= 3600 ? $"{s / 3600}:{s / 60 % 60:00}:{s % 60:00}" : $"{s / 60:00}:{s % 60:00}";
     }
+
+    public static bool Same(string a, string b)
+    {
+        if (string.Equals(a, b, StringComparison.OrdinalIgnoreCase)) return true;
+        var x = a.Split('-')[0];
+        var y = b.Split('-')[0];
+        return string.Equals(x, y, StringComparison.OrdinalIgnoreCase) && (!a.Contains('-') || !b.Contains('-'));
+    }
 }

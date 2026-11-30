@@ -1,0 +1,98 @@
+from __future__ import annotations
+
+import json
+import os
+import subprocess
+import time
+import urllib.error
+import urllib.request
+
+DEFAULT_PORT = 18765
+
+
+def base_url(port: int = DEFAULT_PORT) -> str:
+    return f"http://127.0.0.1:{port or DEFAULT_PORT}/v1/"
+
+
+def profile_models(profile: str | None) -> tuple[str, str]:
+    if profile == "light":
+        return ("parakeet-tdt-0.6b-v3", "ministral-3-3b-q4_k_m")
+    if profile == "high":
+        return ("whisper-large-v3-turbo-q8_0", "qwen3.5-9b-q4_k_m")
+    return ("whisper-large-v3-turbo-q5_0", "qwen3.5-4b-q4_k_m")
+
+
+class SidecarClient:
+    def __init__(self, port: int = DEFAULT_PORT):
+        self.port = port or DEFAULT_PORT
+        self._proc: subprocess.Popen | None = None
+
+    def _url(self, path: str) -> str:
+        return f"http://127.0.0.1:{self.port}{path}"
+
+    def ping(self, timeout: float = 1.5) -> bool:
+        try:
+            with urllib.request.urlopen(self._url("/v1/katydid/health"), timeout=timeout) as r:
+                return r.status == 200
+        except (OSError, urllib.error.URLError):
+            return False
+
+    def status(self, timeout: float = 3.0) -> dict | None:
+        try:
+            with urllib.request.urlopen(self._url("/v1/katydid/status"), timeout=timeout) as r:
+                return json.loads(r.read().decode("utf-8"))
+        except (OSError, urllib.error.URLError, ValueError):
+            return None
+
+    def _post(self, path: str, payload: dict, timeout: float = 30.0) -> dict | None:
+        data = json.dumps(payload).encode("utf-8")
+        req = urllib.request.Request(self._url(path), data=data, headers={"Content-Type": "application/json"}, method="POST")
+        try:
+            with urllib.request.urlopen(req, timeout=timeout) as r:
+                return json.loads(r.read().decode("utf-8"))
+        except (OSError, urllib.error.URLError, ValueError):
+            return None
+
+    def ensure_running(self, binary: str | None = None) -> bool:
+        if self.ping():
+            return True
+        bin_path = binary or self.find_binary()
+        if not bin_path or not os.path.isfile(bin_path):
+            return False
+        self._proc = subprocess.Popen(
+            [bin_path, "--port", str(self.port)],
+            stdin=subprocess.DEVNULL,
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
+        )
+        for _ in range(20):
+            time.sleep(0.15)
+            if self.ping():
+                return True
+        return False
+
+    def load_for_meeting(self, profile: str = "auto") -> dict | None:
+        return self._post("/v1/katydid/load", {"profile": profile})
+
+    def unload_after_meeting(self) -> dict | None:
+        return self._post("/v1/katydid/unload", {})
+
+    def shutdown(self) -> None:
+        self._post("/v1/katydid/shutdown", {}, timeout=2.0)
+        if self._proc and self._proc.poll() is None:
+            self._proc.terminate()
+
+    @staticmethod
+    def find_binary() -> str | None:
+        here = os.path.dirname(os.path.abspath(__file__))
+        candidates = [
+            os.path.join(here, "..", "..", "..", "sidecar", "target", "release", "katydid-sidecar"),
+            os.path.join(here, "..", "..", "..", "sidecar", "target", "debug", "katydid-sidecar"),
+            os.path.expanduser("~/.local/bin/katydid-sidecar"),
+            "/usr/local/bin/katydid-sidecar",
+        ]
+        for c in candidates:
+            p = os.path.normpath(c)
+            if os.path.isfile(p) and os.access(p, os.X_OK):
+                return p
+        return None

@@ -369,3 +369,34 @@
 "已停止记录；插好麦克风后再开始听。" = "Registrazione interrotta. Ricollega il microfono e riavvia l'ascolto.";
 "听不到电脑的声音了" = "Impossibile sentire l'audio del PC";
 "已停止记录；稍后再开始听，或重启电脑后再试。" = "Registrazione interrotta. Riavvia l'ascolto tra poco oppure riavvia il PC e riprova.";
+
+/* Katydid Local Sidecar */
+"Katydid Locale" = "Katydid Locale";
+"防交换内存保护" = "Protezione memoria Anti-Swap";
+"零配置本机 AI 引擎：自动检测硬件、下载模型并在会议结束后释放全部内存。" = "Motore AI locale zero-config: rileva l'hardware, scarica i modelli e libera tutta la memoria a fine riunione.";
+"本机 AI 引擎尚未启动" = "Il motore AI locale non è ancora avviato";
+"本机 AI 引擎" = "Motore AI locale";
+"启动引擎" = "Avvia motore";
+"运行中" = "Attivo";
+"待机 · 0 VRAM" = "Standby · 0 VRAM";
+"自动硬件加速" = "Accelerazione hardware automatica";
+"正在校验 SHA-256：%@" = "Verifica integrità SHA-256: %@";
+"正在解压引擎：%@" = "Estrazione motore: %@";
+"正在下载 %@（%lld/%lld · %lld%%）" = "Scaricamento %@ (%lld/%lld · %lld%%)";
+"一键硬件配置" = "Profili hardware 1-Click";
+"下载并使用" = "Scarica e usa";
+"内存与隐私" = "Memoria e privacy";
+"立即释放内存" = "Libera RAM/VRAM";
+"预热加载" = "Carica ora";
+"开会时自动加载模型，结束后立即释放全部 RAM 和 VRAM。" = "Carica automaticamente i modelli all'avvio della chiamata e libera tutta la RAM/VRAM appena termina.";
+"动态内存管理（防交换）" = "Gestione dinamica memoria (Anti-Swap)";
+"100% 本机离线运行" = "Modalità 100% locale offline";
+"不经过 Google 或外部云端，所有声音和字幕只留在这台电脑上" = "Nessun invio a Google o al cloud: audio, sottotitoli e note restano solo su questo PC";
+"无需 API Key、无需安装 Ollama 或 LM Studio。模型清单会自动从远端同步并保留离线缓存。" = "Nessuna API key, niente Ollama o LM Studio. Il manifest dei modelli si aggiorna automaticamente con cache offline.";
+"本机 AI" = "AI locale";
+"改用云端服务 ›" = "Usa un servizio cloud ›";
+"100% 本机离线，无需 API key" = "100% locale su questo PC, senza API key";
+"‹ 回到本机 AI" = "‹ Torna ad AI locale";
+"正在检测这台电脑的 CPU / GPU 加速…" = "Rilevamento accelerazione CPU / GPU in corso…";
+"选择本机 AI 档位" = "Scegli il profilo AI locale";
+"一键下载并自动配置 Whisper / Parakeet 与本地大模型，全程无需 API Key。" = "Scarica e configura con un clic Whisper / Parakeet e LLM locali, senza alcuna API key.";

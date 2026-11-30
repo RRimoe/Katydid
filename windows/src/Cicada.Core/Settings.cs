@@ -19,7 +19,10 @@ public sealed class AppSettings
     [JsonPropertyName("aiCustomOnly")] public bool AiCustomOnly { get; set; }
     [JsonPropertyName("aiCustomNotesOwn")] public bool AiCustomNotesOwn { get; set; }
     [JsonPropertyName("aiCustomNotesBase")] public string AiCustomNotesBase { get; set; } = "";
-    [JsonIgnore] public bool GoogleOff => AiProvider == "custom" && AiCustomOnly;
+    [JsonPropertyName("localProfile")] public string LocalProfile { get; set; } = "auto";
+    [JsonPropertyName("sidecarPort")] public int SidecarPort { get; set; } = SidecarClient.DefaultPort;
+    [JsonPropertyName("aiLocalOnly")] public bool AiLocalOnly { get; set; } = true;
+    [JsonIgnore] public bool GoogleOff => (AiProvider == "custom" && AiCustomOnly) || (AiProvider == AIProvider.Local.Id && AiLocalOnly);
     [JsonIgnore] public string ListenSourceValue { get; set; } = ListenSource.System;
     [JsonIgnore] public string Listens => ListenSource.Parse(ListenSourceValue);
     [JsonIgnore] public bool ListensToRoom => Listens == ListenSource.Room;
@@ -57,9 +60,10 @@ public sealed class AppSettings
 
     public static AppSettings Load()
     {
+        if (!File.Exists(Paths.Settings)) return new AppSettings { AiProvider = AIProvider.Local.Id };
         try
         {
-            if (File.Exists(Paths.Settings) && Json.Read<AppSettings>(File.ReadAllText(Paths.Settings)) is { } s) return s;
+            if (Json.Read<AppSettings>(File.ReadAllText(Paths.Settings)) is { } s) return s;
         }
         catch (Exception e) { Log.Debug($"settings: unreadable, defaults used ({e.GetType().Name})"); }
         return new AppSettings();

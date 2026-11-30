@@ -28,9 +28,14 @@ public sealed record AIProvider(string Id, string Name, string? Base, string? Si
         [new("qwen/qwen3.8-omni-flash", "没人说话时不乱写"), new("bytedance/doubao-seed-2.0-mini", "更快"), new("google/gemini-3.1-flash-lite", "最快，偶尔把杂音写成字")],
         [new("google/gemini-3.8-flash-tts", "效果和价格最均衡"), new("google/gemini-3.8-flash-lite-tts", "更省")], Gemini);
 
+    public static readonly AIProvider Local = new("katydid-local", "Katydid Locale", SidecarClient.BaseUrl(), null,
+        [new("qwen3.5-4b-q4_k_m"), new("ministral-3-3b-q4_k_m"), new("qwen3.5-9b-q4_k_m"), new("gemma-4-e4b-q4_k_m"), new("ministral-3-8b-q4_k_m")],
+        [new("whisper-large-v3-turbo-q5_0"), new("parakeet-tdt-0.6b-v3"), new("whisper-large-v3-turbo-q8_0")],
+        [], [], Spacing: 0.05);
+
     public static readonly AIProvider Custom = new("custom", "其他（兼容 OpenAI）", null, null, [], [], [], []);
 
-    public static readonly AIProvider[] All = [Ling, OpenRouter, ZenMux, Custom];
+    public static readonly AIProvider[] All = [Local, Ling, OpenRouter, ZenMux, Custom];
 
     public static AIProvider Named(string? id) => All.FirstOrDefault(p => p.Id == id) ?? Ling;
 
@@ -105,8 +110,9 @@ public sealed record AIConfig(AIProvider Provider, string? Base, string TextMode
     public AIConfig ForNotes => !NotesApart ? this : this with { TextModel = NotesModel ?? TextModel, Base = NotesBase ?? Base };
 
     public bool IsLing => Provider.Id == "ling";
+    public bool IsLocalEngine => Provider.Id == "katydid-local";
     public bool HasVoices => VoiceModel is not null && VoiceBase is not null;
-    public string Name => Provider.Id == "custom" ? Strings.L(Provider.Name) : Provider.Name;
+    public string Name => Provider.Id is "custom" or "katydid-local" ? Strings.L(Provider.Name) : Provider.Name;
 
     public IReadOnlyList<CloudVoice> Voices =>
         !HasVoices || IsLing ? [] : Provider.Id == "custom" ? (CustomVoice is { } v ? [new CloudVoice(v, "")] : []) : Provider.Voices;
@@ -121,7 +127,7 @@ public sealed record AIConfig(AIProvider Provider, string? Base, string TextMode
         body["temperature"] = 0.2;
         if (IsLing) body["thinking"] = new JsonObject { ["type"] = "disabled" };
         else if (Provider.Id is "openrouter" or "zenmux") body["reasoning"] = new JsonObject { ["enabled"] = false };
-        else if (Provider.Id == "custom" && templateKwargs) body["chat_template_kwargs"] = new JsonObject { ["enable_thinking"] = false };
+        else if (Provider.Id is "custom" or "katydid-local" && templateKwargs) body["chat_template_kwargs"] = new JsonObject { ["enable_thinking"] = false };
     }
 
     public static bool Thought(JsonNode? root)
@@ -144,6 +150,12 @@ public sealed record AIConfig(AIProvider Provider, string? Base, string TextMode
     public static AIConfig From(AppSettings s)
     {
         var p = AIProvider.Named(s.AiProvider);
+        if (p.Id == "katydid-local")
+        {
+            var b = SidecarClient.BaseUrl(s.SidecarPort);
+            var (stt, llm) = SidecarClient.ProfileModels(s.LocalProfile);
+            return new(p, b, llm, stt, HearBase: b);
+        }
         if (p.Id == "ling")
         {
             var text = p.TextModels.Any(m => m.Id == s.Model) ? s.Model : p.TextModels[0].Id;

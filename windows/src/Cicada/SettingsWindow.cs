@@ -42,8 +42,9 @@ sealed partial class SettingsWindow : Window
         Content = Ui.Frameless(this, grid);
         scroll.ScrollChanged += (_, e) => { if (e.ViewportWidthChange != 0 && scroll.Content is FrameworkElement p) p.Width = PageWidth(); };
         app.Ling.Changed += OnLingChanged;
+        app.Sidecar.Changed += OnLingChanged;
         app.OwnVoice.Changed += OnLingChanged;
-        Closed += (_, _) => { app.Ling.Changed -= OnLingChanged; app.OwnVoice.Changed -= OnLingChanged; };
+        Closed += (_, _) => { app.Ling.Changed -= OnLingChanged; app.Sidecar.Changed -= OnLingChanged; app.OwnVoice.Changed -= OnLingChanged; };
         Deactivated += (_, _) => StopChoosingKey();
         Closed += (_, _) => { if (choosingKey) app.StopChoosingTalkKey(); };
         Render();
@@ -182,8 +183,8 @@ sealed partial class SettingsWindow : Window
         if (id != current) return;
         FrameworkElement h = Ui.Text(title, 28, Palette.Ink, FontWeights.Bold);
         if (id == "speak") h = Ui.Spread(h, Ui.Switch(app.Settings.Speak, v => { app.Settings.Speak = v; Save(); }, L("同声传译")));
-        if (id == "ai") h = Ui.Spread(h, Ui.Choice(AIProvider.All.Select(p => (p.Id, p.Id == "ling" ? "Ling" + L("（推荐）") : L(p.Name))), app.Settings.AiProvider,
-            v => { editingKey = false; editingNotesKey = false; notesKeyBox.Clear(); typing = null; keyHint = null; customFields.Clear(); open = null; app.SetAIProvider(v); }, 220));
+        if (id == "ai") h = Ui.Spread(h, Ui.Choice(AIProvider.All.Select(p => (p.Id, p.Id == AIProvider.Local.Id ? L("Katydid Locale") + L("（推荐）") : L(p.Name))), app.Settings.AiProvider,
+            v => { editingKey = false; editingNotesKey = false; notesKeyBox.Clear(); typing = null; keyHint = null; customFields.Clear(); open = null; app.SetAIProvider(v); if (v == AIProvider.Local.Id) _ = app.EnsureSidecarAsync(); }, 220));
         h.Margin = new Thickness(0, 0, 0, 20);
         sections[id] = h;
         page.Children.Add(h);
@@ -411,6 +412,11 @@ sealed partial class SettingsWindow : Window
     {
         var c = app.Ling.Config;
         var p = c.Provider;
+        if (p.Id == AIProvider.Local.Id)
+        {
+            foreach (var e in LocalCards()) yield return e;
+            yield break;
+        }
         if (p.Id == "custom")
         {
             foreach (var e in CustomCards()) yield return e;
@@ -527,6 +533,93 @@ sealed partial class SettingsWindow : Window
         var frame = Ui.FieldFrame(new Grid { Children = { box, hintText } }, box);
         frame.Width = 260; frame.Height = 34;
         return frame;
+    }
+
+    // MARK: Katydid Local Sidecar
+
+    IEnumerable<FrameworkElement> LocalCards()
+    {
+        var st = app.Sidecar.Status;
+        var running = app.Sidecar.Running && st is not null;
+        var intro = Ui.Helper(L("零配置本机 AI 引擎：自动检测硬件、下载模型并在会议结束后释放全部内存。"));
+        intro.Margin = new Thickness(6, -8, 0, 0);
+        yield return intro;
+
+        if (!running)
+        {
+            var err = app.Sidecar.LastError ?? L("本机 AI 引擎尚未启动");
+            yield return Group(Card(Icons.Power, L("本机 AI 引擎"), err,
+                Ui.Button(L("启动引擎"), () => _ = app.EnsureSidecarAsync(), Ui.Kind.Primary, height: 34)));
+        }
+        else
+        {
+            var hw = st!.Hardware;
+            var gpuLabel = hw.GpuName is { Length: > 0 } g
+                ? $"{g} ({hw.Accelerator.ToUpperInvariant()} · {hw.FreeVramMb / 1024.0:0.1}/{hw.TotalVramMb / 1024.0:0.1} GB VRAM)"
+                : $"{hw.Accelerator.ToUpperInvariant()} · {hw.CpuCores} core";
+            var memLine = $"{gpuLabel} · RAM {hw.FreeRamMb / 1024.0:0.1}/{hw.TotalRamMb / 1024.0:0.1} GB";
+            var badge = st.WorkersRunning
+                ? Ui.Badge(L("运行中"), new SolidColorBrush(Color.FromRgb(0xE3, 0xF1, 0xE8)), Palette.Success)
+                : Ui.Badge(L("待机 · 0 VRAM"), Palette.Mica, Palette.Body);
+            yield return Group(Card(Icons.Shield, L("自动硬件加速"), memLine, badge));
+
+            var dl = st.Download;
+            if (dl.Stage is "downloading" or "verifying" or "extracting" or "failed")
+            {
+                var statusText = dl.Stage switch
+                {
+                    "verifying" => LF("正在校验 SHA-256：%@", dl.CurrentItem ?? ""),
+                    "extracting" => LF("正在解压引擎：%@", dl.CurrentItem ?? ""),
+                    "failed" => dl.Error ?? L("下载失败"),
+                    _ => LF("正在下载 %@（%lld/%lld · %lld%%）", dl.CurrentItem ?? "", dl.ItemIndex, Math.Max(1, dl.ItemCount), (long)Math.Round(dl.Percent)),
+                };
+                var bar = new ProgressBar { Minimum = 0, Maximum = 100, Value = Math.Clamp(dl.Percent, 0, 100), Height = 6, Foreground = Palette.Ink, Background = Palette.Line, BorderThickness = new Thickness(0) };
+                bar.Margin = new Thickness(0, 8, 0, 4);
+                var box = Ui.Stack(4, Ui.Text(statusText, 13, dl.Stage == "failed" ? Palette.Danger : Palette.Ink), bar);
+                box.Margin = new Thickness(0, 10, 0, 10);
+                yield return Group(box);
+            }
+
+            yield return Label(L("一键硬件配置"));
+            var isEn = Strings.Language == "en";
+            var profileRows = new List<FrameworkElement>();
+            foreach (var pr in st.Profiles)
+            {
+                var title = (isEn ? pr.NameEn : pr.Name) + " · " + (isEn ? pr.HardwareHintEn : pr.HardwareHint)
+                    + (pr.Recommended ? " · " + L("推荐") : "");
+                var desc = (isEn ? pr.DescriptionEn : pr.Description) + $" ({pr.SttModel} + {pr.LlmModel})";
+                var busy = dl.Stage is "downloading" or "verifying" or "extracting";
+                FrameworkElement action;
+                if (pr.Selected && pr.Installed)
+                    action = Ui.Badge(L("已就绪"), new SolidColorBrush(Color.FromRgb(0xE3, 0xF1, 0xE8)), Palette.Success);
+                else if (pr.Installed)
+                    action = Ui.Button(L("切换"), () => _ = app.SelectLocalProfileAsync(pr.Id), height: 32);
+                else
+                {
+                    var btn = Ui.Button(L("下载并使用"), () => _ = app.DownloadLocalProfileAsync(pr.Id), pr.Recommended ? Ui.Kind.Primary : Ui.Kind.Standard, height: 32);
+                    btn.IsEnabled = !busy;
+                    action = btn;
+                }
+                profileRows.Add(Card(null, title, desc, action));
+            }
+            yield return Group(profileRows.ToArray());
+
+            yield return Label(L("内存与隐私"));
+            var memAction = st.WorkersRunning
+                ? Ui.Button(L("立即释放内存"), () => _ = app.UnloadSidecarAsync(), height: 32)
+                : Ui.Button(L("预热加载"), () => _ = app.LoadSidecarForCallAsync(), height: 32);
+            var memDetail = st.AntiSwap is { Downgraded: true, Reason: { Length: > 0 } reason }
+                ? reason
+                : L("开会时自动加载模型，结束后立即释放全部 RAM 和 VRAM。");
+            yield return Group(
+                Card(null, L("动态内存管理（防交换）"), memDetail, memAction),
+                Card(null, L("100% 本机离线运行"), L("不经过 Google 或外部云端，所有声音和字幕只留在这台电脑上"),
+                    Ui.Switch(app.Settings.AiLocalOnly, v => { app.Settings.AiLocalOnly = v; Save(); app.AIChanged(); Render(); }, L("100% 本机离线运行"))));
+        }
+
+        var foot = Ui.Helper(L("无需 API Key、无需安装 Ollama 或 LM Studio。模型清单会自动从远端同步并保留离线缓存。"));
+        foot.Margin = new Thickness(6, 0, 0, 0);
+        yield return foot;
     }
 
     // MARK: Own service

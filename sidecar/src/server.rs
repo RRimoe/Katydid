@@ -1,0 +1,438 @@
+use crate::downloader::{self, DownloadProgress};
+use crate::hardware::{self, HardwareInfo};
+use crate::manifest::Manifest;
+use crate::worker::WorkerManager;
+use serde_json::{json, Value};
+use std::path::PathBuf;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, Mutex};
+use std::thread;
+use tiny_http::{Header, Method, Request, Response, Server, StatusCode};
+
+pub struct AppState {
+    pub manifest: Manifest,
+    pub manifest_source: String,
+    pub data_dir: PathBuf,
+    pub selected_profile: Mutex<String>,
+    pub workers: Mutex<WorkerManager>,
+    pub download: Arc<Mutex<DownloadProgress>>,
+    pub downloading: AtomicBool,
+    pub shutdown: AtomicBool,
+}
+
+impl AppState {
+    pub fn new(data_dir: PathBuf, allow_remote: bool) -> Arc<Self> {
+        let (manifest, source) = Manifest::load(&data_dir, allow_remote);
+        let hw = hardware::detect(&manifest);
+        let default_profile = hw.recommended_profile.clone();
+        Arc::new(Self {
+            manifest,
+            manifest_source: source.to_string(),
+            workers: Mutex::new(WorkerManager::new(data_dir.clone())),
+            data_dir,
+            selected_profile: Mutex::new(default_profile),
+            download: Arc::new(Mutex::new(DownloadProgress::default())),
+            downloading: AtomicBool::new(false),
+            shutdown: AtomicBool::new(false),
+        })
+    }
+
+    pub fn hardware_now(&self) -> HardwareInfo {
+        hardware::detect(&self.manifest)
+    }
+
+    pub fn status_json(&self) -> Value {
+        let hw = self.hardware_now();
+        let selected = self.selected_profile.lock().unwrap().clone();
+        let workers = self.workers.lock().unwrap();
+        let download = self.download.lock().unwrap().clone();
+        let profiles: Vec<Value> = self
+            .manifest
+            .profiles
+            .iter()
+            .map(|p| {
+                json!({
+                    "id": p.id,
+                    "name": p.name,
+                    "name_en": p.name_en,
+                    "hardware_hint": p.hardware_hint,
+                    "hardware_hint_en": p.hardware_hint_en,
+                    "description": p.description,
+                    "description_en": p.description_en,
+                    "stt_model": p.stt_model,
+                    "llm_model": p.llm_model,
+                    "estimated_ram_mb": p.estimated_ram_mb,
+                    "installed": workers.profile_ready(p, &self.manifest),
+                    "recommended": p.id == hw.recommended_profile,
+                    "selected": p.id == selected,
+                    "loaded": workers.loaded_profile.as_deref() == Some(p.id.as_str()),
+                })
+            })
+            .collect();
+        let guard = hardware::guard_profile(&selected, &hw, &self.manifest);
+        json!({
+            "service": "katydid-sidecar",
+            "version": env!("CARGO_PKG_VERSION"),
+            "manifest_version": self.manifest.manifest_version,
+            "manifest_source": self.manifest_source,
+            "hardware": hw,
+            "selected_profile": selected,
+            "loaded_profile": workers.loaded_profile,
+            "loaded_llm": workers.llm.as_ref().map(|w| w.model_id.as_str()),
+            "loaded_stt": workers.stt.as_ref().map(|w| w.model_id.as_str()),
+            "workers_running": workers.llm.is_some() && workers.stt.is_some(),
+            "anti_swap": workers.last_guard.as_ref().unwrap_or(&guard),
+            "download": download,
+            "profiles": profiles,
+        })
+    }
+}
+
+pub fn run_server(port: u16, state: Arc<AppState>) -> Result<(), String> {
+    let addr = format!("127.0.0.1:{port}");
+    let server = Server::http(&addr).map_err(|e| format!("Impossibile avviare HTTP su {addr}: {e}"))?;
+    eprintln!("katydid-sidecar listening on http://{addr}");
+
+    while !state.shutdown.load(Ordering::Relaxed) {
+        let req = match server.recv_timeout(std::time::Duration::from_millis(250)) {
+            Ok(Some(r)) => r,
+            Ok(None) => continue,
+            Err(_) => break,
+        };
+        let st = Arc::clone(&state);
+        thread::spawn(move || handle_request(req, st));
+    }
+    state.workers.lock().unwrap().unload();
+    Ok(())
+}
+
+pub fn handle_request(mut req: Request, state: Arc<AppState>) {
+    let url = req.url().split('?').next().unwrap_or(req.url()).to_string();
+    let method = req.method().clone();
+
+    let result: (u16, Value) = match (method, url.as_str()) {
+        (Method::Get, "/v1/katydid/health") | (Method::Get, "/health") => (
+            200,
+            json!({
+                "ok": true,
+                "service": "katydid-sidecar",
+                "version": env!("CARGO_PKG_VERSION"),
+            }),
+        ),
+        (Method::Get, "/v1/katydid/hardware") => (200, serde_json::to_value(state.hardware_now()).unwrap()),
+        (Method::Get, "/v1/katydid/status") => (200, state.status_json()),
+        (Method::Get, "/v1/katydid/profiles") => (200, state.status_json()["profiles"].clone()),
+        (Method::Get, "/v1/katydid/download/progress") => {
+            (200, serde_json::to_value(state.download.lock().unwrap().clone()).unwrap())
+        }
+        (Method::Get, "/v1/models") => {
+            let data: Vec<Value> = state
+                .manifest
+                .models
+                .iter()
+                .map(|m| {
+                    json!({
+                        "id": m.id,
+                        "object": "model",
+                        "owned_by": "katydid-local",
+                        "kind": m.kind,
+                        "input_modalities": if m.kind == "stt" { json!(["audio"]) } else { json!(["text"]) },
+                        "output_modalities": ["text"],
+                    })
+                })
+                .collect();
+            (200, json!({ "object": "list", "data": data }))
+        }
+        (Method::Post, "/v1/katydid/profile") => {
+            let body = read_json(&mut req);
+            let id = body
+                .get("profile")
+                .and_then(|v| v.as_str())
+                .unwrap_or("auto")
+                .to_string();
+            let resolved = if id == "auto" {
+                state.hardware_now().recommended_profile
+            } else {
+                id
+            };
+            if state.manifest.profile(&resolved).is_some() {
+                *state.selected_profile.lock().unwrap() = resolved.clone();
+                (200, json!({ "ok": true, "selected_profile": resolved }))
+            } else {
+                (400, json!({ "error": format!("Profilo sconosciuto: {resolved}") }))
+            }
+        }
+        (Method::Post, "/v1/katydid/download") => {
+            let body = read_json(&mut req);
+            let profile_id = body
+                .get("profile")
+                .and_then(|v| v.as_str())
+                .map(|s| s.to_string())
+                .unwrap_or_else(|| state.selected_profile.lock().unwrap().clone());
+            start_profile_download(Arc::clone(&state), profile_id)
+        }
+        (Method::Post, "/v1/katydid/load") => {
+            let body = read_json(&mut req);
+            let requested = body
+                .get("profile")
+                .and_then(|v| v.as_str())
+                .map(|s| s.to_string())
+                .unwrap_or_else(|| state.selected_profile.lock().unwrap().clone());
+            let hw = state.hardware_now();
+            let mut workers = state.workers.lock().unwrap();
+            match workers.load_profile(&requested, &state.manifest, &hw) {
+                Ok(guard) => (200, json!({ "ok": true, "guard": guard })),
+                Err(msg) => (503, json!({ "ok": false, "error": msg })),
+            }
+        }
+        (Method::Post, "/v1/katydid/unload") => {
+            let released = state.workers.lock().unwrap().unload();
+            (200, json!({ "ok": true, "released": released }))
+        }
+        (Method::Post, "/v1/katydid/shutdown") => {
+            state.workers.lock().unwrap().unload();
+            state.shutdown.store(true, Ordering::Relaxed);
+            (200, json!({ "ok": true }))
+        }
+        (Method::Post, "/v1/chat/completions") => {
+            let body = read_json(&mut req);
+            let mut workers = state.workers.lock().unwrap();
+            match workers.proxy_chat(body, &state.manifest) {
+                Ok(v) => (200, v),
+                Err((code, msg)) => (code, json!({ "error": { "message": msg } })),
+            }
+        }
+        (Method::Post, "/v1/audio/transcriptions") => {
+            let ct = req
+                .headers()
+                .iter()
+                .find(|h| h.field.equiv("Content-Type"))
+                .map(|h| h.value.as_str().to_string())
+                .unwrap_or_default();
+            let mut raw = Vec::new();
+            let _ = req.as_reader().read_to_end(&mut raw);
+            let (wav, language) = extract_audio_payload(&ct, &raw);
+            if wav.is_empty() {
+                (400, json!({ "error": { "message": "Nessun file audio ricevuto" } }))
+            } else {
+                let mut workers = state.workers.lock().unwrap();
+                match workers.proxy_transcribe(&wav, language.as_deref(), &state.manifest) {
+                    Ok(v) => (200, v),
+                    Err((code, msg)) => (code, json!({ "error": { "message": msg } })),
+                }
+            }
+        }
+        _ => (404, json!({ "error": "Endpoint non trovato" })),
+    };
+
+    let text = serde_json::to_string(&result.1).unwrap_or_else(|_| "{}".into());
+    let mut response = Response::from_string(text).with_status_code(StatusCode(result.0));
+    if let Ok(h) = Header::from_bytes(&b"Content-Type"[..], &b"application/json; charset=utf-8"[..]) {
+        response.add_header(h);
+    }
+    let _ = req.respond(response);
+}
+
+fn start_profile_download(state: Arc<AppState>, profile_id: String) -> (u16, Value) {
+    let resolved = if profile_id == "auto" {
+        state.hardware_now().recommended_profile
+    } else {
+        profile_id
+    };
+    let Some(profile) = state.manifest.profile(&resolved).cloned() else {
+        return (400, json!({ "error": format!("Profilo non valido: {resolved}") }));
+    };
+    if state.downloading.swap(true, Ordering::SeqCst) {
+        return (202, json!({ "ok": true, "already_running": true }));
+    }
+
+    *state.selected_profile.lock().unwrap() = resolved.clone();
+    let hw = state.hardware_now();
+    let st = Arc::clone(&state);
+    thread::spawn(move || {
+        let mut tasks: Vec<(String, String, PathBuf, String, bool, u64, Option<PathBuf>)> = Vec::new();
+        let models_dir = st.data_dir.join("models");
+        let runtimes_dir = st.data_dir.join("runtimes");
+
+        if let Some(stt) = st.manifest.model(&profile.stt_model) {
+            tasks.push((
+                stt.display_name.clone(),
+                stt.url.clone(),
+                models_dir.join(&stt.filename),
+                stt.sha256.clone(),
+                stt.verify_hf_etag,
+                stt.size_bytes,
+                None,
+            ));
+        }
+        if let Some(llm) = st.manifest.model(&profile.llm_model) {
+            tasks.push((
+                llm.display_name.clone(),
+                llm.url.clone(),
+                models_dir.join(&llm.filename),
+                llm.sha256.clone(),
+                llm.verify_hf_etag,
+                llm.size_bytes,
+                None,
+            ));
+        }
+        for engine in ["llama.cpp", "whisper.cpp"] {
+            if let Some((_rt, target)) = st.manifest.runtime_target(engine, &hw.os, &hw.arch, &hw.accelerator) {
+                let zip_dest = runtimes_dir.join(format!("{engine}.zip"));
+                let extract_dir = runtimes_dir.join(engine);
+                tasks.push((
+                    format!("{engine} ({})", hw.accelerator),
+                    target.url.clone(),
+                    zip_dest,
+                    target.sha256.clone(),
+                    false,
+                    0,
+                    Some(extract_dir),
+                ));
+            }
+        }
+
+        let count = tasks.len();
+        {
+            let mut p = st.download.lock().unwrap();
+            *p = DownloadProgress {
+                stage: "downloading".into(),
+                profile_id: Some(profile.id.clone()),
+                item_count: count,
+                ..Default::default()
+            };
+        }
+
+        let mut failed: Option<String> = None;
+        for (idx, (label, url, dest, sha, verify_etag, size, extract_to)) in tasks.into_iter().enumerate() {
+            {
+                let mut p = st.download.lock().unwrap();
+                p.item_index = idx + 1;
+                p.current_item = Some(label.clone());
+            }
+            if let Err(e) = downloader::download_file(&url, &dest, &sha, verify_etag, size, &label, &st.download) {
+                failed = Some(e);
+                break;
+            }
+            if let Some(dir) = extract_to {
+                {
+                    let mut p = st.download.lock().unwrap();
+                    p.stage = "extracting".into();
+                }
+                if let Err(e) = downloader::extract_zip(&dest, &dir) {
+                    failed = Some(e);
+                    break;
+                }
+            }
+        }
+
+        {
+            let mut p = st.download.lock().unwrap();
+            if let Some(err) = failed {
+                p.stage = "failed".into();
+                p.error = Some(err);
+            } else {
+                p.stage = "ready".into();
+                p.percent = 100.0;
+                p.error = None;
+            }
+        }
+        st.downloading.store(false, Ordering::SeqCst);
+    });
+
+    (202, json!({ "ok": true, "profile": resolved }))
+}
+
+fn read_json(req: &mut Request) -> Value {
+    let mut s = String::new();
+    let _ = req.as_reader().read_to_string(&mut s);
+    serde_json::from_str(&s).unwrap_or_else(|_| json!({}))
+}
+
+pub fn extract_audio_payload(content_type: &str, body: &[u8]) -> (Vec<u8>, Option<String>) {
+    let Some(boundary) = content_type
+        .split(';')
+        .map(str::trim)
+        .find_map(|p| p.strip_prefix("boundary="))
+        .map(|b| b.trim_matches('"'))
+    else {
+        return (body.to_vec(), None);
+    };
+
+    let marker = format!("--{boundary}").into_bytes();
+    let mut wav = Vec::new();
+    let mut language = None;
+
+    let mut pos = 0usize;
+    while let Some(start) = find_subslice(&body[pos..], &marker) {
+        let part_start = pos + start + marker.len();
+        if part_start + 2 > body.len() || &body[part_start..part_start + 2] == b"--" {
+            break;
+        }
+        let header_start = if body[part_start..].starts_with(b"\r\n") {
+            part_start + 2
+        } else {
+            part_start
+        };
+        let Some(next) = find_subslice(&body[header_start..], &marker) else {
+            break;
+        };
+        let part = &body[header_start..header_start + next];
+        let part = part.strip_suffix(b"\r\n").unwrap_or(part);
+        if let Some(sep) = find_subslice(part, b"\r\n\r\n") {
+            let headers = String::from_utf8_lossy(&part[..sep]);
+            let data = &part[sep + 4..];
+            if headers.contains("name=\"file\"") {
+                wav = data.to_vec();
+            } else if headers.contains("name=\"language\"") {
+                let lang = String::from_utf8_lossy(data).trim().to_string();
+                if !lang.is_empty() {
+                    language = Some(lang);
+                }
+            }
+        }
+        pos = header_start + next;
+    }
+
+    (wav, language)
+}
+
+fn find_subslice(haystack: &[u8], needle: &[u8]) -> Option<usize> {
+    if needle.is_empty() || needle.len() > haystack.len() {
+        return None;
+    }
+    haystack.windows(needle.len()).position(|w| w == needle)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn parses_multipart_audio_and_language() {
+        let body = concat!(
+            "--TESTB\r\n",
+            "Content-Disposition: form-data; name=\"language\"\r\n\r\n",
+            "it\r\n",
+            "--TESTB\r\n",
+            "Content-Disposition: form-data; name=\"file\"; filename=\"a.wav\"\r\n",
+            "Content-Type: audio/wav\r\n\r\n",
+            "RIFFDATA\r\n",
+            "--TESTB--\r\n"
+        );
+        let (wav, lang) = extract_audio_payload("multipart/form-data; boundary=TESTB", body.as_bytes());
+        assert_eq!(wav, b"RIFFDATA");
+        assert_eq!(lang.as_deref(), Some("it"));
+    }
+
+    #[test]
+    fn status_contains_profiles_and_hardware() {
+        let dir = std::env::temp_dir().join(format!("katydid-srv-{}", std::process::id()));
+        let state = AppState::new(dir.clone(), false);
+        let st = state.status_json();
+        assert_eq!(st["service"], "katydid-sidecar");
+        assert_eq!(st["profiles"].as_array().unwrap().len(), 3);
+        assert!(st["hardware"]["total_ram_mb"].as_u64().unwrap() > 0);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+}

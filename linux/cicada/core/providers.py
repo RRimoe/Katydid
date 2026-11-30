@@ -61,9 +61,15 @@ ZENMUX = Provider(
     voice_models=(Model("google/gemini-3.8-flash-tts", "效果和价格最均衡"), Model("google/gemini-3.8-flash-lite-tts", "更省")),
     voices=GEMINI_VOICES)
 
+LOCAL = Provider(
+    "katydid-local", "Katydid Locale", "http://127.0.0.1:18765/v1/", None,
+    text_models=(Model("qwen3.5-4b-q4_k_m"), Model("ministral-3-3b-q4_k_m"), Model("qwen3.5-9b-q4_k_m"), Model("gemma-4-e4b-q4_k_m")),
+    hear_models=(Model("whisper-large-v3-turbo-q5_0"), Model("parakeet-tdt-0.6b-v3"), Model("whisper-large-v3-turbo-q8_0")),
+    spacing=0.05)
+
 CUSTOM = Provider("custom", "其他（兼容 OpenAI）", None, None)
 
-ALL = (LING, OPENROUTER, ZENMUX, CUSTOM)
+ALL = (LOCAL, LING, OPENROUTER, ZENMUX, CUSTOM)
 
 
 def named(raw: str) -> Provider:

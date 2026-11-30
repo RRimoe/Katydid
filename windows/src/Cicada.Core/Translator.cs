@@ -52,8 +52,16 @@ public sealed class Translator(LingClient ling, HttpMessageHandler? google = nul
     public async Task<Heard?> Hear(byte[] wav, string target, string? hint, Priority priority = Priority.Translate, CancellationToken cancel = default)
     {
         var seconds = Math.Max(0, wav.Length - 44) / 32000.0;
-        var prompt = HearPrompt(target, hint, Glossary());
         var config = ling.Config;
+        if (ling.Transcribes)
+        {
+            var t = await ling.Transcribe(wav, hint, cancel);
+            if (t is null || IsNoise(t.Value.Text, seconds)) return null;
+            var lang = Languages.Normalize(t.Value.Language, hint ?? "en");
+            string? translated = Languages.Same(lang, target) ? t.Value.Text : await Translate(t.Value.Text, lang, target, Kind.Sentence, priority);
+            return new Heard(lang, t.Value.Text, translated);
+        }
+        var prompt = HearPrompt(target, hint, Glossary());
         var reply = await ling.Chat(prompt, HearInstruction(target), priority, maxTokens: HearTokens(seconds), timeout: HearTimeout(config),
                                     model: config.HearModel, audio: wav, cancel: cancel);
         return ParseHeard(reply, target, hint, seconds);

@@ -167,10 +167,13 @@ public sealed class LingClient
     public string? CurrentKey()
     {
         var c = Config;
+        if (c.IsLocalEngine) return "";
         var k = key.Read();
         if (k is null && c.Provider.Id == "custom" && c.Base is { } b && AIProvider.IsNearby(b)) return "";
         return k;
     }
+
+    public bool Transcribes => Config.IsLocalEngine;
 
     public bool HasKey => CurrentKey() is not null;
 
@@ -251,6 +254,20 @@ public sealed class LingClient
             if (f.Why == AICheck.Reason.Busy) r.Busy(f.Step); else r.Fail(f.Step, f.Why, f.Code);
         }
         var t = DateTime.UtcNow;
+        if (c.IsLocalEngine)
+        {
+            try
+            {
+                var healthJson = await GetText("katydid/health", k);
+                if (healthJson is null) { r.Fail(AICheck.StepId.Reach, AICheck.Reason.Unreachable, reached: false); return; }
+                r.Pass(AICheck.StepId.Reach, Since(t));
+                r.Pass(AICheck.StepId.Key, 0);
+                r.Pass(AICheck.StepId.Text, Since(t));
+                r.Pass(AICheck.StepId.Hear, Since(t));
+            }
+            catch (Exception) { r.Fail(AICheck.StepId.Reach, AICheck.Reason.Unreachable, reached: false); }
+            return;
+        }
         try
         {
             if (c.IsLing) await Chat("Reply with OK.", "Reply.", Priority.Speak, maxTokens: 5, timeout: 10, model: "Ling-3.0-tiny");
@@ -595,6 +612,38 @@ public sealed class LingClient
         value?.Delta is { } d ? Math.Max(0, d.TotalSeconds)
         : value?.Date is { } at ? Math.Max(0, (at - now).TotalSeconds)
         : null;
+
+    public async Task<(string Text, string? Language)?> Transcribe(byte[] wav, string? language = null, CancellationToken cancel = default)
+    {
+        var c = Config;
+        var b = c.HearBase ?? c.Base ?? throw new LingException(LingException.Kind.NoKey);
+        var k = CurrentKey() ?? throw new LingException(LingException.Kind.NoKey);
+        await Acquire(GateFor(b), Priority.Translate, c.Provider.Spacing, cancel);
+        var started = DateTime.UtcNow;
+        using var form = new MultipartFormDataContent();
+        var audio = new ByteArrayContent(wav);
+        audio.Headers.ContentType = new MediaTypeHeaderValue("audio/wav");
+        form.Add(audio, "file", "audio.wav");
+        if (c.HearModel.Length > 0) form.Add(new StringContent(c.HearModel), "model");
+        if (!string.IsNullOrWhiteSpace(language) && language != "auto") form.Add(new StringContent(language), "language");
+        using var req = new HttpRequestMessage(HttpMethod.Post, new Uri(new Uri(b), "audio/transcriptions")) { Content = form };
+        if (k.Length > 0) req.Headers.Authorization = new AuthenticationHeaderValue("Bearer", k);
+        using var cts = CancellationTokenSource.CreateLinkedTokenSource(cancel);
+        cts.CancelAfter(TimeSpan.FromSeconds(25));
+        HttpResponseMessage res;
+        try { res = await http.SendAsync(req, cts.Token); }
+        catch (OperationCanceledException) when (!cancel.IsCancellationRequested) { throw new LingException(LingException.Kind.Timeout); }
+        catch (HttpRequestException) { throw new LingException(LingException.Kind.Network); }
+        var body = await res.Content.ReadAsStringAsync(cancel);
+        if (!res.IsSuccessStatusCode) throw new LingException(LingException.Kind.Http, (int)res.StatusCode);
+        JsonNode? root;
+        try { root = JsonNode.Parse(body); } catch (JsonException) { throw new LingException(LingException.Kind.Parse); }
+        var text = Str(root?["text"])?.Trim() ?? "";
+        var lang = Str(root?["language"])?.Trim();
+        Log.Debug($"ai {c.Provider.Id}: transcribe ok {(int)(DateTime.UtcNow - started).TotalMilliseconds} ms chars={text.Length}");
+        if (text.Length == 0) return null;
+        return (text, string.IsNullOrEmpty(lang) ? null : lang);
+    }
 
     public async IAsyncEnumerable<byte[]> Speech(string text, string? voice, string? languageId = null,
         (string Audio, string Text)? reference = null,

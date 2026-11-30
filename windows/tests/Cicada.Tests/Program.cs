@@ -1095,6 +1095,16 @@ static class Tests
             Check(Languages.Targets.Any(l => l.Code == "it" && l.Name == "Italiano"), "Italian in Targets");
             Check(VoiceCatalog.Sample("it").Contains("Grazie"), "Italian voice sample");
             Check(VoiceCloneCheck.Passage("it").Contains("Ciao a tutti"), "Italian voice clone passage");
+            var localSettings = new AppSettings { AiProvider = AIProvider.Local.Id, LocalProfile = "balanced" };
+            var localCfg = localSettings.AIConfig();
+            Check(localCfg.IsLocalEngine, "local provider recognized");
+            Equal("http://127.0.0.1:18765/v1/", localCfg.Base, "sidecar base url");
+            Equal("qwen3.5-4b-q4_k_m", localCfg.TextModel, "balanced llm model");
+            Equal("whisper-large-v3-turbo-q5_0", localCfg.HearModel, "balanced stt model");
+            Check(localSettings.GoogleOff, "local offline mode keeps Google off");
+            var localLing = new LingClient(new AIKey(new PlainProtector()), config: () => localCfg);
+            Check(localLing.HasKey, "local engine requires no API key");
+            Check(localLing.Transcribes, "local engine uses audio/transcriptions");
             var p = Strings.ParsePlurals("<?xml version=\"1.0\"?>\n<!DOCTYPE plist>\n<plist version=\"1.0\"><dict><key>a &amp; b</key><dict>" +
                 "<key>NSStringLocalizedFormatKey</key><string>%#@x@ &lt;</string><key>x</key><dict><key>one</key><string>%lld y</string>" +
                 "<key>other</key><string>%lld ys</string></dict></dict></dict></plist>");

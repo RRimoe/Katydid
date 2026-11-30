@@ -57,6 +57,7 @@ sealed class Controller
     public readonly FolderExporter FolderExport;
     public readonly ShareClient Sharing = new(new DpapiProtector(), "windows", Version);
     public readonly VoiceReference OwnVoice = new(new DpapiProtector());
+    public readonly SidecarClient Sidecar;
     public string? SilentLang;
     public bool Background { get; init; }
     Onboarding? onboarding;
@@ -101,6 +102,8 @@ sealed class Controller
         var ui = Settings.UiLanguage == "system" ? null : Settings.UiLanguage;
         Strings.Load(Bundled.Strings, ui);
         Key = new AIKey(new DpapiProtector(), service: () => Settings.AiProvider);
+        Sidecar = new SidecarClient(Settings.SidecarPort);
+        Sidecar.Changed += Changed;
         Ling = new LingClient(Key, config: Settings.AIConfig) { ProxyHint = () => ProxyProbe.Hint(WinProxy.SystemOn) };
         Ling.Changed += Changed;
         SpeakerLabels.Voices = Settings.SpeakerVoices;
@@ -136,7 +139,11 @@ sealed class Controller
         };
         FolderExport.Changed += () => { Changed(); Dispatch.BeginInvoke(() => settingsWindow?.ExportChanged()); };
         Store.Saved += id => Dispatch.BeginInvoke(() => FolderExport.Saved(id));
-        Notes.FinalDone += id => Dispatch.BeginInvoke(() => FolderExport.Settled(id));
+        Notes.FinalDone += id => Dispatch.BeginInvoke(() =>
+        {
+            FolderExport.Settled(id);
+            if (!Listen.Listening && Settings.AiProvider == AIProvider.Local.Id) _ = UnloadSidecarAsync();
+        });
         Updates = new UpdateChecker(Settings.UpdateLastChecked, at => Dispatch.BeginInvoke(() => { Settings.UpdateLastChecked = at; Settings.Save(); })) { Current = Version };
         Updates.Changed += UpdatesChanged;
     }
@@ -171,6 +178,7 @@ sealed class Controller
         watch.Start();
         if (AutoStart.Enabled) AutoStart.Refresh();
         if (!Background || !Settings.Onboarded) ShowRecords();
+        if (Settings.AiProvider == AIProvider.Local.Id) _ = EnsureSidecarAsync();
         if (!Settings.Onboarded)
         {
             var later = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(500) };
@@ -560,6 +568,7 @@ sealed class Controller
     {
         if (Listen.Listening) return;
         if (!Ling.HasKey) { ShowOnboarding(0); return; }
+        if (Settings.AiProvider == AIProvider.Local.Id) _ = LoadSidecarForCallAsync();
         Watch(source);
         AutoEnded = false;
         Ending = null;
@@ -594,6 +603,56 @@ sealed class Controller
         Changed();
         NotifyUpdate();
         if (id is not null) _ = TellWhenNotesReady(id);
+        if (Settings.AiProvider == AIProvider.Local.Id && (id is null || !Notes.Settling(id))) _ = UnloadSidecarAsync();
+    }
+
+    public async Task EnsureSidecarAsync()
+    {
+        if (await Sidecar.EnsureRunningAsync()) await Ling.Check();
+    }
+
+    public async Task SelectLocalProfileAsync(string profile)
+    {
+        Settings.LocalProfile = profile;
+        Settings.Save();
+        await Sidecar.EnsureRunningAsync();
+        await Sidecar.SelectProfileAsync(profile);
+        Ling.KeyChanged();
+        await Ling.Check();
+    }
+
+    public async Task DownloadLocalProfileAsync(string profile)
+    {
+        Settings.LocalProfile = profile;
+        Settings.Save();
+        if (!await Sidecar.EnsureRunningAsync()) return;
+        await Sidecar.StartDownloadAsync(profile);
+        while (Sidecar.Status?.Download.Stage is "downloading" or "verifying" or "extracting")
+        {
+            await Task.Delay(600);
+            await Sidecar.RefreshStatusAsync();
+        }
+        Ling.KeyChanged();
+        await Ling.Check();
+    }
+
+    public async Task LoadSidecarForCallAsync()
+    {
+        if (!await Sidecar.EnsureRunningAsync()) return;
+        var (ok, guard, err) = await Sidecar.LoadForMeetingAsync(Settings.LocalProfile);
+        if (ok && guard is { Downgraded: true, Reason: { Length: > 0 } reason })
+            _ = Dispatch.BeginInvoke(() => Toast(L("防交换内存保护"), reason));
+        else if (!ok && err is { Length: > 0 })
+            Log.Debug($"sidecar: load failed ({err})");
+    }
+
+    public async Task UnloadSidecarAsync()
+    {
+        if (Sidecar.Status?.WorkersRunning == true)
+        {
+            await Sidecar.UnloadAfterMeetingAsync();
+            Log.Debug("sidecar: released RAM/VRAM after call");
+        }
     }
 
     // MARK: 结束会议
@@ -1245,6 +1304,7 @@ sealed class Controller
     {
         if (Listen.Listening) await StopListening();
         else await stopping;
+        await Sidecar.ShutdownAsync();
         Store.Flush();
         hotkey?.Dispose();
         talk?.Dispose();

@@ -47,12 +47,13 @@ sealed class Onboarding : Window
         meter.Tick += (_, _) => { if (step == 1) Meter(); };
         app.Speak.Changed += SpeakChanged;
         app.Ling.Changed += LingChanged;
-        Closed += (_, _) => { StopTap(); app.Speak.Changed -= SpeakChanged; app.Ling.Changed -= LingChanged; LeaveSpeak(keep: false); };
+        app.Sidecar.Changed += LingChanged;
+        Closed += (_, _) => { StopTap(); app.Speak.Changed -= SpeakChanged; app.Ling.Changed -= LingChanged; app.Sidecar.Changed -= LingChanged; LeaveSpeak(keep: false); };
         System.Windows.Automation.AutomationProperties.SetName(keyBox, L("API key"));
         System.Windows.Automation.AutomationProperties.SetName(keyText, L("API key"));
         keyBox.PasswordChanged += (_, _) => { if (keyText.Text != keyBox.Password) keyText.Text = keyBox.Password; };
         keyText.TextChanged += (_, _) => { if (keyBox.Password != keyText.Text) keyBox.Password = keyText.Text; };
-        step = app.Ling.HasKey ? 1 : 0;
+        step = app.Ling.HasKey && !LocalMode ? 1 : 0;
         badgeStep = installed ? step : -1;
         Render();
     }
@@ -90,7 +91,7 @@ sealed class Onboarding : Window
     {
         if (shownProvider != app.Settings.AiProvider) { shownProvider = app.Settings.AiProvider; keyBox.Clear(); keyStatus.Content = null; hinting = false; }
         stepper.Content = Stepper();
-        page.Content = step switch { 0 => Other ? OtherStep() : KeyStep(), 1 => AudioStep(), 2 => SampleStep(), 3 => SpeakStep(), _ => DoneStep() };
+        page.Content = step switch { 0 => LocalMode ? LocalStep() : Other ? OtherStep() : KeyStep(), 1 => AudioStep(), 2 => SampleStep(), 3 => SpeakStep(), _ => DoneStep() };
         footer.Content = Footer();
     }
 
@@ -102,7 +103,7 @@ sealed class Onboarding : Window
         logo.Margin = new Thickness(0, 0, 14, 0); logo.VerticalAlignment = VerticalAlignment.Top;
         grid.Children.Add(logo);
         if (step >= Steps) return grid;
-        string[] names = [Other ? L("接 AI 服务") : L("接 Ling"), L("听声音"), L("看效果"), L("同声传译")];
+        string[] names = [LocalMode ? L("本机 AI") : Other ? L("接 AI 服务") : L("接 Ling"), L("听声音"), L("看效果"), L("同声传译")];
         for (int i = 0; i < names.Length; i++) grid.ColumnDefinitions.Add(new ColumnDefinition());
         for (int i = 0; i < names.Length; i++)
         {
@@ -185,21 +186,30 @@ sealed class Onboarding : Window
         back.MinWidth = 0; back.HorizontalAlignment = HorizontalAlignment.Left; back.Padding = new Thickness(0);
         ((TextBlock)((StackPanel)back.Content).Children[0]).Foreground = Palette.Secondary;
         UIElement left = back;
-        if (step == 0 && Other)
+        if (step == 0 && LocalMode)
         {
-            var ling = Ui.LinkText(L("‹ 还是用 Ling"), () => Switch("ling"));
-            ling.Foreground = Palette.Secondary;
-            left = Ui.Row(16, ling, Ui.Row(8, Ui.Icon(Icons.Lock, 14, Palette.Secondary), Ui.Text(LF("仅保存在本机当前账户下，仅发送至 %@", app.Ling.Config.Name), 13, Palette.Secondary, wrap: false)));
+            var cloud = Ui.LinkText(L("改用云端服务 ›"), () => Switch("ling"));
+            cloud.Foreground = Palette.Secondary;
+            left = Ui.Row(16, Ui.Row(8, Ui.Icon(Icons.Shield, 14, Palette.Secondary), Ui.Text(L("100% 本机离线，无需 API key"), 13, Palette.Secondary, wrap: false)), cloud);
+        }
+        else if (step == 0 && Other)
+        {
+            var local = Ui.LinkText(L("‹ 回到本机 AI"), () => Switch(AIProvider.Local.Id));
+            local.Foreground = Palette.Secondary;
+            left = Ui.Row(16, local, Ui.Row(8, Ui.Icon(Icons.Lock, 14, Palette.Secondary), Ui.Text(LF("仅保存在本机当前账户下，仅发送至 %@", app.Ling.Config.Name), 13, Palette.Secondary, wrap: false)));
         }
         else if (step == 0)
         {
+            var local = Ui.LinkText(L("‹ 回到本机 AI"), () => Switch(AIProvider.Local.Id));
+            local.Foreground = Palette.Secondary;
             var other = Ui.LinkText(L("用不了 Ling？"), () => Switch("openrouter"));
             other.Foreground = Palette.Secondary;
-            left = Ui.Row(16, Ui.Row(8, Ui.Icon(Icons.Lock, 14, Palette.Secondary), Ui.Text(L("key 加密存在这台电脑上，只发给 Ling"), 13, Palette.Secondary, wrap: false)), other);
+            left = Ui.Row(16, local, other);
         }
         var next = step switch
         {
-            0 => Ui.Button(L("继续"), () => _ = SaveKey(), Ui.Kind.Primary, Icons.Arrow, height: 44, iconAfter: true),
+            0 => LocalMode ? Ui.Button(L("继续"), () => Go(1), Ui.Kind.Primary, Icons.Arrow, height: 44, iconAfter: true)
+                : Ui.Button(L("继续"), () => _ = SaveKey(), Ui.Kind.Primary, Icons.Arrow, height: 44, iconAfter: true),
             1 => Ui.Button(L("继续"), () => Go(2), peak >= 0.01 ? Ui.Kind.Primary : Ui.Kind.Standard, Icons.Arrow, height: 44, iconAfter: true),
             < Steps => Ui.Button(L("继续"), () => Go(step + 1), Ui.Kind.Primary, Icons.Arrow, height: 44, iconAfter: true),
             _ => Ui.Button(L("开始用"), () => Go(Steps + 1), Ui.Kind.Primary, height: 44),
@@ -256,7 +266,62 @@ sealed class Onboarding : Window
 
     // MARK: 1 · 用其他服务 (OnboardingKey.swift › otherEntry)
 
-    bool Other => app.Settings.AiProvider != "ling";
+    bool LocalMode => app.Settings.AiProvider == AIProvider.Local.Id;
+    bool Other => app.Settings.AiProvider != "ling" && !LocalMode;
+
+    FrameworkElement LocalStep()
+    {
+        var st = app.Sidecar.Status;
+        var rows = new StackPanel();
+        if (st is null)
+        {
+            rows.Children.Add(Ui.Text(L("正在检测这台电脑的 CPU / GPU 加速…"), 14, Palette.Secondary));
+            var start = Ui.Button(L("启动引擎"), () => _ = app.EnsureSidecarAsync(), Ui.Kind.Primary, height: 36);
+            start.Margin = new Thickness(0, 14, 0, 0); start.HorizontalAlignment = HorizontalAlignment.Left;
+            rows.Children.Add(start);
+        }
+        else
+        {
+            var hw = st.Hardware;
+            var hwDesc = hw.GpuName is { Length: > 0 } g
+                ? $"{g} ({hw.Accelerator.ToUpperInvariant()} · {hw.TotalVramMb / 1024.0:0.0} GB VRAM) · RAM {hw.TotalRamMb / 1024.0:0.0} GB"
+                : $"{hw.Accelerator.ToUpperInvariant()} · {hw.CpuCores} core · RAM {hw.TotalRamMb / 1024.0:0.0} GB";
+            var hwLine = Ui.Text(hwDesc, 13, Palette.Secondary);
+            hwLine.Margin = new Thickness(0, 0, 0, 12);
+            rows.Children.Add(hwLine);
+
+            var isEn = Strings.Language == "en";
+            var dl = st.Download;
+            var busy = dl.Stage is "downloading" or "verifying" or "extracting";
+            for (int i = 0; i < st.Profiles.Length; i++)
+            {
+                var pr = st.Profiles[i];
+                if (i > 0) rows.Children.Add(Divider(12));
+                var title = (isEn ? pr.NameEn : pr.Name) + " · " + (isEn ? pr.HardwareHintEn : pr.HardwareHint)
+                    + (pr.Recommended ? " · " + L("推荐") : "");
+                var desc = isEn ? pr.DescriptionEn : pr.Description;
+                FrameworkElement action = pr.Installed && pr.Selected
+                    ? Tick(L("已就绪"))
+                    : pr.Installed
+                        ? Ui.Button(L("切换"), () => _ = app.SelectLocalProfileAsync(pr.Id), height: 34)
+                        : Ui.Button(L("下载并使用"), () => _ = app.DownloadLocalProfileAsync(pr.Id), pr.Recommended ? Ui.Kind.Primary : Ui.Kind.Standard, height: 34);
+                if (action is Button b) b.IsEnabled = !busy;
+                rows.Children.Add(Numbered(Disc(i + 1, pr.Installed && pr.Selected), title, desc, action));
+            }
+            if (busy || dl.Stage == "failed")
+            {
+                var msg = dl.Stage == "failed" ? (dl.Error ?? L("下载失败"))
+                    : LF("正在下载 %@（%lld/%lld · %lld%%）", dl.CurrentItem ?? "", dl.ItemIndex, Math.Max(1, dl.ItemCount), (long)Math.Round(dl.Percent));
+                var bar = new ProgressBar { Minimum = 0, Maximum = 100, Value = Math.Clamp(dl.Percent, 0, 100), Height = 6, Foreground = Palette.Ink, Background = Palette.Line, BorderThickness = new Thickness(0) };
+                bar.Margin = new Thickness(0, 10, 0, 0);
+                var note = Ui.Text(msg, 13, dl.Stage == "failed" ? Palette.Danger : Palette.Secondary);
+                note.Margin = new Thickness(0, 12, 0, 0);
+                rows.Children.Add(note);
+                rows.Children.Add(bar);
+            }
+        }
+        return Page(L("选择本机 AI 档位"), L("一键下载并自动配置 Whisper / Parakeet 与本地大模型，全程无需 API Key。"), StepCard(rows));
+    }
     static readonly string[] Others = ["openrouter", "zenmux"];
 
     void Switch(string provider)

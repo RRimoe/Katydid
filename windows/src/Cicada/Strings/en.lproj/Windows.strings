@@ -369,3 +369,34 @@
 "已停止记录；插好麦克风后再开始听。" = "Stopped recording. Plug the microphone back in, then start listening.";
 "听不到电脑的声音了" = "Can't hear the PC's audio anymore";
 "已停止记录；稍后再开始听，或重启电脑后再试。" = "Stopped recording. Start listening again in a moment, or restart the PC and try again.";
+
+/* Katydid Local Sidecar */
+"Katydid Locale" = "Katydid Local";
+"防交换内存保护" = "Anti-Swap Memory Guard";
+"零配置本机 AI 引擎：自动检测硬件、下载模型并在会议结束后释放全部内存。" = "Zero-config local AI engine: auto-detects hardware, downloads models and releases all memory after meetings.";
+"本机 AI 引擎尚未启动" = "Local AI engine is not running yet";
+"本机 AI 引擎" = "Local AI engine";
+"启动引擎" = "Start engine";
+"运行中" = "Running";
+"待机 · 0 VRAM" = "Idle · 0 VRAM";
+"自动硬件加速" = "Auto hardware acceleration";
+"正在校验 SHA-256：%@" = "Verifying SHA-256: %@";
+"正在解压引擎：%@" = "Extracting runtime: %@";
+"正在下载 %@（%lld/%lld · %lld%%）" = "Downloading %@ (%lld/%lld · %lld%%)";
+"一键硬件配置" = "1-Click hardware profiles";
+"下载并使用" = "Download & use";
+"内存与隐私" = "Memory & privacy";
+"立即释放内存" = "Release RAM/VRAM";
+"预热加载" = "Load now";
+"开会时自动加载模型，结束后立即释放全部 RAM 和 VRAM。" = "Automatically loads models when a call starts and releases all RAM and VRAM when it ends.";
+"动态内存管理（防交换）" = "Dynamic memory management (Anti-Swap)";
+"100% 本机离线运行" = "100% local offline mode";
+"不经过 Google 或外部云端，所有声音和字幕只留在这台电脑上" = "No Google or external cloud: all audio, subtitles and notes stay on this PC";
+"无需 API Key、无需安装 Ollama 或 LM Studio。模型清单会自动从远端同步并保留离线缓存。" = "No API key, no Ollama or LM Studio needed. The model manifest syncs automatically with offline cache fallback.";
+"本机 AI" = "Local AI";
+"改用云端服务 ›" = "Use a cloud service ›";
+"100% 本机离线，无需 API key" = "100% local on this PC, no API key needed";
+"‹ 回到本机 AI" = "‹ Back to Local AI";
+"正在检测这台电脑的 CPU / GPU 加速…" = "Detecting CPU / GPU acceleration…";
+"选择本机 AI 档位" = "Choose your local AI profile";
+"一键下载并自动配置 Whisper / Parakeet 与本地大模型，全程无需 API Key。" = "One-click download and auto-setup for Whisper / Parakeet and local LLMs, with zero API keys.";
