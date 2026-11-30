@@ -75,7 +75,7 @@ class Token(unittest.TestCase):
             return io.BytesIO(b"{}")
 
         c = sidecar.SidecarClient(4321)
-        with mock.patch("urllib.request.urlopen", urlopen):
+        with mock.patch.object(sidecar._DIRECT, "open", urlopen):
             c.status()
             c.download_progress()
             c.select_profile("light")

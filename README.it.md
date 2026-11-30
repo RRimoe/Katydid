@@ -5,7 +5,7 @@
 <h1 align="center">Katydid</h1>
 
 <p align="center">
-  <strong>Sottotitoli live, note bilingue e interpretariato vocale simultaneo con AI 100% locale e zero configurazione.</strong><br>
+  <strong>Sottotitoli live, note bilingue e interpretariato vocale, con l'AI che gira sul tuo computer.</strong><br>
   Nessuna API Key. Nessun Ollama o LM Studio da installare. Nessun bot intrusivo nelle tue call.
 </p>
 
@@ -29,7 +29,7 @@
 
 **Katydid** è un fork in tema scuro, zero-config e local-first di [Cicada](https://github.com/wquguru/cicada), progettato per riunioni multilingue, call di lavoro e dirette streaming senza attrito. Cattura direttamente l'audio di sistema senza far entrare bot nella riunione, genera sottotitoli bilingue e note strutturate in tempo reale, distingue gli interlocutori in locale e traduce la tua voce nella call.
 
-Al posto di chiedere API Key, URL locali, porte o l'installazione manuale di software esterni come Ollama o LM Studio, Katydid integra un motore sidecar cross-platform in Rust (`katydid-sidecar`) che rileva automaticamente CPU/GPU, offre **3 profili hardware 1-Click**, verifica ogni modello con SHA-256 e libera il 100% di RAM e VRAM appena la chiamata termina.
+Al posto di chiedere API Key, URL locali, porte o l'installazione manuale di software esterni come Ollama o LM Studio, Katydid integra un motore sidecar cross-platform in Rust (`katydid-sidecar`) che rileva automaticamente CPU/GPU, offre **3 profili hardware 1-Click**, scarica i modelli che servono al profilo scelto e li rimuove dalla memoria appena la chiamata termina.
 
 <p align="center">
   <img src="docs/screenshot-main.png" width="860" alt="Interfaccia scura di Katydid con note di riunione strutturate, conclusioni, attività e argomenti">
@@ -42,12 +42,12 @@ Al posto di chiedere API Key, URL locali, porte o l'installazione manuale di sof
 - **AI Locale Zero-Config**: nessuna API Key, nessun indirizzo manuale, nessun tool esterno da configurare. Apri Katydid, scegli un profilo e inizia ad ascoltare.
 - **3 Profili Hardware 1-Click**: accoppiate leggere e pre-tarate di Trascrizione (STT) + Traduzione/Note (LLM) per laptop solo CPU, GPU da 8 GB / Apple Silicon e GPU da 12 GB+.
 - **Auto-rilevamento Accelerazione Hardware**: seleziona automaticamente **CUDA** (NVIDIA), **Metal** (Apple Silicon), **Vulkan** o **CPU AVX2** all'avvio.
-- **Gestione Dinamica della Memoria (Anti-Swap)**: controlla RAM e VRAM libere prima di ogni call, scala automaticamente su un profilo più leggero se la memoria scarseggia e rilascia tutta la memoria appena chiudi la riunione.
-- **Modalità 100% Locale Offline**: audio, trascrizioni, impronte vocali e note restano solo sul tuo computer — zero traffico verso Google o servizi cloud esterni quando la modalità offline è attiva.
-- **VAD integrato e Prompt blindati**: il filtro Voice Activity Detection taglia i silenzi prima della trascrizione; context window ridotte (`2048`/`4096`), Flash Attention e system prompt per traduzione simultanea sono già pre-impostati.
+- **Gestione Dinamica della Memoria (Anti-Swap)**: controlla RAM e VRAM libere prima di ogni call, scala automaticamente su un profilo più leggero se la memoria scarseggia e rimuove i modelli dalla memoria quando chiudi la riunione.
+- **Modalità locale**: con il servizio AI locale di Katydid e il suo interruttore offline attivi (entrambi predefiniti), trascrizione, traduzione, note e voci girano sul tuo computer e Google Traduttore non viene mai chiamato. Registrazioni, archivio e impronte vocali restano solo sul tuo computer. Alcune cose vanno comunque online: vedi [Cosa va online](#cosa-va-online).
+- **VAD integrato e impostazioni pre-tarate**: il filtro Voice Activity Detection taglia i silenzi prima della trascrizione; context window ridotte (`2048`/`4096`), Flash Attention e prompt brevi per la traduzione sono già pre-impostati nel manifest.
 - **Tema Scuro Katydid & Interfaccia in Italiano**: interfaccia scura coerente su Windows, macOS e Linux, localizzata in **Italiano**, **Inglese**, **Cinese**, **Giapponese** e **Coreano**.
 - **Setup guidato del microfono virtuale**: installazione facoltativa di **VB-Cable** direttamente nell'installer Windows (con verifica SHA-256), microfono virtuale automatico PipeWire/PulseAudio su Linux e guida 1-Click per BlackHole 2ch su macOS.
-- **Manifest Remoto dei Modelli**: modelli consigliati, link Hugging Face quantizzati e prompt sono gestiti in [`sidecar/models-manifest.json`](sidecar/models-manifest.json) con cache locale offline di fallback.
+- **Manifest dei modelli**: modelli consigliati, link Hugging Face quantizzati e prompt sono gestiti in [`sidecar/models-manifest.json`](sidecar/models-manifest.json). All'avvio il sidecar scarica la versione aggiornata da questo repository e, se è offline, usa la copia in cache o quella inclusa.
 
 ---
 
@@ -62,7 +62,7 @@ flowchart LR
     SC -->|VAD + /v1/audio/transcriptions| STT["Motore STT<br/>Parakeet TDT 0.6B v3 / whisper.cpp"]
     SC -->|/v1/chat/completions| LLM["Motore LLM<br/>llama.cpp (Qwen 3.5 / Gemma 4 / Ministral 3)"]
     SC -->|/v1/audio/speech| TTS["Motore TTS Nativo<br/>Kokoro-82M (sherpa-onnx)"]
-    SC -->|Verifica SHA-256 / ETag| HF["Hugging Face & GitHub Releases<br/>+ models-manifest.json"]
+    SC -->|Download al primo uso| HF["Hugging Face & GitHub Releases<br/>+ models-manifest.json"]
 ```
 
 ---
@@ -70,7 +70,7 @@ flowchart LR
 ## Profili Hardware 1-Click e Stack AI Locale
 
 <p align="center">
-  <img src="docs/screenshot-local-ai.png" width="800" alt="Impostazioni AI locale zero-config di Katydid con auto-rilevamento hardware, 3 profili hardware 1-Click, gestione dinamica Anti-Swap e modalità 100% offline">
+  <img src="docs/screenshot-local-ai.png" width="800" alt="Impostazioni AI locale zero-config di Katydid con auto-rilevamento hardware, 3 profili hardware 1-Click, gestione dinamica Anti-Swap e interruttore offline">
 </p>
 
 | Profilo | Hardware Consigliato | Trascrizione Vocale (STT) | Traduzione & Note (LLM) | RAM Stimata | Ottimizzazioni Pre-configurate |
@@ -79,9 +79,23 @@ flowchart LR
 | **Bilanciato** (`balanced`) | GPU 8 GB / Apple Silicon | **Whisper Large v3 Turbo** (`Q5_0`) | **Qwen 3.5 4B** (`Q4_K_M`) | ~4,2 GB | `ctx 4096`, offload GPU completo, Flash Attention, VAD |
 | **Qualità Alta** (`high`) | GPU Dedicata 12 GB+ | **Whisper Large v3 Turbo** (`Q8_0`) | **Qwen 3.5 9B** (`Q4_K_M`) | ~7,8 GB | `ctx 4096`, offload GPU completo, Flash Attention, VAD |
 
-Nel manifest sono inoltre pre-configurati **Gemma 4 E4B** (`Q4_K_M`), **Ministral 3 8B** (`Q4_K_M`) e **Kokoro 82M Multilingual TTS** (`kokoro-multi-lang-v1_0`, voci naturali 24 kHz in italiano, inglese, spagnolo, francese, portoghese, giapponese e cinese tramite `sherpa-onnx-offline-tts`). Tutti i pesi e i runtime (`llama.cpp`, `whisper.cpp`, `sherpa-onnx`) vengono scaricati automaticamente da Hugging Face e GitHub Releases con supporto resume, barra di avanzamento e verifica SHA-256 / ETag Git-LFS.
+Nel manifest sono inoltre pre-configurati **Gemma 4 E4B** (`Q4_K_M`), **Ministral 3 8B** (`Q4_K_M`) e **Kokoro 82M Multilingual TTS** (`kokoro-multi-lang-v1_0`, voci naturali 24 kHz in italiano, inglese, spagnolo, francese, portoghese, giapponese e cinese tramite `sherpa-onnx-offline-tts`). Tutti i pesi e i runtime (`llama.cpp`, `whisper.cpp`, `sherpa-onnx`) vengono scaricati automaticamente da Hugging Face e GitHub Releases con supporto resume e barra di avanzamento. Ogni download viene verificato con uno SHA-256 prima dell'uso: quello fissato nel manifest, l'ETag di Hugging Face o il digest che GitHub pubblica per il file della release (o il file `.sha256` della release). Un runtime il cui hash non si può verificare non viene installato. Il manifest scaricato all'avvio può aggiornare i modelli da Hugging Face e GitHub Releases, ma mai i runtime.
 
 > **Vuoi comunque usare un servizio cloud o in rete locale?** In **Impostazioni › Servizio AI** puoi passare in qualsiasi momento a Ling, OpenRouter, ZenMux, OpenAI o qualsiasi server LAN compatibile OpenAI.
+
+---
+
+## Cosa va online
+
+In modalità locale (**Impostazioni › Servizio AI › Katydid AI locale** con **Modalità 100% locale offline** attiva, come da impostazione predefinita), trascrizione, traduzione, note e voci girano sul tuo computer tramite il sidecar su `127.0.0.1`. Katydid si collega comunque a Internet in questi casi:
+
+- **Download dei modelli**: quando scegli un profilo, il sidecar scarica modelli e runtime (`llama.cpp`, `whisper.cpp`, `sherpa-onnx`) da Hugging Face e GitHub Releases. Dopo funzionano offline.
+- **Manifest dei modelli**: a ogni avvio il sidecar scarica `sidecar/models-manifest.json` dal ramo `main` di questo repository su GitHub.
+- **Controllo aggiornamenti**: le app chiedono all'API di GitHub se ci sono nuove versioni di Katydid all'avvio e ogni qualche ora. Non viene inviato né audio né testo. Per ora non c'è un interruttore per disattivarlo.
+- **Azioni che avvii tu**: condividere il link di una riunione la carica sul server di condivisione (ancora quello di Cicada, `cicada.indaloop.app`); configurare il microfono virtuale scarica VB-Cable o BlackHole; i link nell'app si aprono nel browser.
+- **Su Mac**, macOS può scaricare da Apple i file di lingua per il riconoscimento vocale o la traduzione la prima volta che una lingua viene usata.
+
+Se disattivi l'interruttore offline, le frasi ancora incomplete e quelle che il modello locale non riesce a tradurre vanno a Google Traduttore (`translate.googleapis.com`). Se scegli un altro servizio AI (Ling, OpenRouter, ZenMux, OpenAI o un tuo server), audio e testo vanno a quel servizio.
 
 ---
 
@@ -114,10 +128,10 @@ cargo test --manifest-path sidecar/Cargo.toml
 
 ```bash
 dotnet build windows/src/Cicada/Cicada.csproj
-CICADA_DEV=1 ./windows/src/Cicada/bin/Debug/net10.0-windows10.0.19041.0/win-x64/Cicada.exe &
+CICADA_DEV=1 ./windows/src/Cicada/bin/Debug/net10.0-windows10.0.19041.0/win-x64/Katydid.exe &
 ```
 
-> `katydid-sidecar.exe` viene copiato automaticamente accanto a `Cicada.exe` e incorporato nell'installer single-file, così all'utente finale basta un solo eseguibile.
+> `katydid-sidecar.exe` viene copiato automaticamente accanto a `Katydid.exe` e incorporato nell'installer single-file, così all'utente finale basta un solo eseguibile.
 
 Per eseguire la suite di test Windows:
 
@@ -129,7 +143,7 @@ dotnet run --project windows/tests/Cicada.Tests/Cicada.Tests.csproj
 
 ```bash
 scripts/build.sh
-open build/Cicada.app
+open build/Katydid.app
 ```
 
 ### 4. Compila su Linux

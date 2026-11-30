@@ -32,7 +32,7 @@ enum Updater {
 
             let unpacked = work.appendingPathComponent("unpacked")
             try await run("/usr/bin/ditto", "-x", "-k", zip.path, unpacked.path)
-            let newApp = unpacked.appendingPathComponent("Cicada.app")
+            let newApp = unpacked.appendingPathComponent("Katydid.app")
             let info = Bundle(url: newApp)?.infoDictionary
             guard info?["CFBundleIdentifier"] as? String == Bundle.main.bundleIdentifier,
                   info?["CFBundleShortVersionString"] as? String == update.version else {

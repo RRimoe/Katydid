@@ -369,7 +369,10 @@ struct LocalAISettingsView: View {
                 }
             }
             SettingsRow(title: L("100% 本机离线运行"), detail: L("不经过 Google 或外部云端，所有声音和字幕只留在这台电脑上"), divider: false) {
-                Toggle("100% 本机离线运行", isOn: $settings.aiLocalOnly)
+                Toggle("100% 本机离线运行", isOn: Binding(get: { settings.aiLocalOnly }, set: {
+                    settings.aiLocalOnly = $0
+                    model.applyAIService()
+                }))
                     .toggleStyle(.switch).labelsHidden().controlSize(.small).tint(Palette.primary)
             }
         }

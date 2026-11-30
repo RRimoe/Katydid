@@ -1,3 +1,5 @@
+> **注意**：このファイルは上流プロジェクト [Cicada](https://github.com/wquguru/cicada) の説明で、参考として残しています。Katydid の説明ではありません。Katydid について（どの通信がネットに出るかを含む）は [README.md](README.md)（英語）または [README.it.md](README.it.md)（イタリア語）をご覧ください。
+
 <p align="center">
   <img src="docs/icon.png" width="128" height="128" alt="Cicada のアイコン">
 </p>

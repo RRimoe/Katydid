@@ -73,6 +73,7 @@ class Routes(unittest.TestCase):
     def test_gnome_ignores_and_other_modes(self):
         self.assertEqual("direct", proxy.route("http://127.0.0.1:11434/v1", {}, gnome()).kind)
         self.assertEqual("direct", proxy.route("https://localhost/", {}, gnome()).kind)
+        self.assertEqual("direct", proxy.route("http://127.0.0.1:18765/v1/", {"https_proxy": "http://10.0.2.2:7891", "http_proxy": "http://10.0.2.2:7891"}, gnome()).kind)
         self.assertEqual("direct", proxy.route("https://zenmux.ai/", {}, gnome(mode="auto")).kind)
         self.assertEqual("direct", proxy.route("https://zenmux.ai/", {}, gnome(mode="none")).kind)
         self.assertEqual("direct", proxy.route("file:///tmp/feed.json", {}, gnome()).kind)

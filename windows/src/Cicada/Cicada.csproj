@@ -7,7 +7,7 @@
     <SupportedOSPlatformVersion>10.0.19041.0</SupportedOSPlatformVersion>
     <UseWPF>true</UseWPF>
     <UseWindowsForms>true</UseWindowsForms>
-    <AssemblyName>Cicada</AssemblyName>
+    <AssemblyName>Katydid</AssemblyName>
     <RootNamespace>Cicada.App</RootNamespace>
     <ApplicationIcon>Assets/cicada.ico</ApplicationIcon>
     <ApplicationManifest>app.manifest</ApplicationManifest>
