@@ -36,7 +36,7 @@ _KOKORO = {
 
 def voices(code: str, config=None) -> list:
     if config is not None and not config.is_ling:
-        if config.provider.id == "katydid-local":
+        if getattr(config.provider, "id", None) == "katydid-local":
             return _KOKORO.get(key(code), _KOKORO["en"])
         return [(v.id, v.id, [v.gender] if v.gender else []) for v in config.voices]
     k = key(code)
