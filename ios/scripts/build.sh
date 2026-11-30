@@ -5,12 +5,12 @@ cd "$(dirname "$0")/../.."
 if [[ "${DEVICE:-}" == 1 ]]; then
   SDK=iphoneos
   TARGET=arm64-apple-ios26.0
-  APP=ios/build/device/Cicada.app
+  APP=ios/build/device/Katydid.app
   PLATFORM=iPhoneOS
 else
   SDK=iphonesimulator
   TARGET=arm64-apple-ios26.0-simulator
-  APP=ios/build/Cicada.app
+  APP=ios/build/Katydid.app
   PLATFORM=iPhoneSimulator
 fi
 rm -rf "$APP"
@@ -39,15 +39,15 @@ intents_metadata() {
 
 extra=()
 [[ -n "${STRINGS_OUT:-}" ]] && extra=(-emit-localized-strings -emit-localized-strings-path "$STRINGS_OUT")
-xcrun --sdk "$SDK" swiftc -O -swift-version 5 -parse-as-library -module-name Cicada \
-  -target "$TARGET" -sdk "$SDKPATH" -D CICADA_IOS "${CONST[@]}" -emit-const-values-path "$WORK/Cicada.swiftconstvalues" \
-  "${extra[@]+"${extra[@]}"}" "${files[@]}" -o "$APP/Cicada"
-intents_metadata Cicada "$APP" "$APP/Cicada" "${files[@]}"
+xcrun --sdk "$SDK" swiftc -O -swift-version 5 -parse-as-library -module-name Katydid \
+  -target "$TARGET" -sdk "$SDKPATH" -D KATYDID_IOS "${CONST[@]}" -emit-const-values-path "$WORK/Katydid.swiftconstvalues" \
+  "${extra[@]+"${extra[@]}"}" "${files[@]}" -o "$APP/Katydid"
+intents_metadata Katydid "$APP" "$APP/Katydid" "${files[@]}"
 
 cp ios/Resources/Info.plist "$APP/Info.plist"
 cp ios/Resources/PrivacyInfo.xcprivacy "$APP/"
-ICON_TOOL=.build/release/CicadaIcon
-[[ -x $ICON_TOOL ]] || swift build -c release --product CicadaIcon >/dev/null
+ICON_TOOL=.build/release/KatydidIcon
+[[ -x $ICON_TOOL ]] || swift build -c release --product KatydidIcon >/dev/null
 mkdir -p "$WORK/Assets.xcassets/AppIcon.appiconset"
 "$ICON_TOOL" --ios "$WORK/Assets.xcassets/AppIcon.appiconset/icon.png" $([[ "${RELEASE:-}" == 1 ]] || echo --dev)
 printf '%s' '{"images":[{"filename":"icon.png","idiom":"universal","platform":"ios","size":"1024x1024"}],"info":{"author":"xcode","version":1}}' \
@@ -70,23 +70,23 @@ ICONS=$(mktemp -d)
 cp "$ICONS/logo.iconset/icon_128x128@2x.png" "$APP/logo.png"
 rm -rf "$ICONS"
 
-APPEX="$APP/PlugIns/CicadaLive.appex"
+APPEX="$APP/PlugIns/KatydidLive.appex"
 mkdir -p "$APPEX"
-LIVE=(ios/LiveActivity/*.swift ios/Sources/Cicada/ListenActivity.swift ios/Sources/Cicada/Intents.swift)
-xcrun --sdk "$SDK" swiftc -O -swift-version 5 -parse-as-library -application-extension -module-name CicadaLive \
-  -target "$TARGET" -sdk "$SDKPATH" -D CICADA_LIVE "${CONST[@]}" -emit-const-values-path "$WORK/CicadaLive.swiftconstvalues" \
+LIVE=(ios/LiveActivity/*.swift ios/Sources/Katydid/ListenActivity.swift ios/Sources/Katydid/Intents.swift)
+xcrun --sdk "$SDK" swiftc -O -swift-version 5 -parse-as-library -application-extension -module-name KatydidLive \
+  -target "$TARGET" -sdk "$SDKPATH" -D KATYDID_LIVE "${CONST[@]}" -emit-const-values-path "$WORK/KatydidLive.swiftconstvalues" \
   -Xlinker -e -Xlinker _NSExtensionMain \
-  "${LIVE[@]}" -o "$APPEX/CicadaLive"
-intents_metadata CicadaLive "$APPEX" "$APPEX/CicadaLive" "${LIVE[@]}"
+  "${LIVE[@]}" -o "$APPEX/KatydidLive"
+intents_metadata KatydidLive "$APPEX" "$APPEX/KatydidLive" "${LIVE[@]}"
 cp ios/LiveActivity/Info.plist "$APPEX/Info.plist"
 cp "$APP/logo.png" "$APPEX/"
 for d in "$APP"/*.lproj; do cp -R "$d" "$APPEX/"; done
 EXTS=("$APPEX")
 if [[ "${BROADCAST:-1}" == 1 ]]; then
-  CAST="$APP/PlugIns/CicadaBroadcast.appex"
+  CAST="$APP/PlugIns/KatydidBroadcast.appex"
   mkdir -p "$CAST"
-  xcrun --sdk "$SDK" swiftc -O -swift-version 5 -parse-as-library -application-extension -module-name CicadaBroadcast \
-    -target "$TARGET" -sdk "$SDKPATH" -Xlinker -e -Xlinker _NSExtensionMain ios/Broadcast/*.swift -o "$CAST/CicadaBroadcast"
+  xcrun --sdk "$SDK" swiftc -O -swift-version 5 -parse-as-library -application-extension -module-name KatydidBroadcast \
+    -target "$TARGET" -sdk "$SDKPATH" -Xlinker -e -Xlinker _NSExtensionMain ios/Broadcast/*.swift -o "$CAST/KatydidBroadcast"
   cp ios/Broadcast/Info.plist "$CAST/Info.plist"
   for d in "$APP"/*.lproj; do cp -R "$d" "$CAST/"; done
   EXTS+=("$CAST")
@@ -110,15 +110,15 @@ for p in "$PLIST" "${EXTS[@]/%//Info.plist}"; do
 done
 if [[ "${RELEASE:-}" != 1 ]]; then
   STAMP="$(git rev-parse --abbrev-ref HEAD 2>/dev/null || echo local) @ $(git rev-parse --short HEAD 2>/dev/null || echo none)"
-  /usr/libexec/PlistBuddy -c "Set :CFBundleIdentifier com.indaloop.cicada.dev" \
-    -c "Set :CFBundleName Cicada Dev" -c "Set :CFBundleDisplayName Cicada Dev" \
+  /usr/libexec/PlistBuddy -c "Set :CFBundleIdentifier com.rrimoe.katydid.ios.dev" \
+    -c "Set :CFBundleName Katydid Dev" -c "Set :CFBundleDisplayName Katydid Dev" \
     -c "Add :LiveSubsDev string $STAMP" \
-    -c "Set :BGTaskSchedulerPermittedIdentifiers:0 com.indaloop.cicada.dev.import" \
+    -c "Set :BGTaskSchedulerPermittedIdentifiers:0 com.rrimoe.katydid.ios.dev.import" \
     -c "Add :CFBundleURLTypes array" -c "Add :CFBundleURLTypes:0 dict" \
-    -c "Add :CFBundleURLTypes:0:CFBundleURLSchemes array" -c "Add :CFBundleURLTypes:0:CFBundleURLSchemes:0 string cicada-dev" \
+    -c "Add :CFBundleURLTypes:0:CFBundleURLSchemes array" -c "Add :CFBundleURLTypes:0:CFBundleURLSchemes:0 string katydid-dev" \
     "$PLIST"
-  /usr/libexec/PlistBuddy -c "Set :CFBundleIdentifier com.indaloop.cicada.dev.live" "$APPEX/Info.plist"
-  [[ -n "${CAST:-}" ]] && /usr/libexec/PlistBuddy -c "Set :CFBundleIdentifier com.indaloop.cicada.dev.broadcast" "$CAST/Info.plist"
+  /usr/libexec/PlistBuddy -c "Set :CFBundleIdentifier com.rrimoe.katydid.ios.dev.live" "$APPEX/Info.plist"
+  [[ -n "${CAST:-}" ]] && /usr/libexec/PlistBuddy -c "Set :CFBundleIdentifier com.rrimoe.katydid.ios.dev.broadcast" "$CAST/Info.plist"
 fi
 if [[ "${DEVICE:-}" != 1 ]]; then
   for e in "${EXTS[@]}"; do codesign --force --sign - "$e" 2>/dev/null; done

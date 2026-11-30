@@ -23,11 +23,11 @@
 	<key>CFBundleDisplayName</key>
 	<string>Katydid</string>
 	<key>CFBundleExecutable</key>
-	<string>Cicada</string>
+	<string>Katydid</string>
 	<key>CFBundleIconFile</key>
 	<string>AppIcon</string>
 	<key>CFBundleIdentifier</key>
-	<string>com.wquguru.cicada</string>
+	<string>com.rrimoe.katydid</string>
 	<key>CFBundleInfoDictionaryVersion</key>
 	<string>6.0</string>
 	<key>CFBundleLocalizations</key>

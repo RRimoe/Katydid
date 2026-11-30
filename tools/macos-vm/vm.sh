@@ -4,7 +4,7 @@ here="$(cd "$(dirname "$0")" && pwd)"
 repo="$(cd "$here/../.." && pwd)"
 export TART_HOME="${TART_HOME:-$HOME/VMs/tart}"
 TART="${TART:-$HOME/VMs/tools/tart/tart.app/Contents/MacOS/tart}"
-NAME=cicada-macos14
+NAME=katydid-macos14
 IMAGE=ghcr.io/cirruslabs/macos-sonoma-vanilla:14.4.1
 KEY="$HOME/VMs/mac_key"
 SHARE="$HOME/VMs/share"
@@ -37,11 +37,11 @@ start)
   echo "VM at $(ip)"
   ;;
 deploy)
-  n="cicada-$(date +%s).tgz"
-  rm -f "$SHARE"/cicada-*.tgz
+  n="katydid-$(date +%s).tgz"
+  rm -f "$SHARE"/katydid-*.tgz
   tar -czf "$SHARE/$n" -C "$repo/build" Katydid.app
-  run "pkill -x Cicada || true; sleep 1; rm -rf /Applications/Katydid.app; tar -xzf '/Volumes/My Shared Files/share/$n' -C /Applications
-    : > /tmp/livesubs-dev-debug.log; open /Applications/Katydid.app; sleep 5; pgrep -lx Cicada"
+  run "pkill -x Katydid || true; sleep 1; rm -rf /Applications/Katydid.app; tar -xzf '/Volumes/My Shared Files/share/$n' -C /Applications
+    : > /tmp/livesubs-dev-debug.log; open /Applications/Katydid.app; sleep 5; pgrep -lx Katydid"
   ;;
 listen)
   run "~/bin/lsctl stop; sleep 1; : > /tmp/livesubs-dev-debug.log; ~/bin/lsctl start; sleep 3

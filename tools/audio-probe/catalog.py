@@ -14,7 +14,7 @@ def key(service):
 
 def main():
     service = sys.argv[1]
-    headers = {"User-Agent": "Cicada-probe"}
+    headers = {"User-Agent": "Katydid-probe"}
     k = key(service)
     if k:
         headers["Authorization"] = "Bearer " + k

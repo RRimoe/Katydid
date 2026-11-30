@@ -4,7 +4,7 @@
 <dict>
 	<key>BGTaskSchedulerPermittedIdentifiers</key>
 	<array>
-		<string>com.indaloop.cicada.import</string>
+		<string>com.rrimoe.katydid.ios.import</string>
 	</array>
 	<key>CFBundleDevelopmentRegion</key>
 	<string>en</string>
@@ -27,9 +27,9 @@
 		</dict>
 	</array>
 	<key>CFBundleExecutable</key>
-	<string>Cicada</string>
+	<string>Katydid</string>
 	<key>CFBundleIdentifier</key>
-	<string>com.indaloop.cicada</string>
+	<string>com.rrimoe.katydid.ios</string>
 	<key>CFBundleInfoDictionaryVersion</key>
 	<string>6.0</string>
 	<key>CFBundleLocalizations</key>

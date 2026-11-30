@@ -39,7 +39,7 @@ def shellcheck(names):
 
 
 def swift_warnings():
-    for d in ("Sources/Cicada", "Sources/CicadaIcon"):
+    for d in ("Sources/Katydid", "Sources/KatydidIcon"):
         for f in (ROOT / d).glob("*.swift"):
             f.touch()
     out = subprocess.run(["swift", "build", "--build-path", ".build/lint"], cwd=ROOT,

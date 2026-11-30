@@ -3,7 +3,7 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 
 [[ -d build/Katydid.app && -f build/dmg/background.tiff ]] || { echo "run scripts/package.sh first" >&2; exit 1; }
-WORK=/tmp/cicada-dmg-template
+WORK=/tmp/katydid-dmg-template
 [[ ! -e "/Volumes/Katydid" ]] || { echo "eject the volume named Katydid first" >&2; exit 1; }
 rm -rf "$WORK" && mkdir -p "$WORK/stage/.background"
 cp -R build/Katydid.app "$WORK/stage/"

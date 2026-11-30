@@ -13,8 +13,8 @@ from array import array
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.join(HERE, "..", "..", "linux"))
-from cicada.core import translator  # noqa: E402
-from cicada.core.segmenter import Segmenter  # noqa: E402
+from katydid.core import translator  # noqa: E402
+from katydid.core.segmenter import Segmenter  # noqa: E402
 
 SUPPORT = os.path.expanduser("~/Library/Application Support/LiveSubs Dev")
 LING = ("ling", "https://api.ant-ling.com/v1/", "Ming-3.0-audio-flash")
@@ -82,7 +82,7 @@ def ask(model, wav, target, hint):
                          {"role": "user", "content": [audio, {"type": "text", "text": translator.hear_instruction(target)}]}]}
     body.update(extra)
     req = urllib.request.Request(base + "chat/completions", json.dumps(body).encode(), {
-        "Authorization": "Bearer " + k, "Content-Type": "application/json", "User-Agent": "Cicada-probe"})
+        "Authorization": "Bearer " + k, "Content-Type": "application/json", "User-Agent": "Katydid-probe"})
     started = time.monotonic()
     try:
         with urllib.request.urlopen(req, timeout=30) as r:

@@ -1,12 +1,12 @@
 # 测试小工具
 
-开发版（`scripts/build.sh`，bundle id `com.wquguru.cicada.dev`）默认就接受这些调试命令，日志在 `/tmp/livesubs-dev-debug.log`。
-正式版需要先打开调试模式：`defaults write com.wquguru.cicada debug -bool true`，然后重启 App；日志在 `/tmp/livesubs-debug.log`。
+开发版（`scripts/build.sh`，bundle id `com.rrimoe.katydid.dev`）默认就接受这些调试命令，日志在 `/tmp/livesubs-dev-debug.log`。
+正式版需要先打开调试模式：`defaults write com.rrimoe.katydid debug -bool true`，然后重启 App；日志在 `/tmp/livesubs-debug.log`。
 
 编译：`swiftc -O lsctl.swift -o lsctl`（其他几个文件同理）。
 
-- `lsctl <命令>`：通过分布式通知 `com.wquguru.cicada.debug` 遥控 App。
-  - 回复：每条命令带一个 id，App 在 `com.wquguru.cicada.debug.reply` 上回 JSON（`id`、`ok`、`error.code`、`data`、`log`），lsctl 等到它才退出。退出码：0 成功，1 命令失败，2 没有回复（App 没开、没开调试模式或是旧版），3 没有这个命令，64 用法错。标准输出只有 `data`（`lsctl state | jq` 可用），命令执行时写的日志行和错误在标准错误；`--json` 打印整个回复，`--timeout <秒>` 改等待时间（默认 3），`--no-reply` 像以前一样发完就走。命令里用 `Task` 晚些才写的日志不在回复里，仍看日志文件
+- `lsctl <命令>`：通过分布式通知 `com.rrimoe.katydid.debug` 遥控 App。
+  - 回复：每条命令带一个 id，App 在 `com.rrimoe.katydid.debug.reply` 上回 JSON（`id`、`ok`、`error.code`、`data`、`log`），lsctl 等到它才退出。退出码：0 成功，1 命令失败，2 没有回复（App 没开、没开调试模式或是旧版），3 没有这个命令，64 用法错。标准输出只有 `data`（`lsctl state | jq` 可用），命令执行时写的日志行和错误在标准错误；`--json` 打印整个回复，`--timeout <秒>` 改等待时间（默认 3），`--no-reply` 像以前一样发完就走。命令里用 `Task` 晚些才写的日志不在回复里，仍看日志文件
   - 状态：`state[:<分区>,…]` 把当前状态以 JSON 输出（`schema`、`at`，分区 `build` `permissions` `listen` `room` `display` `notes` `speak` `ai` `import` `update` `records` `problem`），直接从各引擎读；没有 key 和 token，原文只在调试模式下给。`ping` 只回 `build`
   - 等待：`lsctl --wait '<路径> <==|!=|>|<|>=|<=> <值>'` 反复取 `state` 直到成立（默认最多 10 秒，超时退出 2 并写出当时的值），如 `lsctl start:user && lsctl --wait 'display.notesWindow.visible == true'`。布尔值只能用 `==` / `!=` 比 `true` / `false`
   - 开关字幕：`start` / `stop`（`start:user` 当作用户点了开始听，纪要窗口立即出现；`start` 当作自动开始，等到有人说话）
@@ -17,11 +17,11 @@
   - 卡死：开发版（和调试模式）主线程超过 2 秒没反应时自动 `sample` 一次，存成日志旁边的 `/tmp/livesubs-dev-debug-hang-<时间>.txt`，日志 `watchdog: main thread stuck` / `back after … s`；`stall:<秒>` 故意卡住主线程来试它
   - 快捷键：`talkKey:right` 或 `talkKey:<keyCode>:<Carbon 修饰键>` 换说话键（被拒的原因写进日志），`toggleKey:…` 同理，`shortcuts` 把当前状态写进日志
   - 字幕条：`frame` 把位置写进日志，`place:x,y,宽,字号` 摆到指定位置
-  - 系统麦克风：`sysMic` 把状态、默认输入、要换回的麦克风和知了实际在录的麦克风写进日志，`sysMicSet:<设备名片段>` 假装别人改了系统麦克风，`sysMicRestore` 还原，`sysMicSwitch` 换成虚拟麦克风，`sysMicAuto:<on|off>`，`speakMic:<设备名片段>` 固定知了用的麦克风（留空 = 自动）。会改本机的系统麦克风：测完 `sysMicRestore` 或退出 App
+  - 系统麦克风：`sysMic` 把状态、默认输入、要换回的麦克风和Katydid实际在录的麦克风写进日志，`sysMicSet:<设备名片段>` 假装别人改了系统麦克风，`sysMicRestore` 还原，`sysMicSwitch` 换成虚拟麦克风，`sysMicAuto:<on|off>`，`speakMic:<设备名片段>` 固定Katydid用的麦克风（留空 = 自动）。会改本机的系统麦克风：测完 `sysMicRestore` 或退出 App
   - 说话同传：`speakOn` / `speakOff` 开关，`speakAsk[:off]` 面板里第一次打开时的确认卡，`speakConfirmed:<on|off>` 是否已确认过，`speakFile:<音频>` 把文件按实时速度当作麦克风输入，`speakOut:<路径>` 把译文语音另存一份，`speakOutput:<设备名片段>` 改输出设备（留空 = 虚拟麦克风），`speakVP:<on|off>` 按键说话时用不用带回声消除的麦克风（默认开；日志 `voice mic: ready`、`speak: mic with echo cancellation`），`talkDown` / `talkUp` 用真麦克风按住、松开说话键（日志 `speak: on-device heard … Ming …`、没人说话时 `nothing said in the press`；每次按键都写 `speak: press of … s, voiced … s, quiet … dBFS, line … dBFS`，声音偏小但本机识别听出一句时 `quiet press, but the on-device recognizer heard … chars: sending`），`handsFree:<on|off>` 改“不用按键”（只在听会议时运行；日志 `hands-free: listening`、`voice began`、`sentence of … s`，没发出去时 `only … s of voice` / `… chars, too short` / `the meeting's own words`），`handsFreeDump:<路径>` 把回声消除后的麦克风写成 16 kHz float32 原始文件（留空停止）
   - 试一句：`speakTest:sample`（Mac 读一句示例）或 `speakTest:voice`（再发 `speakTestBegin` / `speakTestEnd` 当作按住、松开），结果以 `speak test:` 写进日志；`speakTestState`、`speakTestRender:<png>`、`speakTestClose`
-  - 识别引擎：`recognizer:legacy` 在 macOS 26 上改用 14 / 15 的识别（`SFSpeechRecognizer`，第一次会要“语音识别”权限），`recognizer:cloud` 像 Intel Mac 那样全部交给 Ling 听（没有 key 就听不了），`recognizer:auto` 换回；下一次开始听起生效（或启动时 `open --env CICADA_RECOGNIZER=legacy`），日志里 `transcriber started recognizer=…`；`recordTrack:off` 让会议记录不再另用一遍不切句的识别（下一次开始听起生效，对比准确度用；`open --env CICADA_RECORD_TRACK=off` 同理），`recordState` 把还在校准的句数写进日志，打开 `debug` 后日志里有 `RECORD` 和 `REFINE`
-  - 多开：两边都设 `CICADA_DEBUG_CHANNEL=x`（`open -n --env CICADA_DEBUG_CHANNEL=x build/Katydid.app`），命令只发给这一份，日志在 `/tmp/livesubs-dev-debug-x.log`
+  - 识别引擎：`recognizer:legacy` 在 macOS 26 上改用 14 / 15 的识别（`SFSpeechRecognizer`，第一次会要“语音识别”权限），`recognizer:cloud` 像 Intel Mac 那样全部交给 Ling 听（没有 key 就听不了），`recognizer:auto` 换回；下一次开始听起生效（或启动时 `open --env KATYDID_RECOGNIZER=legacy`），日志里 `transcriber started recognizer=…`；`recordTrack:off` 让会议记录不再另用一遍不切句的识别（下一次开始听起生效，对比准确度用；`open --env KATYDID_RECORD_TRACK=off` 同理），`recordState` 把还在校准的句数写进日志，打开 `debug` 后日志里有 `RECORD` 和 `REFINE`
+  - 多开：两边都设 `KATYDID_DEBUG_CHANNEL=x`（`open -n --env KATYDID_DEBUG_CHANNEL=x build/Katydid.app`），命令只发给这一份，日志在 `/tmp/livesubs-dev-debug-x.log`
   - 导出：`export:<目录>`；复制：`copy[:<会议 id>]`（导出… › 复制全文）、`copyNotes[:<会议 id>]`（纪要 › 复制纪要），日志写出剪贴板里每种格式的字节数（`public.html`、`com.apple.flat-rtfd`、纯文本）；`fishboneRender:<会议 id>=<png>` 把第一张鱼骨图按“复制为图片”画出来
   - 导入录音或视频：`import:<路径>[,<路径>…]`（等于拖进会议记录窗口），`importState` 把进度写进日志，`importCancel` 停止转写，`importRetry:<会议 id>[=<locale>]` 重新转写（带 locale 等于在“这场会议只留下了录音”里选了这种语言），`importNotify` 把通知权限写进日志
   - 存到文件夹：`exportFolder:<路径>` 选文件夹（等于“存到这里”，会马上试写一次），`exportFolder:off` 关掉，`exportAll` 即“也存一份”，`rename:<会议 id>=<标题>` 像在记录里改标题（不给标题恢复自动标题），`exportState` 回复索引（`files`、`pending`、`unwritten`、`lastFile`）和问题（`denied` `missing` `failed`）
@@ -42,8 +42,8 @@
 
 ## 测试技巧
 
-- 麦克风切换回归：系统输入选 BlackHole，Mac 内置麦克风改成与它不同的采样率（音频 MIDI 设置），运行 `CICADA_TEST_MIC=1 swift test --filter SpeakMicTests`。按住说话、会议室麦克风、录声音样本各开内置麦克风几次，只统计帧数或在取消时删掉样本，不识别、上传或播放，不改系统输入。运行测试的终端要有麦克风权限；普通单元测试和 CI 默认跳过。
-- 英文界面：`defaults write com.wquguru.cicada.dev AppleLanguages -array en` 后重启，测完 `defaults delete com.wquguru.cicada.dev AppleLanguages`；或启动时加 `--args -AppleLanguages "(en)"`。
+- 麦克风切换回归：系统输入选 BlackHole，Mac 内置麦克风改成与它不同的采样率（音频 MIDI 设置），运行 `KATYDID_TEST_MIC=1 swift test --filter SpeakMicTests`。按住说话、会议室麦克风、录声音样本各开内置麦克风几次，只统计帧数或在取消时删掉样本，不识别、上传或播放，不改系统输入。运行测试的终端要有麦克风权限；普通单元测试和 CI 默认跳过。
+- 英文界面：`defaults write com.rrimoe.katydid.dev AppleLanguages -array en` 后重启，测完 `defaults delete com.rrimoe.katydid.dev AppleLanguages`；或启动时加 `--args -AppleLanguages "(en)"`。
 - 纪要窗口不出现在截屏里：先发 `notesCapturable` 再 `screencapture -l`，或直接 `notesRender:`。
 - 合成的按键会发给所有 App：别的 App 的启动器可能抢走 ⌥ Space。模拟鼠标和按键需要终端有“辅助功能”权限。
 - 试一句可以测整条同传链路和延迟：`speakTest:sample` 连发几次，读日志里的 `speak test:` 行。

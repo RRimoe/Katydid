@@ -16,7 +16,7 @@ def specs(s):
 
 def code_keys():
     out = tempfile.mkdtemp()
-    subprocess.run(["swift", "build", "--product", "Cicada", "-Xswiftc", "-emit-localized-strings",
+    subprocess.run(["swift", "build", "--product", "Katydid", "-Xswiftc", "-emit-localized-strings",
                     "-Xswiftc", "-emit-localized-strings-path", "-Xswiftc", out],
                    cwd=ROOT, check=True, stdout=subprocess.DEVNULL)
     if subprocess.run(["xcrun", "--sdk", "iphonesimulator", "--show-sdk-path"], capture_output=True).returncode == 0:
@@ -34,7 +34,7 @@ def code_keys():
 
 
 PORTS = {"Windows": ["windows/src/**/*.cs"], "Android": ["android/app/src/**/*.kt", "android/core/src/**/*.kt"],
-         "Linux": ["linux/cicada/**/*.py"], "iOS broadcast": ["ios/Broadcast/*.swift"]}
+         "Linux": ["linux/katydid/**/*.py"], "iOS broadcast": ["ios/Broadcast/*.swift"]}
 PORT_CALL = re.compile(r'\bLF?\("((?:[^"\\]|\\.)*)"')
 
 
