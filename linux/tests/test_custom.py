@@ -10,10 +10,10 @@ sys.path.insert(0, os.path.dirname(HERE))
 
 from test_providers import Base, Fake, reply  # noqa: E402
 
-from cicada.core import aicheck, jsonfmt, providers  # noqa: E402
-from cicada.core.ling import INVALID, NOTES, OK, TRANSLATE, LingError, Response, silence_wav  # noqa: E402
-from cicada.core.support import Paths  # noqa: E402
-from cicada.core.settings import AppSettings  # noqa: E402
+from katydid.core import aicheck, jsonfmt, providers  # noqa: E402
+from katydid.core.ling import INVALID, NOTES, OK, TRANSLATE, LingError, Response, silence_wav  # noqa: E402
+from katydid.core.support import Paths  # noqa: E402
+from katydid.core.settings import AppSettings  # noqa: E402
 
 
 def custom(**kw):
@@ -46,7 +46,7 @@ class Nearby(unittest.TestCase):
         self.assertIsNone(providers.custom_base("  "))
 
     def test_a_nearby_service_needs_no_key(self):
-        from cicada.core.ling import AIKey, LingClient
+        from katydid.core.ling import AIKey, LingClient
         s = AppSettings(aiProvider="custom", **custom())
         ling = LingClient(AIKey(path=os.path.join(HERE, "no-such-key")), Fake(lambda u, b: answer()), config=s.ai_config)
         self.assertEqual("", ling.current_key())
@@ -118,7 +118,7 @@ class Shape(unittest.TestCase):
         self.assertFalse(r.slow)
 
     def test_no_hear_model_yet_names_the_service(self):
-        from cicada.core import problem
+        from katydid.core import problem
         r = aicheck.AICheck()
         r.fail("hear", aicheck.DEAF)
         self.assertEqual("这个服务 听不了声音。", r.message("这个服务", "10.0.2.2", "qwen3-8b", ""))
@@ -216,7 +216,7 @@ class Check(Base):
         self.assertEqual(("text", aicheck.NO_JSON, 400), ling.check_result.failure)
 
     def test_a_json_object_in_plain_text_counts_as_json(self):
-        from cicada.core.ling import answers_json
+        from katydid.core.ling import answers_json
         self.assertTrue(answers_json('{"ok": true}'))
         self.assertTrue(answers_json('```json\n{"ok": true}\n```'))
         self.assertFalse(answers_json("ok"))
@@ -457,12 +457,12 @@ GOOGLE = Response(200, '[[["周五发布。","We ship on Friday",null,null,1]]]'
 
 class GoogleOff(unittest.TestCase):
     def translator(self, ling, google=GOOGLE):
-        from cicada.core.translator import Translator
+        from katydid.core.translator import Translator
         fake = Fake(lambda u, b: google)
         return Translator(ling, transport=fake), fake
 
     def test_partial_lines_show_the_original_without_asking_anyone(self):
-        from cicada.core.translator import Translator
+        from katydid.core.translator import Translator
         ling = StubLing("周五发布。")
         t, fake = self.translator(ling)
         t.google_off = True
@@ -473,7 +473,7 @@ class GoogleOff(unittest.TestCase):
         self.assertFalse(t.sentences_untranslated)
 
     def test_finished_sentences_go_to_the_service_only(self):
-        from cicada.core.translator import Translator
+        from katydid.core.translator import Translator
         ling = StubLing("周五发布。")
         t, fake = self.translator(ling)
         t.google_off = True
@@ -485,14 +485,14 @@ class GoogleOff(unittest.TestCase):
         self.assertEqual([], fake.sent)
 
     def test_off_google_still_stands_in(self):
-        from cicada.core.translator import Translator
+        from katydid.core.translator import Translator
         t, fake = self.translator(StubLing(None))
         self.assertEqual("周五发布。", t.translate("We ship on Friday", "en", "zh-CN", Translator.SENTENCE))
         self.assertEqual("周五发布。", t.translate("We ship on Friday", "en", "zh-CN", Translator.DRAFT))
         self.assertEqual(2, len(fake.sent))
 
     def test_flipping_it_clears_a_stale_google_backoff(self):
-        from cicada.core.translator import Translator
+        from katydid.core.translator import Translator
         t, fake = self.translator(StubLing(None), google=Response(429, ""))
         self.assertIsNone(t.translate("Hello", "en", "zh-CN", Translator.DRAFT))
         self.assertGreater(t._google_backoff_until, 0)

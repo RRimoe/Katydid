@@ -1,6 +1,6 @@
 /* 分出对方的每个人 on Linux: the Mac's voiceprint (WeSpeaker ResNet34-LM, VoxCeleb, CC BY 4.0) without
  * Core ML. A stock Ubuntu desktop has no BLAS and Python can't run a ResNet in real time, so the model
- * runs here, built into libcicada-voice.so for each architecture and loaded with ctypes. Our own code:
+ * runs here, built into libkatydid-voice.so for each architecture and loaded with ctypes. Our own code:
  * no third-party library. Weights come from linux/scripts/convert-voiceprint.py.
  *
  * The steps match SpeakerID.swift (Fbank, Voiceprints.embed) so a Linux voiceprint is the Mac's:

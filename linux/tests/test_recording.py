@@ -12,15 +12,15 @@ sys.path.insert(0, os.path.dirname(HERE))
 sys.path.insert(0, HERE)
 
 import test_core as tc  # noqa: E402
-from cicada.core import aac  # noqa: E402
-from cicada.core.audio import RATE, PcmAudioSource  # noqa: E402
-from cicada.core.listen import ListenEngine, RoomMix  # noqa: E402
+from katydid.core import aac  # noqa: E402
+from katydid.core.audio import RATE, PcmAudioSource  # noqa: E402
+from katydid.core.listen import ListenEngine, RoomMix  # noqa: E402
 from array import array  # noqa: E402
-from cicada.core.models import TranscriptLine  # noqa: E402
-from cicada.core.notes import NotesEngine  # noqa: E402
-from cicada.core.session_store import SessionStore  # noqa: E402
-from cicada.core.settings import AppSettings  # noqa: E402
-from cicada.core.translator import Translator  # noqa: E402
+from katydid.core.models import TranscriptLine  # noqa: E402
+from katydid.core.notes import NotesEngine  # noqa: E402
+from katydid.core.session_store import SessionStore  # noqa: E402
+from katydid.core.settings import AppSettings  # noqa: E402
+from katydid.core.translator import Translator  # noqa: E402
 
 
 def adts(n: int, rate_index: int = 8, body: int = 20) -> bytes:

@@ -9,13 +9,13 @@ import unittest
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.dirname(HERE))
 
-from cicada.core import jsonfmt, providers, voices  # noqa: E402
-from cicada.core.ling import (INVALID, NONE, OK, TRANSLATE, AIKey, LingClient, LingError, Response,  # noqa: E402
+from katydid.core import jsonfmt, providers, voices  # noqa: E402
+from katydid.core.ling import (INVALID, NONE, OK, TRANSLATE, AIKey, LingClient, LingError, Response,  # noqa: E402
                               StreamResponse, pcm_from_wav)
-from cicada.core.listen import problem  # noqa: E402
-from cicada.core.settings import AppSettings  # noqa: E402
-from cicada.core.support import Paths  # noqa: E402
-from cicada.core.translator import Translator, is_noise  # noqa: E402
+from katydid.core.listen import problem  # noqa: E402
+from katydid.core.settings import AppSettings  # noqa: E402
+from katydid.core.support import Paths  # noqa: E402
+from katydid.core.translator import Translator, is_noise  # noqa: E402
 
 
 class Fake:
@@ -43,7 +43,7 @@ def reply(content, finish="stop"):
 
 class Base(unittest.TestCase):
     def setUp(self):
-        self.home = tempfile.mkdtemp(prefix="cicada-providers-")
+        self.home = tempfile.mkdtemp(prefix="katydid-providers-")
         Paths.home_override = self.home
         Paths.log_override = os.path.join(self.home, "debug.log")
         LingClient.spacing = 0.0
@@ -257,7 +257,7 @@ class Words(Base):
         self.assertIsNone(problem(LingError(LingError.HTTP, 400), "Ling")[0])
         self.assertEqual(("busy", "ZenMux 暂时出错（HTTP 502），稍后再试。"), problem(LingError(LingError.HTTP, 502), "ZenMux"))
         self.assertEqual(("busy", "Ling 暂时出错（HTTP 503），稍后再试。"), problem(LingError(LingError.HTTP, 503), "Ling"))
-        from cicada.core import strings
+        from katydid.core import strings
         res = [os.path.join(os.path.dirname(__file__), "..", "..", "Resources")]
         strings.load("en", res)
         try:
@@ -267,10 +267,10 @@ class Words(Base):
             strings.load("zh-Hans", res)
 
     def test_final_notes_keep_retrying_for_about_a_minute(self):
-        from cicada.core.ling import NOTES, retry_waits
+        from katydid.core.ling import NOTES, retry_waits
         self.assertEqual([], retry_waits(TRANSLATE))
         self.assertEqual([1, 2, 4, 8], retry_waits(TRANSLATE, audio=True))
-        from cicada.core.ling import SPEAK
+        from katydid.core.ling import SPEAK
         self.assertEqual([1], retry_waits(SPEAK, audio=True))
         self.assertEqual([1, 2, 4], retry_waits(NOTES))
         self.assertTrue(50 <= sum(retry_waits(NOTES, patient=True)) <= 70)

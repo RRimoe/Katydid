@@ -1,0 +1,16 @@
+[Desktop Entry]
+Type=Application
+Name=Katydid
+Name[it]=Katydid
+Name[zh_CN]=Katydid
+Name[ja]=Katydid
+Name[ko]=Katydid
+Comment=Live translated subtitles and meeting notes for what your computer plays
+Comment[it]=Sottotitoli tradotti in diretta e note di riunione per l'audio del computer
+Comment[zh_CN]=把电脑播放的声音变成双语字幕和会议纪要
+Exec=@BIN@
+Icon=katydid
+Terminal=false
+Categories=AudioVideo;Audio;
+StartupWMClass=Katydid
+StartupNotify=false

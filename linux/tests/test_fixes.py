@@ -11,19 +11,19 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.dirname(HERE))
 sys.path.insert(0, HERE)
 
-from cicada.core import correction, jsonfmt, session_store  # noqa: E402
-from cicada.core.correction import APPLY, ASK, DROP, Edit, apply  # noqa: E402
-from cicada.core.live_fixes import FixContext, LiveFixes  # noqa: E402
-from cicada.core.models import LineFix, Session, TranscriptLine  # noqa: E402
-from cicada.core.settings import AppSettings  # noqa: E402
-from cicada.core.support import Paths  # noqa: E402
-from cicada.core.translator import Translator  # noqa: E402
-from cicada.core.vocabulary import Term, Vocabulary  # noqa: E402
+from katydid.core import correction, jsonfmt, session_store  # noqa: E402
+from katydid.core.correction import APPLY, ASK, DROP, Edit, apply  # noqa: E402
+from katydid.core.live_fixes import FixContext, LiveFixes  # noqa: E402
+from katydid.core.models import LineFix, Session, TranscriptLine  # noqa: E402
+from katydid.core.settings import AppSettings  # noqa: E402
+from katydid.core.support import Paths  # noqa: E402
+from katydid.core.translator import Translator  # noqa: E402
+from katydid.core.vocabulary import Term, Vocabulary  # noqa: E402
 
 
 class Base(unittest.TestCase):
     def setUp(self):
-        self.home = tempfile.mkdtemp(prefix="cicada-fixes-")
+        self.home = tempfile.mkdtemp(prefix="katydid-fixes-")
         Paths.home_override = self.home
         Paths.log_override = os.path.join(self.home, "debug.log")
 

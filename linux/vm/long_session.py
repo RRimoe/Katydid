@@ -8,7 +8,7 @@ notes = {"title": "长会议测试", "summary": "一场很长的会议。", "cov
          "topics": [{"start": k * 600.0, "title": "话题 %d" % (k + 1), "summary": "", "points": ["要点 A", "要点 B"]} for k in range(8)]}
 s = {"id": sid, "title": "会议 11月1日 09:00", "startedAt": "2026-11-01T01:00:00Z", "endedAt": "2026-11-01T02:45:00Z",
      "lines": lines, "hasAudio": False, "notes": notes}
-d = os.path.expanduser("~/.local/share/cicada-dev/Sessions/" + sid)
+d = os.path.expanduser("~/.local/share/katydid-dev/Sessions/" + sid)
 os.makedirs(d, exist_ok=True)
 json.dump(s, open(d + "/session.json", "w"), ensure_ascii=False)
 print("wrote", n, "lines to", d)

@@ -13,7 +13,7 @@ import urllib.request
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.dirname(HERE))
 
-from cicada.core import proxy  # noqa: E402
+from katydid.core import proxy  # noqa: E402
 
 GNOME = """org.gnome.system.proxy autoconfig-url ''
 org.gnome.system.proxy ignore-hosts ['localhost', '127.0.0.0/8', '::1']
@@ -167,8 +167,8 @@ class Through(unittest.TestCase):
     def test_http_proxy(self):
         port = self.serve(http.server.ThreadingHTTPServer(("127.0.0.1", 0), _Echo))
         r = proxy.Route("http", "127.0.0.1", port, "gnome", "http://127.0.0.1:%d" % port)
-        with proxy.opener(r).open(urllib.request.Request("http://cicada.invalid/x"), timeout=5) as resp:
-            self.assertEqual(b"path=http://cicada.invalid/x", resp.read())
+        with proxy.opener(r).open(urllib.request.Request("http://katydid.invalid/x"), timeout=5) as resp:
+            self.assertEqual(b"path=http://katydid.invalid/x", resp.read())
 
     def test_socks5(self):
         web = self.serve(http.server.ThreadingHTTPServer(("127.0.0.1", 0), _Echo))

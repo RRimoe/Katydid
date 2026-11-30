@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""cicada-cli: the Linux engines without the desktop (runs on the Mac too).
+"""katydid-cli: the Linux engines without the desktop (runs on the Mac too).
 
   cli.py listen <file.wav> [--target zh-CN] [--speed 1|0] [--notes] [--log]
       Plays the file into ListenEngine as if the speakers were playing it, prints each line as it is
@@ -13,7 +13,7 @@
   --provider ling|openrouter|zenmux  the AI service (default ling), with its recommended models;
   --hear-model <id>                   another hear model on it
 
-Records go to CICADA_HOME (default: a temp folder). The key comes from CICADA_KEY_FILE, else this
+Records go to KATYDID_HOME (default: a temp folder). The key comes from KATYDID_KEY_FILE, else this
 app's own key file for the service, else the Mac app's; it is never printed."""
 from __future__ import annotations
 
@@ -26,28 +26,28 @@ import time
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 
-from cicada.core import strings  # noqa: E402
-from cicada.core.audio import PcmAudioSource, Wav  # noqa: E402
-from cicada.core.ling import TRANSLATE, AIKey, LingClient  # noqa: E402
-from cicada.core.listen import ListenEngine  # noqa: E402
-from cicada.core.models import Session  # noqa: E402
-from cicada.core.notes import NotesEngine  # noqa: E402
-from cicada.core.segmenter import Segmenter  # noqa: E402
-from cicada.core.session_store import SessionStore  # noqa: E402
-from cicada.core.settings import AppSettings  # noqa: E402
-from cicada.core.support import Log, Paths, clock  # noqa: E402
-from cicada.core.translator import Translator, hear_instruction, hear_prompt, parse_heard  # noqa: E402
+from katydid.core import strings  # noqa: E402
+from katydid.core.audio import PcmAudioSource, Wav  # noqa: E402
+from katydid.core.ling import TRANSLATE, AIKey, LingClient  # noqa: E402
+from katydid.core.listen import ListenEngine  # noqa: E402
+from katydid.core.models import Session  # noqa: E402
+from katydid.core.notes import NotesEngine  # noqa: E402
+from katydid.core.segmenter import Segmenter  # noqa: E402
+from katydid.core.session_store import SessionStore  # noqa: E402
+from katydid.core.settings import AppSettings  # noqa: E402
+from katydid.core.support import Log, Paths, clock  # noqa: E402
+from katydid.core.translator import Translator, hear_instruction, hear_prompt, parse_heard  # noqa: E402
 
 
 SERVICE = "ling"
 
 
 def key_file() -> str | None:
-    env = os.environ.get("CICADA_KEY_FILE")
+    env = os.environ.get("KATYDID_KEY_FILE")
     if env:
         return env
     name = "ling-api-key" if SERVICE == "ling" else "ai-key-" + SERVICE
-    for p in (os.path.expanduser("~/.config/cicada/" + name),
+    for p in (os.path.expanduser("~/.config/katydid/" + name),
               os.path.expanduser("~/Library/Application Support/LiveSubs Dev/" + name),
               os.path.expanduser("~/Library/Application Support/LiveSubs/" + name)):
         if os.path.isfile(p):
@@ -117,7 +117,7 @@ def main(args: list) -> int:
     if cmd == "speak":
         import struct
         from array import array as _array
-        from cicada.core.speak import SpeakEngine
+        from katydid.core.speak import SpeakEngine
         Log.echo = "--log" in args
         settings = make_settings(target=opt("--from", "zh-CN"), speakTo=opt("--to", "en"))
         ling = client(settings)
@@ -152,12 +152,12 @@ def main(args: list) -> int:
         return 0
     if cmd == "listen":
         Log.echo = "--log" in args
-        if not os.environ.get("CICADA_HOME"):
-            Paths.home_override = tempfile.mkdtemp(prefix="cicada-cli-")
+        if not os.environ.get("KATYDID_HOME"):
+            Paths.home_override = tempfile.mkdtemp(prefix="katydid-cli-")
         settings = make_settings(target=opt("--target", "zh-CN"))
         ling = client(settings)
         if not ling.has_key:
-            print("no %s key (set CICADA_KEY_FILE)" % SERVICE)
+            print("no %s key (set KATYDID_KEY_FILE)" % SERVICE)
             return 2
         store = SessionStore()
         notes = NotesEngine(ling, store)

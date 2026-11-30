@@ -6,7 +6,7 @@ import sys
 here = pathlib.Path(__file__).resolve().parent.parent
 root = here.parent
 keys = []
-for f in sorted((here / "cicada").rglob("*.py")):
+for f in sorted((here / "katydid").rglob("*.py")):
     for k in re.findall(r'\bLF?\("((?:[^"\\]|\\.)*)"', f.read_text(encoding="utf-8")):
         if k not in keys:
             keys.append(k)

@@ -15,9 +15,9 @@ import urllib.error
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
-from cicada.core import updates  # noqa: E402
-from cicada.core.strings import LF  # noqa: E402
-from cicada.core.support import Paths  # noqa: E402
+from katydid.core import updates  # noqa: E402
+from katydid.core.strings import LF  # noqa: E402
+from katydid.core.support import Paths  # noqa: E402
 
 NOW = 1_000_000.0
 
@@ -95,7 +95,7 @@ class Install(unittest.TestCase):
         self.dir = tempfile.mkdtemp()
         Paths.home_override = os.path.join(self.dir, "home")
         self.addCleanup(setattr, Paths, "home_override", None)
-        self.addCleanup(os.environ.pop, "CICADA_UPDATE_FEED", None)
+        self.addCleanup(os.environ.pop, "KATYDID_UPDATE_FEED", None)
 
     def publish(self, version="9.0.0", tree_version=None, install_ok=True, extra=None, bad_sum=False):
         name = "Katydid-%s-Linux.tar.gz" % version
@@ -106,9 +106,9 @@ class Install(unittest.TestCase):
                 info = tarfile.TarInfo(path)
                 info.size, info.mode = len(data), mode
                 t.addfile(info, io.BytesIO(data))
-            add("cicada-linux/VERSION", (tree_version or version) + "\n")
-            add("cicada-linux/install.sh", "#!/bin/sh\n[ \"$1\" = --check ] && exit %d\nexit 0\n" % (0 if install_ok else 1)
-                if install_ok else "#!/bin/sh\necho 'Cicada needs: libpulse0  (sudo apt install libpulse0)'\nexit 1\n", 0o755)
+            add("katydid-linux/VERSION", (tree_version or version) + "\n")
+            add("katydid-linux/install.sh", "#!/bin/sh\n[ \"$1\" = --check ] && exit %d\nexit 0\n" % (0 if install_ok else 1)
+                if install_ok else "#!/bin/sh\necho 'Katydid needs: libpulse0  (sudo apt install libpulse0)'\nexit 1\n", 0o755)
             if extra:
                 extra(t)
         data = buf.getvalue()
@@ -120,7 +120,7 @@ class Install(unittest.TestCase):
         feed = os.path.join(self.dir, "releases.json")
         with open(feed, "w") as f:
             json.dump([release("v" + version, [name, "checksums.txt"], base="file://" + self.dir + "/")], f)
-        os.environ["CICADA_UPDATE_FEED"] = "file://" + feed
+        os.environ["KATYDID_UPDATE_FEED"] = "file://" + feed
 
     def test_a_newer_release_is_found_and_remembered(self):
         self.publish("9.0.0")
@@ -133,7 +133,7 @@ class Install(unittest.TestCase):
         self.assertIsNone(u, "the same version isn't offered")
 
     def test_an_unreachable_feed_fails_quietly(self):
-        os.environ["CICADA_UPDATE_FEED"] = "file://" + os.path.join(self.dir, "missing.json")
+        os.environ["KATYDID_UPDATE_FEED"] = "file://" + os.path.join(self.dir, "missing.json")
         self.assertEqual((False, None), updates.check("1.0.0"))
 
     def test_prepare_unpacks_a_checked_release(self):
@@ -176,7 +176,7 @@ class Install(unittest.TestCase):
         self.assertIsNone(updates.take_result())
 
     def test_only_an_installed_copy_updates_in_place(self):
-        self.assertIsNone(updates.install_root(), "a checkout is not ~/.local/lib/cicada")
+        self.assertIsNone(updates.install_root(), "a checkout is not ~/.local/lib/katydid")
 
 
 class Notify(unittest.TestCase):
@@ -243,7 +243,7 @@ class Download(unittest.TestCase):
         threading.Thread(target=server.serve_forever, daemon=True).start()
         self.addCleanup(server.server_close)
         self.addCleanup(server.shutdown)
-        self.url = "http://127.0.0.1:%d/Cicada.tar.gz" % server.server_address[1]
+        self.url = "http://127.0.0.1:%d/Katydid.tar.gz" % server.server_address[1]
         _Flaky.requests, _Flaky.stall = [], False
 
     def log(self) -> str:

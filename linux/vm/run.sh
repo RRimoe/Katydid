@@ -1,7 +1,7 @@
 #!/bin/bash
 set -euo pipefail
 here="$(cd "$(dirname "$0")" && pwd)"
-VM="${VM:-$HOME/VMs/cicada-ubuntu}"
+VM="${VM:-$HOME/VMs/katydid-ubuntu}"
 cd "$VM"
 share=/opt/homebrew/share/qemu
 
@@ -10,12 +10,12 @@ if [ ! -f disk.qcow2 ]; then
   dd if=/dev/zero of=vars.fd bs=1m count=64 2>/dev/null
   rm -rf seed && mkdir seed
   sed "s|@KEY@|$(cat vm_key.pub)|" "$here/user-data" > seed/user-data
-  printf 'instance-id: cicada-ubuntu\nlocal-hostname: cicada-ubuntu\n' > seed/meta-data
+  printf 'instance-id: katydid-ubuntu\nlocal-hostname: katydid-ubuntu\n' > seed/meta-data
   rm -f seed.iso && hdiutil makehybrid -quiet -iso -joliet -default-volume-name cidata -o seed.iso seed
 fi
 
 qemu-system-aarch64 \
-  -name cicada-ubuntu -machine virt,highmem=on -accel hvf -cpu host -smp 4 -m 6G \
+  -name katydid-ubuntu -machine virt,highmem=on -accel hvf -cpu host -smp 4 -m 6G \
   -drive if=pflash,format=raw,readonly=on,file="$share/edk2-aarch64-code.fd" \
   -drive if=pflash,format=raw,file=vars.fd \
   -drive file=disk.qcow2,if=virtio,discard=unmap \
