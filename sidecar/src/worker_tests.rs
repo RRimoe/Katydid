@@ -68,7 +68,28 @@ fn install_model(mgr: &WorkerManager, manifest: &Manifest, id: &str) {
 }
 
 fn runtime_path(mgr: &WorkerManager, engine: &str, name: &str) -> PathBuf {
-    mgr.runtimes_dir().join(engine).join("build").join("bin").join(name)
+    let base = mgr.runtimes_dir().join(engine);
+    let pkg = match Manifest::bundled().runtimes.get(engine).map(|r| r.version.clone()) {
+        Some(v) if v != "latest" => format!("sherpa-onnx-{v}-linux-x64-shared"),
+        _ => "build".to_string(),
+    };
+    base.join(pkg).join("bin").join(name)
+}
+
+fn install_voice(mgr: &WorkerManager, manifest: &Manifest, profile: &crate::manifest::HardwareProfile) {
+    let mut ids = vec![profile.tts_model.clone()];
+    ids.extend(profile.tts_extra_models.iter().cloned());
+    for id in ids {
+        let m = manifest.model(&id).unwrap();
+        let dir = mgr.models_dir().join(&m.extract_dir).join("pkg");
+        fs::create_dir_all(dir.join("espeak-ng-data")).unwrap();
+        for f in ["model.onnx", "voices.bin", "tokens.txt"] {
+            fs::write(dir.join(f), b"x").unwrap();
+        }
+    }
+    let bin = runtime_path(mgr, "kokoro", "sherpa-onnx-offline-tts");
+    fs::create_dir_all(bin.parent().unwrap()).unwrap();
+    fs::write(bin, b"x").unwrap();
 }
 
 #[test]
@@ -106,12 +127,15 @@ fn profile_ready_needs_llm_and_any_stt() {
     install_model(&mgr, &manifest, WHISPER_Q5);
     assert!(!mgr.profile_ready(light, &manifest), "STT fallback alone is not enough");
     install_model(&mgr, &manifest, LIGHT_LLM);
-    assert!(mgr.profile_ready(light, &manifest), "LLM + STT fallback is ready");
+    assert!(!mgr.profile_ready(light, &manifest), "LLM + STT without the voice is not ready");
+    install_voice(&mgr, &manifest, light);
+    assert!(mgr.profile_ready(light, &manifest), "LLM + STT fallback + voice is ready");
 
     let tmp2 = TempDir::new("ready2");
     let mgr2 = WorkerManager::new(tmp2.0.clone());
     install_model(&mgr2, &manifest, LIGHT_LLM);
     install_model(&mgr2, &manifest, PARAKEET);
+    install_voice(&mgr2, &manifest, light);
     assert!(mgr2.profile_ready(light, &manifest));
     let high = manifest.profile("high").unwrap();
     assert!(!mgr2.profile_ready(high, &manifest));
