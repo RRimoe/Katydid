@@ -3,7 +3,7 @@ use crate::hardware::{self, HardwareInfo};
 use crate::manifest::Manifest;
 use crate::worker::WorkerManager;
 use serde_json::{json, Value};
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use std::thread;
@@ -18,6 +18,7 @@ pub struct AppState {
     pub download: Arc<Mutex<DownloadProgress>>,
     pub downloading: AtomicBool,
     pub shutdown: AtomicBool,
+    pub token: String,
 }
 
 impl AppState {
@@ -25,6 +26,10 @@ impl AppState {
         let (manifest, source) = Manifest::load(&data_dir, allow_remote);
         let hw = hardware::detect(&manifest);
         let default_profile = hw.recommended_profile.clone();
+        let token = new_token();
+        if let Err(e) = write_token_file(&data_dir, &token) {
+            eprintln!("katydid-sidecar: cannot write the access token: {e}");
+        }
         Arc::new(Self {
             manifest,
             manifest_source: source.to_string(),
@@ -34,6 +39,7 @@ impl AppState {
             download: Arc::new(Mutex::new(DownloadProgress::default())),
             downloading: AtomicBool::new(false),
             shutdown: AtomicBool::new(false),
+            token,
         })
     }
 
@@ -112,6 +118,16 @@ pub fn run_server(port: u16, state: Arc<AppState>) -> Result<(), String> {
 pub fn handle_request(mut req: Request, state: Arc<AppState>) {
     let url = req.url().split('?').next().unwrap_or(req.url()).to_string();
     let method = req.method().clone();
+
+    if let Err((code, msg)) = authorize(&req, &url, &state.token) {
+        let text = serde_json::to_string(&json!({ "error": { "message": msg } })).unwrap_or_else(|_| "{}".into());
+        let mut response = Response::from_string(text).with_status_code(StatusCode(code));
+        if let Ok(h) = Header::from_bytes(&b"Content-Type"[..], &b"application/json; charset=utf-8"[..]) {
+            response.add_header(h);
+        }
+        let _ = req.respond(response);
+        return;
+    }
 
     if method == Method::Post && url == "/v1/audio/speech" {
         let body = read_json(&mut req);
@@ -560,6 +576,96 @@ fn start_profile_download(state: Arc<AppState>, profile_id: String) -> (u16, Val
     (202, json!({ "ok": true, "profile": resolved }))
 }
 
+pub const TOKEN_FILE: &str = "sidecar.token";
+
+fn new_token() -> String {
+    let mut buf = [0u8; 32];
+    getrandom::fill(&mut buf).expect("the OS random generator must be available");
+    hex::encode(buf)
+}
+
+pub fn write_token_file(data_dir: &Path, token: &str) -> std::io::Result<()> {
+    std::fs::create_dir_all(data_dir)?;
+    let path = data_dir.join(TOKEN_FILE);
+    let mut opts = std::fs::OpenOptions::new();
+    opts.write(true).create(true).truncate(true);
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::OpenOptionsExt;
+        opts.mode(0o600);
+    }
+    let mut f = opts.open(&path)?;
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o600))?;
+    }
+    use std::io::Write;
+    f.write_all(token.as_bytes())
+}
+
+fn header<'a>(req: &'a Request, name: &'static str) -> Option<&'a str> {
+    req.headers()
+        .iter()
+        .find(|h| h.field.equiv(name))
+        .map(|h| h.value.as_str())
+}
+
+pub fn authorize(req: &Request, path: &str, token: &str) -> Result<(), (u16, String)> {
+    check_access(
+        header(req, "Origin"),
+        header(req, "Host"),
+        header(req, "Authorization"),
+        path,
+        token,
+    )
+}
+
+pub fn check_access(
+    origin: Option<&str>,
+    host: Option<&str>,
+    authorization: Option<&str>,
+    path: &str,
+    token: &str,
+) -> Result<(), (u16, String)> {
+    if origin.is_some() {
+        return Err((403, "Requests from web pages are not allowed".into()));
+    }
+    if let Some(h) = host {
+        if !is_loopback_host(h) {
+            return Err((403, "Host not allowed".into()));
+        }
+    }
+    if path == "/health" || path == "/v1/katydid/health" {
+        return Ok(());
+    }
+    let given = authorization
+        .and_then(|a| a.trim().strip_prefix("Bearer "))
+        .map(str::trim)
+        .unwrap_or("");
+    if token.is_empty() || !constant_time_eq(given.as_bytes(), token.as_bytes()) {
+        return Err((401, "Missing or wrong access token".into()));
+    }
+    Ok(())
+}
+
+fn is_loopback_host(host: &str) -> bool {
+    let h = host.trim().to_ascii_lowercase();
+    let name = if let Some(rest) = h.strip_prefix('[') {
+        rest.split(']').next().unwrap_or("")
+    } else {
+        h.rsplit_once(':').map(|(n, _)| n).unwrap_or(&h)
+    };
+    matches!(name, "127.0.0.1" | "localhost" | "::1")
+}
+
+fn constant_time_eq(a: &[u8], b: &[u8]) -> bool {
+    if a.len() != b.len() {
+        return false;
+    }
+    a.iter().zip(b).fold(0u8, |acc, (x, y)| acc | (x ^ y)) == 0
+}
+
 fn read_json(req: &mut Request) -> Value {
     let mut s = String::new();
     let _ = req.as_reader().read_to_string(&mut s);
@@ -640,6 +746,40 @@ mod tests {
         let (wav, lang) = extract_audio_payload("multipart/form-data; boundary=TESTB", body.as_bytes());
         assert_eq!(wav, b"RIFFDATA");
         assert_eq!(lang.as_deref(), Some("it"));
+    }
+
+    #[test]
+    fn local_server_requires_token_and_rejects_web_pages() {
+        let t = "f".repeat(64);
+        let bearer = format!("Bearer {t}");
+        let ok = |o, h, a, p| check_access(o, h, a, p, &t).map_err(|e| e.0);
+        assert_eq!(ok(None, Some("127.0.0.1:8787"), Some(bearer.as_str()), "/v1/katydid/shutdown"), Ok(()));
+        assert_eq!(ok(None, Some("localhost:8787"), Some(bearer.as_str()), "/v1/audio/speech"), Ok(()));
+        assert_eq!(ok(None, Some("[::1]:8787"), Some(bearer.as_str()), "/v1/katydid/load"), Ok(()));
+        assert_eq!(ok(None, Some("127.0.0.1:8787"), None, "/v1/katydid/health"), Ok(()));
+        assert_eq!(ok(None, Some("127.0.0.1:8787"), None, "/v1/katydid/shutdown"), Err(401));
+        assert_eq!(ok(None, Some("127.0.0.1:8787"), Some("Bearer nope"), "/v1/katydid/download"), Err(401));
+        assert_eq!(ok(None, Some("127.0.0.1:8787"), Some(t.as_str()), "/v1/katydid/load"), Err(401));
+        assert_eq!(ok(Some("https://evil.example"), Some("127.0.0.1:8787"), Some(bearer.as_str()), "/v1/katydid/shutdown"), Err(403));
+        assert_eq!(ok(Some("null"), Some("127.0.0.1:8787"), None, "/v1/katydid/health"), Err(403));
+        assert_eq!(ok(None, Some("evil.example:8787"), Some(bearer.as_str()), "/v1/katydid/status"), Err(403));
+        assert_eq!(check_access(None, None, Some("Bearer "), "/v1/katydid/status", "").map_err(|e| e.0), Err(401));
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn token_file_is_private_and_fresh() {
+        use std::os::unix::fs::PermissionsExt;
+        let dir = std::env::temp_dir().join(format!("katydid-tok-{}", std::process::id()));
+        let a = AppState::new(dir.clone(), false);
+        let path = dir.join(TOKEN_FILE);
+        assert_eq!(std::fs::read_to_string(&path).unwrap(), a.token);
+        assert_eq!(a.token.len(), 64);
+        assert_eq!(std::fs::metadata(&path).unwrap().permissions().mode() & 0o777, 0o600);
+        let b = AppState::new(dir.clone(), false);
+        assert_ne!(a.token, b.token);
+        assert_eq!(std::fs::read_to_string(&path).unwrap(), b.token);
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]
