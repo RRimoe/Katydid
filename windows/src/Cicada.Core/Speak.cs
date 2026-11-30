@@ -41,6 +41,8 @@ public static class VoiceCatalog
         "ja" => [new("cloud:jf_alpha", "Alpha", "女 · Kokoro"), new("cloud:jm_kumo", "Kumo", "男 · Kokoro")],
         "pt" => [new("cloud:pf_dora", "Dora", "女 · Kokoro"), new("cloud:pm_alex", "Alex", "男 · Kokoro")],
         "zh" => [new("cloud:zf_xiaobei", "Xiaobei", "女 · Kokoro"), new("cloud:zm_yunjian", "Yunjian", "男 · Kokoro")],
+        "de" => [new("cloud:de_kerstin", "Kerstin", "女 · Piper"), new("cloud:de_thorsten", "Thorsten", "男 · Piper")],
+        "ko" => [new("cloud:ko_kss", "KSS", "女 · Mimic3")],
         _ => [new("cloud:af_heart", "Heart", "女 · Kokoro"), new("cloud:am_michael", "Michael", "男 · Kokoro")],
     };
 

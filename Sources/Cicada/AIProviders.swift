@@ -69,6 +69,8 @@ struct AIProvider: Identifiable, Equatable {
         CloudVoice(id: "jf_alpha", gender: L("女")), CloudVoice(id: "jm_kumo", gender: L("男")),
         CloudVoice(id: "pf_dora", gender: L("女")), CloudVoice(id: "pm_alex", gender: L("男")),
         CloudVoice(id: "zf_xiaobei", gender: L("女")), CloudVoice(id: "zm_yunjian", gender: L("男")),
+        CloudVoice(id: "de_kerstin", gender: L("女")), CloudVoice(id: "de_thorsten", gender: L("男")),
+        CloudVoice(id: "ko_kss", gender: L("女")),
     ]
 
     static let local = AIProvider(

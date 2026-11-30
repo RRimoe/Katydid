@@ -23,6 +23,8 @@ public sealed record AIProvider(string Id, string Name, string? Base, string? Si
         new("jf_alpha", "女"), new("jm_kumo", "男"),
         new("pf_dora", "女"), new("pm_alex", "男"),
         new("zf_xiaobei", "女"), new("zm_yunjian", "男"),
+        new("de_kerstin", "女"), new("de_thorsten", "男"),
+        new("ko_kss", "女"),
     ];
 
     public static readonly AIProvider Ling = new("ling", "Ling", "https://api.ant-ling.com/v1/", "https://chat.ant-ling.com/platform/api",
