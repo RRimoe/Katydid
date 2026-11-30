@@ -69,6 +69,8 @@ KOKORO_VOICES = (
     CloudVoice("jf_alpha", "女"), CloudVoice("jm_kumo", "男"),
     CloudVoice("pf_dora", "女"), CloudVoice("pm_alex", "男"),
     CloudVoice("zf_xiaobei", "女"), CloudVoice("zm_yunjian", "男"),
+    CloudVoice("de_kerstin", "女"), CloudVoice("de_thorsten", "男"),
+    CloudVoice("ko_kss", "女"),
 )
 
 LOCAL = Provider(

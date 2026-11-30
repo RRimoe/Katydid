@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "manifest_version": "2026.11.3",
+  "manifest_version": "2026.11.4",
   "remote_url": "https://raw.githubusercontent.com/RRimoe/Katydid/main/sidecar/models-manifest.json",
   "defaults": {
     "port": 18765,
@@ -29,6 +29,7 @@
       "stt_fallback": "whisper-large-v3-turbo-q5_0",
       "llm_model": "ministral-3-3b-q4_k_m",
       "tts_model": "kokoro-multi-lang-v1_0",
+      "tts_extra_models": ["vits-piper-de_DE-kerstin-low", "vits-piper-de_DE-thorsten-medium", "vits-mimic3-ko_KO-kss_low"],
       "min_free_ram_mb": 4096,
       "min_free_vram_mb": 0,
       "estimated_ram_mb": 3200,
@@ -52,6 +53,7 @@
       "stt_fallback": "parakeet-tdt-0.6b-v3",
       "llm_model": "qwen3.5-4b-q4_k_m",
       "tts_model": "kokoro-multi-lang-v1_0",
+      "tts_extra_models": ["vits-piper-de_DE-kerstin-low", "vits-piper-de_DE-thorsten-medium", "vits-mimic3-ko_KO-kss_low"],
       "min_free_ram_mb": 6144,
       "min_free_vram_mb": 4096,
       "estimated_ram_mb": 4200,
@@ -75,6 +77,7 @@
       "stt_fallback": "whisper-large-v3-turbo-q5_0",
       "llm_model": "qwen3.5-9b-q4_k_m",
       "tts_model": "kokoro-multi-lang-v1_0",
+      "tts_extra_models": ["vits-piper-de_DE-kerstin-low", "vits-piper-de_DE-thorsten-medium", "vits-mimic3-ko_KO-kss_low"],
       "min_free_ram_mb": 10240,
       "min_free_vram_mb": 8192,
       "estimated_ram_mb": 7800,
@@ -199,11 +202,50 @@
       "display_name": "Kokoro 82M Multilingual TTS",
       "filename": "kokoro-multi-lang-v1_0.tar.bz2",
       "url": "https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/kokoro-multi-lang-v1_0.tar.bz2",
-      "size_bytes": 330000000,
-      "sha256": "",
+      "size_bytes": 349886476,
+      "sha256": "60703707bc05ccd48d60e1eb723f38b07d6e474795a0b6a588d7220400e0f7a4",
       "verify_hf_etag": false,
       "extract_dir": "kokoro-multi-lang-v1_0",
       "languages": ["it", "en", "es", "fr", "pt", "ja", "zh"]
+    },
+    {
+      "id": "vits-piper-de_DE-kerstin-low",
+      "kind": "tts",
+      "engine": "vits",
+      "display_name": "Piper German Kerstin TTS",
+      "filename": "vits-piper-de_DE-kerstin-low.tar.bz2",
+      "url": "https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/vits-piper-de_DE-kerstin-low.tar.bz2",
+      "size_bytes": 67107768,
+      "sha256": "4bfe121d5f690a3b87acecd7ae1e70b48f4589ce6ae9f45a1809e6eb19fad97b",
+      "verify_hf_etag": false,
+      "extract_dir": "vits-piper-de_DE-kerstin-low",
+      "languages": ["de"]
+    },
+    {
+      "id": "vits-piper-de_DE-thorsten-medium",
+      "kind": "tts",
+      "engine": "vits",
+      "display_name": "Piper German Thorsten TTS",
+      "filename": "vits-piper-de_DE-thorsten-medium.tar.bz2",
+      "url": "https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/vits-piper-de_DE-thorsten-medium.tar.bz2",
+      "size_bytes": 67214254,
+      "sha256": "50487d9c95fdf2191f31d2588569381063ba1591dcd4c7d4bdd30f12b2191714",
+      "verify_hf_etag": false,
+      "extract_dir": "vits-piper-de_DE-thorsten-medium",
+      "languages": ["de"]
+    },
+    {
+      "id": "vits-mimic3-ko_KO-kss_low",
+      "kind": "tts",
+      "engine": "vits",
+      "display_name": "Mimic3 Korean KSS TTS",
+      "filename": "vits-mimic3-ko_KO-kss_low.tar.bz2",
+      "url": "https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/vits-mimic3-ko_KO-kss_low.tar.bz2",
+      "size_bytes": 66838474,
+      "sha256": "f015d1d15a52ed00d6fe22757c5ef4a74283c53daf829c838fa5c22616ed789c",
+      "verify_hf_etag": false,
+      "extract_dir": "vits-mimic3-ko_KO-kss_low",
+      "languages": ["ko"]
     }
   ],
   "runtimes": {
@@ -217,6 +259,7 @@
           "url": "",
           "asset_match": ["bin-win-cuda-12", "x64.zip"],
           "asset_fallback": ["bin-win-vulkan-x64.zip"],
+          "asset_exclude": ["cudart"],
           "sha256": ""
         },
         "windows-x64-vulkan": {
@@ -273,7 +316,7 @@
       "targets": {
         "windows-x64-cuda": {
           "url": "",
-          "asset_match": ["cublas", "bin-x64.zip"],
+          "asset_match": ["whisper-bin-win-cuda-12", "x64.zip"],
           "asset_fallback": ["whisper-bin-x64.zip"],
           "sha256": ""
         },
@@ -297,121 +340,153 @@
         },
         "linux-x64-cpu-avx2": {
           "url": "",
-          "asset_match": ["linux", "x64"],
+          "asset_match": ["whisper-bin-ubuntu-x64.tar.gz"],
           "asset_fallback": [],
           "sha256": ""
         }
       }
     },
     "parakeet": {
-      "version": "latest",
+      "version": "v1.13.8",
       "github_repo": "k2-fsa/sherpa-onnx",
       "binary_windows": "sherpa-onnx-offline.exe",
       "binary_unix": "sherpa-onnx-offline",
       "targets": {
         "windows-x64-cuda": {
-          "url": "",
-          "asset_match": ["win-x64", "static", ".tar.bz2"],
-          "asset_fallback": ["win-x64", ".tar.bz2"],
-          "sha256": ""
+          "url": "https://github.com/k2-fsa/sherpa-onnx/releases/download/v1.13.8/sherpa-onnx-v1.13.8-win-x64-shared-MT-Release.tar.bz2",
+          "asset_match": ["win-x64-shared-MT-Release.tar.bz2"],
+          "asset_fallback": [],
+          "asset_exclude": ["no-tts"],
+          "asset_name": "sherpa-onnx-v1.13.8-win-x64-shared-MT-Release.tar.bz2",
+          "sha256": "6dffdc715a4465b989446a6105265d2cb345e7101591a17d35534b6758f6e8df"
         },
         "windows-x64-vulkan": {
-          "url": "",
-          "asset_match": ["win-x64", "static", ".tar.bz2"],
-          "asset_fallback": ["win-x64", ".tar.bz2"],
-          "sha256": ""
+          "url": "https://github.com/k2-fsa/sherpa-onnx/releases/download/v1.13.8/sherpa-onnx-v1.13.8-win-x64-shared-MT-Release.tar.bz2",
+          "asset_match": ["win-x64-shared-MT-Release.tar.bz2"],
+          "asset_fallback": [],
+          "asset_exclude": ["no-tts"],
+          "asset_name": "sherpa-onnx-v1.13.8-win-x64-shared-MT-Release.tar.bz2",
+          "sha256": "6dffdc715a4465b989446a6105265d2cb345e7101591a17d35534b6758f6e8df"
         },
         "windows-x64-cpu-avx2": {
-          "url": "",
-          "asset_match": ["win-x64", "static", ".tar.bz2"],
-          "asset_fallback": ["win-x64", ".tar.bz2"],
-          "sha256": ""
+          "url": "https://github.com/k2-fsa/sherpa-onnx/releases/download/v1.13.8/sherpa-onnx-v1.13.8-win-x64-shared-MT-Release.tar.bz2",
+          "asset_match": ["win-x64-shared-MT-Release.tar.bz2"],
+          "asset_fallback": [],
+          "asset_exclude": ["no-tts"],
+          "asset_name": "sherpa-onnx-v1.13.8-win-x64-shared-MT-Release.tar.bz2",
+          "sha256": "6dffdc715a4465b989446a6105265d2cb345e7101591a17d35534b6758f6e8df"
         },
         "macos-arm64-metal": {
-          "url": "",
-          "asset_match": ["osx-universal2", ".tar.bz2"],
-          "asset_fallback": ["osx-arm64", ".tar.bz2"],
-          "sha256": ""
+          "url": "https://github.com/k2-fsa/sherpa-onnx/releases/download/v1.13.8/sherpa-onnx-v1.13.8-osx-universal2-shared.tar.bz2",
+          "asset_match": ["osx-universal2-shared.tar.bz2"],
+          "asset_fallback": [],
+          "asset_exclude": ["no-tts"],
+          "asset_name": "sherpa-onnx-v1.13.8-osx-universal2-shared.tar.bz2",
+          "sha256": "2249f97f10df7d828af1b0d10e3d1eeaa2198b60b9a999a7ed853c150181ccfd"
         },
         "macos-x64-cpu-avx2": {
-          "url": "",
-          "asset_match": ["osx-universal2", ".tar.bz2"],
-          "asset_fallback": ["osx-x64", ".tar.bz2"],
-          "sha256": ""
+          "url": "https://github.com/k2-fsa/sherpa-onnx/releases/download/v1.13.8/sherpa-onnx-v1.13.8-osx-universal2-shared.tar.bz2",
+          "asset_match": ["osx-universal2-shared.tar.bz2"],
+          "asset_fallback": [],
+          "asset_exclude": ["no-tts"],
+          "asset_name": "sherpa-onnx-v1.13.8-osx-universal2-shared.tar.bz2",
+          "sha256": "2249f97f10df7d828af1b0d10e3d1eeaa2198b60b9a999a7ed853c150181ccfd"
         },
         "linux-x64-cuda": {
-          "url": "",
-          "asset_match": ["linux-x64", "static", ".tar.bz2"],
-          "asset_fallback": ["linux-x64", ".tar.bz2"],
-          "sha256": ""
+          "url": "https://github.com/k2-fsa/sherpa-onnx/releases/download/v1.13.8/sherpa-onnx-v1.13.8-linux-x64-shared.tar.bz2",
+          "asset_match": ["linux-x64-shared.tar.bz2"],
+          "asset_fallback": [],
+          "asset_exclude": ["no-tts"],
+          "asset_name": "sherpa-onnx-v1.13.8-linux-x64-shared.tar.bz2",
+          "sha256": "c0bdb7907d3a74bba1d55d22bf4d9fa75586cf1530614ebe88a27b9118e015c4"
         },
         "linux-x64-vulkan": {
-          "url": "",
-          "asset_match": ["linux-x64", "static", ".tar.bz2"],
-          "asset_fallback": ["linux-x64", ".tar.bz2"],
-          "sha256": ""
+          "url": "https://github.com/k2-fsa/sherpa-onnx/releases/download/v1.13.8/sherpa-onnx-v1.13.8-linux-x64-shared.tar.bz2",
+          "asset_match": ["linux-x64-shared.tar.bz2"],
+          "asset_fallback": [],
+          "asset_exclude": ["no-tts"],
+          "asset_name": "sherpa-onnx-v1.13.8-linux-x64-shared.tar.bz2",
+          "sha256": "c0bdb7907d3a74bba1d55d22bf4d9fa75586cf1530614ebe88a27b9118e015c4"
         },
         "linux-x64-cpu-avx2": {
-          "url": "",
-          "asset_match": ["linux-x64", "static", ".tar.bz2"],
-          "asset_fallback": ["linux-x64", ".tar.bz2"],
-          "sha256": ""
+          "url": "https://github.com/k2-fsa/sherpa-onnx/releases/download/v1.13.8/sherpa-onnx-v1.13.8-linux-x64-shared.tar.bz2",
+          "asset_match": ["linux-x64-shared.tar.bz2"],
+          "asset_fallback": [],
+          "asset_exclude": ["no-tts"],
+          "asset_name": "sherpa-onnx-v1.13.8-linux-x64-shared.tar.bz2",
+          "sha256": "c0bdb7907d3a74bba1d55d22bf4d9fa75586cf1530614ebe88a27b9118e015c4"
         }
       }
     },
     "kokoro": {
-      "version": "latest",
+      "version": "v1.13.8",
       "github_repo": "k2-fsa/sherpa-onnx",
       "binary_windows": "sherpa-onnx-offline-tts.exe",
       "binary_unix": "sherpa-onnx-offline-tts",
       "targets": {
         "windows-x64-cuda": {
-          "url": "",
-          "asset_match": ["win-x64", "static", ".tar.bz2"],
-          "asset_fallback": ["win-x64", ".tar.bz2"],
-          "sha256": ""
+          "url": "https://github.com/k2-fsa/sherpa-onnx/releases/download/v1.13.8/sherpa-onnx-v1.13.8-win-x64-shared-MT-Release.tar.bz2",
+          "asset_match": ["win-x64-shared-MT-Release.tar.bz2"],
+          "asset_fallback": [],
+          "asset_exclude": ["no-tts"],
+          "asset_name": "sherpa-onnx-v1.13.8-win-x64-shared-MT-Release.tar.bz2",
+          "sha256": "6dffdc715a4465b989446a6105265d2cb345e7101591a17d35534b6758f6e8df"
         },
         "windows-x64-vulkan": {
-          "url": "",
-          "asset_match": ["win-x64", "static", ".tar.bz2"],
-          "asset_fallback": ["win-x64", ".tar.bz2"],
-          "sha256": ""
+          "url": "https://github.com/k2-fsa/sherpa-onnx/releases/download/v1.13.8/sherpa-onnx-v1.13.8-win-x64-shared-MT-Release.tar.bz2",
+          "asset_match": ["win-x64-shared-MT-Release.tar.bz2"],
+          "asset_fallback": [],
+          "asset_exclude": ["no-tts"],
+          "asset_name": "sherpa-onnx-v1.13.8-win-x64-shared-MT-Release.tar.bz2",
+          "sha256": "6dffdc715a4465b989446a6105265d2cb345e7101591a17d35534b6758f6e8df"
         },
         "windows-x64-cpu-avx2": {
-          "url": "",
-          "asset_match": ["win-x64", "static", ".tar.bz2"],
-          "asset_fallback": ["win-x64", ".tar.bz2"],
-          "sha256": ""
+          "url": "https://github.com/k2-fsa/sherpa-onnx/releases/download/v1.13.8/sherpa-onnx-v1.13.8-win-x64-shared-MT-Release.tar.bz2",
+          "asset_match": ["win-x64-shared-MT-Release.tar.bz2"],
+          "asset_fallback": [],
+          "asset_exclude": ["no-tts"],
+          "asset_name": "sherpa-onnx-v1.13.8-win-x64-shared-MT-Release.tar.bz2",
+          "sha256": "6dffdc715a4465b989446a6105265d2cb345e7101591a17d35534b6758f6e8df"
         },
         "macos-arm64-metal": {
-          "url": "",
-          "asset_match": ["osx-universal2", ".tar.bz2"],
-          "asset_fallback": ["osx-arm64", ".tar.bz2"],
-          "sha256": ""
+          "url": "https://github.com/k2-fsa/sherpa-onnx/releases/download/v1.13.8/sherpa-onnx-v1.13.8-osx-universal2-shared.tar.bz2",
+          "asset_match": ["osx-universal2-shared.tar.bz2"],
+          "asset_fallback": [],
+          "asset_exclude": ["no-tts"],
+          "asset_name": "sherpa-onnx-v1.13.8-osx-universal2-shared.tar.bz2",
+          "sha256": "2249f97f10df7d828af1b0d10e3d1eeaa2198b60b9a999a7ed853c150181ccfd"
         },
         "macos-x64-cpu-avx2": {
-          "url": "",
-          "asset_match": ["osx-universal2", ".tar.bz2"],
-          "asset_fallback": ["osx-x64", ".tar.bz2"],
-          "sha256": ""
+          "url": "https://github.com/k2-fsa/sherpa-onnx/releases/download/v1.13.8/sherpa-onnx-v1.13.8-osx-universal2-shared.tar.bz2",
+          "asset_match": ["osx-universal2-shared.tar.bz2"],
+          "asset_fallback": [],
+          "asset_exclude": ["no-tts"],
+          "asset_name": "sherpa-onnx-v1.13.8-osx-universal2-shared.tar.bz2",
+          "sha256": "2249f97f10df7d828af1b0d10e3d1eeaa2198b60b9a999a7ed853c150181ccfd"
         },
         "linux-x64-cuda": {
-          "url": "",
-          "asset_match": ["linux-x64", "static", ".tar.bz2"],
-          "asset_fallback": ["linux-x64", ".tar.bz2"],
-          "sha256": ""
+          "url": "https://github.com/k2-fsa/sherpa-onnx/releases/download/v1.13.8/sherpa-onnx-v1.13.8-linux-x64-shared.tar.bz2",
+          "asset_match": ["linux-x64-shared.tar.bz2"],
+          "asset_fallback": [],
+          "asset_exclude": ["no-tts"],
+          "asset_name": "sherpa-onnx-v1.13.8-linux-x64-shared.tar.bz2",
+          "sha256": "c0bdb7907d3a74bba1d55d22bf4d9fa75586cf1530614ebe88a27b9118e015c4"
         },
         "linux-x64-vulkan": {
-          "url": "",
-          "asset_match": ["linux-x64", "static", ".tar.bz2"],
-          "asset_fallback": ["linux-x64", ".tar.bz2"],
-          "sha256": ""
+          "url": "https://github.com/k2-fsa/sherpa-onnx/releases/download/v1.13.8/sherpa-onnx-v1.13.8-linux-x64-shared.tar.bz2",
+          "asset_match": ["linux-x64-shared.tar.bz2"],
+          "asset_fallback": [],
+          "asset_exclude": ["no-tts"],
+          "asset_name": "sherpa-onnx-v1.13.8-linux-x64-shared.tar.bz2",
+          "sha256": "c0bdb7907d3a74bba1d55d22bf4d9fa75586cf1530614ebe88a27b9118e015c4"
         },
         "linux-x64-cpu-avx2": {
-          "url": "",
-          "asset_match": ["linux-x64", "static", ".tar.bz2"],
-          "asset_fallback": ["linux-x64", ".tar.bz2"],
-          "sha256": ""
+          "url": "https://github.com/k2-fsa/sherpa-onnx/releases/download/v1.13.8/sherpa-onnx-v1.13.8-linux-x64-shared.tar.bz2",
+          "asset_match": ["linux-x64-shared.tar.bz2"],
+          "asset_fallback": [],
+          "asset_exclude": ["no-tts"],
+          "asset_name": "sherpa-onnx-v1.13.8-linux-x64-shared.tar.bz2",
+          "sha256": "c0bdb7907d3a74bba1d55d22bf4d9fa75586cf1530614ebe88a27b9118e015c4"
         }
       }
     }

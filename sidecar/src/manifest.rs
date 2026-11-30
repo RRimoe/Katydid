@@ -53,6 +53,8 @@ pub struct HardwareProfile {
     pub llm_model: String,
     #[serde(default)]
     pub tts_model: String,
+    #[serde(default)]
+    pub tts_extra_models: Vec<String>,
     pub min_free_ram_mb: u64,
     pub min_free_vram_mb: u64,
     pub estimated_ram_mb: u64,
@@ -111,6 +113,8 @@ pub struct DownloadTarget {
     pub asset_match: Vec<String>,
     #[serde(default)]
     pub asset_fallback: Vec<String>,
+    #[serde(default)]
+    pub asset_exclude: Vec<String>,
     #[serde(default)]
     pub sha256: String,
 }
@@ -244,6 +248,9 @@ mod tests {
             assert!(m.model(&p.stt_model).is_some(), "missing stt {}", p.stt_model);
             assert!(m.model(&p.llm_model).is_some(), "missing llm {}", p.llm_model);
             assert!(m.model(&p.tts_model).is_some(), "missing tts {}", p.tts_model);
+            for id in &p.tts_extra_models {
+                assert!(m.model(id).is_some_and(|t| t.kind == "tts"), "missing extra tts {id}");
+            }
             assert!(!p.llm_params.enable_thinking);
             assert!(p.llm_params.flash_attn);
         }
@@ -253,6 +260,10 @@ mod tests {
         assert!(m.runtime_target("parakeet", "windows", "x64", "cpu-avx2").is_some());
         assert!(m.runtime_target("parakeet", "macos", "arm64", "metal").is_some());
         assert!(m.runtime_target("parakeet", "linux", "x64", "cpu-avx2").is_some());
+        for t in m.models.iter().filter(|t| t.kind == "tts") {
+            assert_eq!(t.sha256.len(), 64, "tts {} needs a sha256", t.id);
+            assert!(t.size_bytes > 0, "tts {} needs a size", t.id);
+        }
         assert!(m.runtime_target("kokoro", "windows", "x64", "cpu-avx2").is_some());
         assert!(m.runtime_target("kokoro", "macos", "arm64", "metal").is_some());
         assert!(m.runtime_target("kokoro", "linux", "x64", "cpu-avx2").is_some());

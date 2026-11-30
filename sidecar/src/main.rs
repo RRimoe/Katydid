@@ -2,6 +2,7 @@ mod downloader;
 mod hardware;
 mod manifest;
 mod server;
+mod tts;
 mod vad;
 mod worker;
 
@@ -46,6 +47,9 @@ fn default_data_dir() -> PathBuf {
 
 fn main() {
     let args: Vec<String> = env::args().collect();
+    if args.get(1).map(String::as_str) == Some(tts::WORKER_ARG) {
+        std::process::exit(tts::run_worker(&args[2..]));
+    }
     let mut port: Option<u16> = env::var("KATYDID_SIDECAR_PORT").ok().and_then(|v| v.parse().ok());
     let mut data_dir = default_data_dir();
     let mut allow_remote = true;

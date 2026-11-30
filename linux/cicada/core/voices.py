@@ -31,6 +31,8 @@ _KOKORO = {
     "ja": [("jf_alpha", "Alpha", ["女", "Kokoro"]), ("jm_kumo", "Kumo", ["男", "Kokoro"])],
     "pt": [("pf_dora", "Dora", ["女", "Kokoro"]), ("pm_alex", "Alex", ["男", "Kokoro"])],
     "zh": [("zf_xiaobei", "Xiaobei", ["女", "Kokoro"]), ("zm_yunjian", "Yunjian", ["男", "Kokoro"])],
+    "de": [("de_kerstin", "Kerstin", ["女", "Piper"]), ("de_thorsten", "Thorsten", ["男", "Piper"])],
+    "ko": [("ko_kss", "KSS", ["女", "Mimic3"])],
 }
 
 

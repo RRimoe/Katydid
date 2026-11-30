@@ -1,5 +1,6 @@
 use crate::hardware::{self, HardwareInfo, MemoryGuardResult};
 use crate::manifest::{HardwareProfile, Manifest, ModelSpec};
+use crate::tts::SpeechJob;
 use crate::vad::{self, VadOutcome};
 use serde_json::{json, Value};
 use std::fs;
@@ -53,8 +54,18 @@ impl SttBackend {
     }
 }
 
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum TtsFamily {
+    #[default]
+    Kokoro,
+    Vits,
+}
+
+#[derive(Clone, Debug)]
 pub struct TtsBackend {
+    pub family: TtsFamily,
     pub binary: PathBuf,
+    pub library: Option<PathBuf>,
     pub model: PathBuf,
     pub voices: PathBuf,
     pub tokens: PathBuf,
@@ -103,6 +114,9 @@ impl WorkerManager {
     pub fn model_installed(&self, model: &ModelSpec) -> bool {
         if !model.extract_dir.is_empty() {
             let dir = self.models_dir().join(&model.extract_dir);
+            if model.kind == "tts" && model.engine == "vits" {
+                return find_vits_files(&dir).is_some();
+            }
             if model.kind == "tts" {
                 return find_file_recursive(&dir, "model.onnx").is_some()
                     && find_file_recursive(&dir, "voices.bin").is_some()
@@ -122,12 +136,7 @@ impl WorkerManager {
         } else {
             (&rt.binary_unix, &rt.fallback_binary_unix)
         };
-        let mut bases = vec![self.runtimes_dir().join(engine)];
-        if engine == "kokoro" {
-            bases.push(self.runtimes_dir().join("parakeet"));
-        } else if engine == "parakeet" {
-            bases.push(self.runtimes_dir().join("kokoro"));
-        }
+        let bases = self.runtime_bases(engine, &rt.version);
         for base in &bases {
             if let Some(p) = find_file_recursive(base, primary) {
                 return Some((p, false));
@@ -143,6 +152,24 @@ impl WorkerManager {
         None
     }
 
+    fn runtime_bases(&self, engine: &str, version: &str) -> Vec<PathBuf> {
+        let mut roots = vec![self.runtimes_dir().join(engine)];
+        if engine == "kokoro" {
+            roots.push(self.runtimes_dir().join("parakeet"));
+        } else if engine == "parakeet" {
+            roots.push(self.runtimes_dir().join("kokoro"));
+        }
+        if version.is_empty() || version == "latest" {
+            return roots;
+        }
+        roots
+            .iter()
+            .filter_map(|root| fs::read_dir(root).ok())
+            .flat_map(|entries| entries.flatten().map(|e| e.path()))
+            .filter(|p| p.is_dir() && runtime_dir_matches_version(p, version))
+            .collect()
+    }
+
     pub fn tts_ready(&self, manifest: &Manifest) -> bool {
         self.runtime_binary("kokoro", manifest).is_some()
             && manifest
@@ -154,9 +181,15 @@ impl WorkerManager {
     fn resolve_tts_backend(&self, tts_id: &str, manifest: &Manifest, hw: &HardwareInfo) -> Option<TtsBackend> {
         let model_spec = manifest
             .model(tts_id)
-            .filter(|m| self.model_installed(m))
-            .or_else(|| manifest.models.iter().find(|m| m.kind == "tts" && self.model_installed(m)))?;
+            .filter(|m| m.engine == "kokoro" && self.model_installed(m))
+            .or_else(|| {
+                manifest
+                    .models
+                    .iter()
+                    .find(|m| m.kind == "tts" && m.engine == "kokoro" && self.model_installed(m))
+            })?;
         let (binary, _) = self.runtime_binary("kokoro", manifest)?;
+        let library = runtime_library_near(&binary, crate::tts::C_API_LIBRARY);
         let dir = self.models_dir().join(&model_spec.extract_dir);
         let model = find_file_recursive(&dir, "model.onnx")?;
         let voices = find_file_recursive(&dir, "voices.bin")?;
@@ -170,7 +203,9 @@ impl WorkerManager {
             }
         }
         Some(TtsBackend {
+            family: TtsFamily::Kokoro,
             binary,
+            library,
             model,
             voices,
             tokens,
@@ -197,7 +232,63 @@ impl WorkerManager {
                 .and_then(|id| manifest.model(id))
                 .map(|m| self.model_installed(m))
                 .unwrap_or(false);
-        llm_ok && stt_ok
+        llm_ok && stt_ok && self.profile_tts_ready(profile, manifest)
+    }
+
+    pub fn profile_tts_ready(&self, profile: &HardwareProfile, manifest: &Manifest) -> bool {
+        if profile.tts_model.is_empty() {
+            return true;
+        }
+        let model_ok = manifest
+            .model(&profile.tts_model)
+            .map(|m| self.model_installed(m))
+            .unwrap_or(false);
+        let extras_ok = profile_extra_tts_models(profile, manifest)
+            .iter()
+            .all(|m| self.model_installed(m));
+        model_ok && extras_ok && self.runtime_binary("kokoro", manifest).is_some()
+    }
+
+    fn resolve_vits_backend(&self, voice: &VitsVoice, manifest: &Manifest, hw: &HardwareInfo) -> Option<TtsBackend> {
+        let spec = manifest
+            .model(voice.model_id)
+            .filter(|m| m.engine == "vits" && self.model_installed(m))?;
+        let (binary, _) = self.runtime_binary("kokoro", manifest)?;
+        let (model, tokens, data_dir) = find_vits_files(&self.models_dir().join(&spec.extract_dir))?;
+        Some(TtsBackend {
+            family: TtsFamily::Vits,
+            binary,
+            library: None,
+            model,
+            voices: PathBuf::new(),
+            tokens,
+            data_dir,
+            dict_dir: None,
+            lexicons: Vec::new(),
+            model_id: spec.id.clone(),
+            threads: (hw.cpu_cores / 2).max(2),
+        })
+    }
+
+    fn route_vits(&self, body: &Value, voice: &str, manifest: &Manifest, hw: &HardwareInfo) -> VitsRoute {
+        let Some(wanted) = vits_voice_for_request(body, voice) else {
+            return VitsRoute::Kokoro;
+        };
+        if let Some(backend) = self.resolve_vits_backend(wanted, manifest, hw) {
+            return VitsRoute::Vits(backend);
+        }
+        let installed = VITS_VOICES
+            .iter()
+            .filter(|v| v.lang == wanted.lang)
+            .find_map(|v| self.resolve_vits_backend(v, manifest, hw));
+        match installed {
+            Some(backend) => VitsRoute::Vits(backend),
+            None if wanted.lang == "de" => VitsRoute::KokoroFallback {
+                voice: if wanted.gender == "男" { "am_michael" } else { "af_heart" },
+                lang: "de",
+            },
+            None => VitsRoute::Missing(format!("Voce {} non ancora scaricata.", wanted.name)),
+        }
     }
 
     pub fn touch(&mut self) {
@@ -214,6 +305,7 @@ impl WorkerManager {
             w.kill();
         }
         self.tts = None;
+        crate::tts::release();
         self.loaded_profile = None;
         had_any
     }
@@ -556,12 +648,12 @@ impl WorkerManager {
             }
         }
     }
-    pub fn proxy_speech(
+    pub fn prepare_speech(
         &mut self,
         body: &Value,
         manifest: &Manifest,
         hw: &HardwareInfo,
-    ) -> Result<(Vec<u8>, &'static str), (u16, String)> {
+    ) -> Result<SpeechJob, (u16, String)> {
         self.touch();
         let text = body
             .get("input")
@@ -586,6 +678,27 @@ impl WorkerManager {
             .unwrap_or(1.0)
             .clamp(0.5, 2.0);
 
+        let mut voice = voice;
+        let mut lang_override = None;
+        match self.route_vits(body, voice, manifest, hw) {
+            VitsRoute::Vits(backend) => {
+                return Ok(SpeechJob {
+                    backend,
+                    text: text.to_string(),
+                    sid: 0,
+                    speed: speed as f32,
+                    lang: None,
+                    wav: fmt == "wav",
+                })
+            }
+            VitsRoute::Missing(msg) => return Err((503, msg)),
+            VitsRoute::KokoroFallback { voice: v, lang } => {
+                voice = v;
+                lang_override = Some(lang);
+            }
+            VitsRoute::Kokoro => {}
+        }
+
         if self.tts.is_none() {
             let model_hint = body
                 .get("model")
@@ -597,47 +710,14 @@ impl WorkerManager {
             return Err((503, "Motore vocale Kokoro TTS non ancora scaricato.".into()));
         };
 
-        let sid = resolve_kokoro_sid(voice);
-        let seq = TEMP_SEQ.fetch_add(1, Ordering::Relaxed);
-        let out_wav = std::env::temp_dir().join(format!("katydid-tts-{}-{seq}.wav", std::process::id()));
-
-        let mut cmd = Command::new(&tts.binary);
-        cmd.arg(format!("--kokoro-model={}", tts.model.display()))
-            .arg(format!("--kokoro-voices={}", tts.voices.display()))
-            .arg(format!("--kokoro-tokens={}", tts.tokens.display()))
-            .arg(format!("--kokoro-data-dir={}", tts.data_dir.display()))
-            .arg(format!("--sid={sid}"))
-            .arg(format!("--kokoro-length-scale={:.3}", 1.0 / speed))
-            .arg(format!("--num-threads={}", tts.threads))
-            .arg(format!("--output-filename={}", out_wav.display()));
-        if let Some(ref dict) = tts.dict_dir {
-            cmd.arg(format!("--kokoro-dict-dir={}", dict.display()));
-        }
-        if !tts.lexicons.is_empty() {
-            let joined = tts
-                .lexicons
-                .iter()
-                .map(|p| p.display().to_string())
-                .collect::<Vec<_>>()
-                .join(",");
-            cmd.arg(format!("--kokoro-lexicon={joined}"));
-        }
-        cmd.arg(text);
-        hide_window(&mut cmd);
-        let out = cmd.output();
-        let wav = match out {
-            Ok(o) if o.status.success() => fs::read(&out_wav).map_err(|e| (502, format!("Lettura WAV Kokoro fallita: {e}"))),
-            Ok(o) => Err((502, format!("Kokoro TTS fallito: {}", String::from_utf8_lossy(&o.stderr).trim()))),
-            Err(e) => Err((502, format!("Avvio sherpa-onnx-offline-tts fallito: {e}"))),
-        };
-        let _ = fs::remove_file(&out_wav);
-        let wav = wav?;
-        if fmt == "wav" {
-            Ok((wav, "audio/wav"))
-        } else {
-            let pcm = wav_to_pcm24k(&wav).map_err(|e| (502, e))?;
-            Ok((pcm, "audio/pcm"))
-        }
+        Ok(SpeechJob {
+            backend: tts.clone(),
+            text: text.to_string(),
+            sid: resolve_kokoro_sid(voice),
+            speed: speed as f32,
+            lang: lang_override.or_else(|| kokoro_lang(body, voice)).map(str::to_string),
+            wav: fmt == "wav",
+        })
     }
 }
 
@@ -671,6 +751,21 @@ fn wait_health(port: u16, path: &str, timeout: Duration) -> Result<(), String> {
         std::thread::sleep(Duration::from_millis(200));
     }
     Err("timeout attesa avvio worker".to_string())
+}
+
+fn runtime_dir_matches_version(dir: &Path, version: &str) -> bool {
+    let name = dir.file_name().and_then(|n| n.to_str()).unwrap_or("");
+    let bare = version.trim_start_matches('v');
+    name.split(|c: char| c == '-' || c == '_')
+        .any(|part| part.trim_start_matches('v') == bare)
+}
+
+fn runtime_library_near(binary: &Path, filename: &str) -> Option<PathBuf> {
+    let root = binary.parent()?.parent()?;
+    ["lib", "bin"]
+        .iter()
+        .map(|d| root.join(d).join(filename))
+        .find(|p| p.is_file())
 }
 
 fn find_file_recursive(dir: &Path, filename: &str) -> Option<PathBuf> {
@@ -711,32 +806,216 @@ fn find_dir_recursive(dir: &Path, dirname: &str) -> Option<PathBuf> {
     None
 }
 
+pub const KOKORO_SPEAKERS: [&str; 54] = [
+    "af_alloy", "af_aoede", "af_bella", "af_heart", "af_jessica", "af_kore", "af_nicole", "af_nova",
+    "af_river", "af_sarah", "af_sky", "am_adam", "am_echo", "am_eric", "am_fenrir", "am_liam",
+    "am_michael", "am_onyx", "am_puck", "am_santa", "bf_alice", "bf_emma", "bf_isabella", "bf_lily",
+    "bm_daniel", "bm_fable", "bm_george", "bm_lewis", "ef_dora", "em_alex", "ff_siwis", "hf_alpha",
+    "hf_beta", "hm_omega", "hm_psi", "if_sara", "im_nicola", "jf_alpha", "jf_gongitsune",
+    "jf_nezumi", "jf_tebukuro", "jm_kumo", "pf_dora", "pm_alex", "pm_santa", "zf_xiaobei",
+    "zf_xiaoni", "zf_xiaoxiao", "zf_xiaoyi", "zm_yunjian", "zm_yunxi", "zm_yunxia", "zm_yunyang",
+    "em_santa",
+];
+
 pub fn resolve_kokoro_sid(voice: &str) -> u32 {
     let v = voice.trim().to_lowercase();
     if let Ok(n) = v.parse::<u32>() {
         return n;
     }
-    match v.as_str() {
-        "af_alloy" => 0,
-        "af_aoede" => 1,
-        "af_bella" => 2,
-        "af_heart" => 3,
-        "am_michael" => 16,
-        "bf_emma" => 21,
-        "bm_george" => 25,
-        "ef_dora" => 28,
-        "em_alex" => 29,
-        "ff_siwis" => 30,
-        "if_sara" => 35,
-        "im_nicola" => 36,
-        "jf_alpha" => 37,
-        "jm_kumo" => 41,
-        "pf_dora" => 42,
-        "pm_alex" => 43,
-        "zf_xiaobei" => 45,
-        "zm_yunjian" => 49,
-        _ => 3,
+    KOKORO_SPEAKERS
+        .iter()
+        .position(|name| *name == v)
+        .map(|i| i as u32)
+        .unwrap_or(3)
+}
+
+enum VitsRoute {
+    Kokoro,
+    Vits(TtsBackend),
+    KokoroFallback { voice: &'static str, lang: &'static str },
+    Missing(String),
+}
+
+pub struct VitsVoice {
+    pub id: &'static str,
+    pub model_id: &'static str,
+    pub name: &'static str,
+    pub lang: &'static str,
+    pub gender: &'static str,
+}
+
+pub const VITS_VOICES: [VitsVoice; 3] = [
+    VitsVoice {
+        id: "de_kerstin",
+        model_id: "vits-piper-de_DE-kerstin-low",
+        name: "Kerstin",
+        lang: "de",
+        gender: "女",
+    },
+    VitsVoice {
+        id: "de_thorsten",
+        model_id: "vits-piper-de_DE-thorsten-medium",
+        name: "Thorsten",
+        lang: "de",
+        gender: "男",
+    },
+    VitsVoice {
+        id: "ko_kss",
+        model_id: "vits-mimic3-ko_KO-kss_low",
+        name: "KSS",
+        lang: "ko",
+        gender: "女",
+    },
+];
+
+const KOKORO_CATALOG: [(&str, &str, &str, &str); 13] = [
+    ("if_sara", "Sara", "it", "女"),
+    ("im_nicola", "Nicola", "it", "男"),
+    ("af_heart", "Heart", "en", "女"),
+    ("am_michael", "Michael", "en", "男"),
+    ("ef_dora", "Dora", "es", "女"),
+    ("em_alex", "Alex", "es", "男"),
+    ("ff_siwis", "Siwis", "fr", "女"),
+    ("jf_alpha", "Alpha", "ja", "女"),
+    ("jm_kumo", "Kumo", "ja", "男"),
+    ("pf_dora", "Dora", "pt", "女"),
+    ("pm_alex", "Alex", "pt", "男"),
+    ("zf_xiaobei", "Xiaobei", "zh", "女"),
+    ("zm_yunjian", "Yunjian", "zh", "男"),
+];
+
+pub fn voices_catalog() -> Value {
+    let kokoro = KOKORO_CATALOG.iter().map(|(id, name, lang, gender)| {
+        json!({
+            "id": id,
+            "name": name,
+            "lang": lang,
+            "gender": gender,
+            "model": "kokoro-multi-lang-v1_0",
+            "experimental": *lang == "ja",
+        })
+    });
+    let vits = VITS_VOICES.iter().map(|v| {
+        json!({
+            "id": v.id,
+            "name": v.name,
+            "lang": v.lang,
+            "gender": v.gender,
+            "model": v.model_id,
+            "experimental": false,
+        })
+    });
+    json!({
+        "model": "kokoro-multi-lang-v1_0",
+        "voices": kokoro.chain(vits).collect::<Vec<_>>(),
+    })
+}
+
+pub fn vits_voice(voice: &str) -> Option<&'static VitsVoice> {
+    let v = voice.trim().to_lowercase();
+    VITS_VOICES.iter().find(|x| x.id == v)
+}
+
+pub fn vits_voice_for_request(body: &Value, voice: &str) -> Option<&'static VitsVoice> {
+    if let Some(v) = vits_voice(voice) {
+        return Some(v);
     }
+    let language = body.get("language").and_then(|v| v.as_str())?.trim().to_lowercase();
+    let base = language.split(|c| c == '-' || c == '_').next().unwrap_or("");
+    let male = voice.trim().to_lowercase().chars().nth(1) == Some('m');
+    let mut candidates = VITS_VOICES.iter().filter(|v| v.lang == base);
+    let first = candidates.next()?;
+    let wanted = if male { "男" } else { "女" };
+    Some(
+        std::iter::once(first)
+            .chain(candidates)
+            .find(|v| v.gender == wanted)
+            .unwrap_or(first),
+    )
+}
+
+pub fn profile_extra_tts_models<'a>(profile: &HardwareProfile, manifest: &'a Manifest) -> Vec<&'a ModelSpec> {
+    profile
+        .tts_extra_models
+        .iter()
+        .filter_map(|id| manifest.model(id))
+        .filter(|m| m.kind == "tts")
+        .collect()
+}
+
+fn find_vits_files(dir: &Path) -> Option<(PathBuf, PathBuf, PathBuf)> {
+    let model = find_file_matching(dir, "", ".onnx")?;
+    let tokens = find_file_recursive(dir, "tokens.txt")?;
+    let data_dir = find_dir_recursive(dir, "espeak-ng-data")?;
+    Some((model, tokens, data_dir))
+}
+
+pub fn vits_cli_args(backend: &TtsBackend, speed: f32, out_wav: &Path) -> Vec<String> {
+    let speed = if speed > 0.0 { speed } else { 1.0 };
+    vec![
+        format!("--vits-model={}", backend.model.display()),
+        format!("--vits-tokens={}", backend.tokens.display()),
+        format!("--vits-data-dir={}", backend.data_dir.display()),
+        format!("--vits-length-scale={:.3}", 1.0 / speed),
+        format!("--num-threads={}", backend.threads),
+        "--sid=0".to_string(),
+        format!("--output-filename={}", out_wav.display()),
+    ]
+}
+
+pub fn kokoro_lang_for_voice(voice: &str) -> Option<&'static str> {
+    let v = voice.trim().to_lowercase();
+    let name = match v.parse::<usize>() {
+        Ok(n) => *KOKORO_SPEAKERS.get(n)?,
+        Err(_) => v.as_str(),
+    };
+    match name.chars().next()? {
+        'a' => Some("en-us"),
+        'b' => Some("en"),
+        'e' => Some("es"),
+        'f' => Some("fr"),
+        'h' => Some("hi"),
+        'i' => Some("it"),
+        'j' => Some("ja"),
+        'p' => Some("pt-br"),
+        _ => None,
+    }
+}
+
+pub fn kokoro_lang_for_language(language: &str) -> Option<&'static str> {
+    let l = language.trim().to_lowercase().replace('_', "-");
+    let mut parts = l.split('-');
+    let base = parts.next().unwrap_or("");
+    let region = parts.next().unwrap_or("");
+    match base {
+        "en" if region == "gb" || region == "uk" => Some("en"),
+        "en" => Some("en-us"),
+        "es" => Some("es"),
+        "fr" => Some("fr"),
+        "hi" => Some("hi"),
+        "it" => Some("it"),
+        "ja" => Some("ja"),
+        "pt" => Some("pt-br"),
+        "de" => Some("de"),
+        _ => None,
+    }
+}
+
+pub fn kokoro_lang(body: &Value, voice: &str) -> Option<&'static str> {
+    let explicit = body
+        .get("language")
+        .and_then(|v| v.as_str())
+        .filter(|s| !s.trim().is_empty());
+    match explicit {
+        Some(l) if is_chinese_language(l) => None,
+        Some(l) => kokoro_lang_for_language(l).or_else(|| kokoro_lang_for_voice(voice)),
+        None => kokoro_lang_for_voice(voice),
+    }
+}
+
+fn is_chinese_language(language: &str) -> bool {
+    let l = language.trim().to_lowercase();
+    l == "zh" || l == "cmn" || l.starts_with("zh-") || l.starts_with("zh_")
 }
 
 pub fn wav_to_pcm24k(wav: &[u8]) -> Result<Vec<u8>, String> {
@@ -886,7 +1165,7 @@ pub fn parse_parakeet_output(stdout: &str, stderr: &str) -> String {
     String::new()
 }
 
-fn hide_window(cmd: &mut Command) {
+pub(crate) fn hide_window(cmd: &mut Command) {
     #[cfg(target_os = "windows")]
     {
         use std::os::windows::process::CommandExt;
@@ -912,14 +1191,157 @@ mod tests {
     }
 
     #[test]
+    fn ignores_runtimes_from_other_sherpa_versions() {
+        assert!(runtime_dir_matches_version(Path::new("/r/parakeet/sherpa-onnx-v1.13.8-linux-x64-shared"), "v1.13.8"));
+        assert!(!runtime_dir_matches_version(Path::new("/r/parakeet/sherpa-onnx-v2.0.3-linux-x64-static"), "v1.13.8"));
+        assert!(!runtime_dir_matches_version(Path::new("/r/parakeet/sherpa-onnx-v1.13.80-linux-x64-shared"), "v1.13.8"));
+    }
+
+    #[test]
     fn resolves_kokoro_voice_sids() {
         assert_eq!(resolve_kokoro_sid("if_sara"), 35);
         assert_eq!(resolve_kokoro_sid("im_nicola"), 36);
         assert_eq!(resolve_kokoro_sid("af_heart"), 3);
         assert_eq!(resolve_kokoro_sid("ff_siwis"), 30);
         assert_eq!(resolve_kokoro_sid("zf_xiaobei"), 45);
+        assert_eq!(resolve_kokoro_sid("bm_george"), 26);
+        assert_eq!(resolve_kokoro_sid("bm_fable"), 25);
+        assert_eq!(resolve_kokoro_sid("em_santa"), 53);
+        assert_eq!(resolve_kokoro_sid("zm_yunjian"), 49);
+        assert_eq!(resolve_kokoro_sid("PF_Dora"), 42);
         assert_eq!(resolve_kokoro_sid("21"), 21);
         assert_eq!(resolve_kokoro_sid("unknown"), 3);
+    }
+
+    #[test]
+    fn picks_espeak_language_for_kokoro_voices() {
+        assert_eq!(kokoro_lang_for_voice("if_sara"), Some("it"));
+        assert_eq!(kokoro_lang_for_voice("im_nicola"), Some("it"));
+        assert_eq!(kokoro_lang_for_voice("af_heart"), Some("en-us"));
+        assert_eq!(kokoro_lang_for_voice("bm_george"), Some("en"));
+        assert_eq!(kokoro_lang_for_voice("ef_dora"), Some("es"));
+        assert_eq!(kokoro_lang_for_voice("ff_siwis"), Some("fr"));
+        assert_eq!(kokoro_lang_for_voice("hf_alpha"), Some("hi"));
+        assert_eq!(kokoro_lang_for_voice("jf_alpha"), Some("ja"));
+        assert_eq!(kokoro_lang_for_voice("pm_alex"), Some("pt-br"));
+        assert_eq!(kokoro_lang_for_voice("zf_xiaobei"), None);
+        assert_eq!(kokoro_lang_for_voice("35"), Some("it"));
+        assert_eq!(kokoro_lang_for_voice("99"), None);
+    }
+
+    #[test]
+    fn request_language_overrides_voice_language() {
+        let voice_only = json!({ "voice": "if_sara" });
+        assert_eq!(kokoro_lang(&voice_only, "if_sara"), Some("it"));
+        assert_eq!(kokoro_lang(&json!({ "language": "es-ES" }), "if_sara"), Some("es"));
+        assert_eq!(kokoro_lang(&json!({ "language": "en-GB" }), "af_heart"), Some("en"));
+        assert_eq!(kokoro_lang(&json!({ "language": "pt" }), "af_heart"), Some("pt-br"));
+        assert_eq!(kokoro_lang(&json!({ "language": "zh-CN" }), "af_heart"), None);
+        assert_eq!(kokoro_lang(&json!({ "language": "xx" }), "if_sara"), Some("it"));
+        assert_eq!(kokoro_lang(&json!({ "language": "" }), "ff_siwis"), Some("fr"));
+    }
+
+    #[test]
+    fn profile_is_not_ready_without_tts_model_and_runtime() {
+        let manifest = Manifest::bundled();
+        let profile = manifest.profiles[0].clone();
+        let root = std::env::temp_dir().join(format!("katydid-profile-ready-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&root);
+        let mut w = WorkerManager::new(root.clone());
+        let touch = |p: PathBuf| {
+            fs::create_dir_all(p.parent().unwrap()).unwrap();
+            fs::write(p, b"x").unwrap();
+        };
+        let llm = manifest.model(&profile.llm_model).unwrap();
+        touch(w.model_path(llm));
+        let stt = manifest.model(&profile.stt_model).unwrap();
+        if stt.extract_dir.is_empty() {
+            touch(w.model_path(stt));
+        } else {
+            let dir = w.models_dir().join(&stt.extract_dir);
+            touch(dir.join("tokens.txt"));
+            touch(dir.join("encoder.int8.onnx"));
+        }
+        assert!(!w.profile_ready(&profile, &manifest));
+
+        let tts = manifest.model(&profile.tts_model).unwrap();
+        let tts_dir = w.models_dir().join(&tts.extract_dir).join("kokoro-multi-lang-v1_0");
+        for f in ["model.onnx", "voices.bin", "tokens.txt", "espeak-ng-data/phontab"] {
+            touch(tts_dir.join(f));
+        }
+        assert!(!w.profile_ready(&profile, &manifest));
+
+        let rt = &manifest.runtimes["kokoro"];
+        let bin = if cfg!(target_os = "windows") { &rt.binary_windows } else { &rt.binary_unix };
+        let rt_dir = format!("sherpa-onnx-{}-linux-x64-shared", rt.version);
+        touch(w.runtimes_dir().join("kokoro").join(rt_dir).join("bin").join(bin));
+        assert!(!w.profile_ready(&profile, &manifest));
+
+        for extra in profile_extra_tts_models(&profile, &manifest) {
+            let dir = w.models_dir().join(&extra.extract_dir).join(&extra.id);
+            touch(dir.join("voice.onnx"));
+            touch(dir.join("tokens.txt"));
+            touch(dir.join("espeak-ng-data").join("phontab"));
+        }
+        assert!(w.profile_ready(&profile, &manifest));
+        let hw = crate::hardware::detect(&manifest);
+        let de = w.prepare_speech(&json!({ "input": "Hallo", "voice": "de_thorsten" }), &manifest, &hw).unwrap();
+        assert_eq!(de.backend.family, TtsFamily::Vits);
+        assert_eq!(de.backend.model_id, "vits-piper-de_DE-thorsten-medium");
+        let it = w.prepare_speech(&json!({ "input": "Ciao", "voice": "if_sara" }), &manifest, &hw).unwrap();
+        assert_eq!(it.backend.family, TtsFamily::Kokoro);
+        assert_eq!(it.lang.as_deref(), Some("it"));
+
+        let mut no_tts = profile.clone();
+        no_tts.tts_model.clear();
+        let _ = fs::remove_dir_all(w.runtimes_dir());
+        assert!(w.profile_ready(&no_tts, &manifest));
+        let _ = fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn routes_german_and_korean_to_vits_voices() {
+        assert_eq!(vits_voice_for_request(&json!({}), "de_thorsten").unwrap().model_id, "vits-piper-de_DE-thorsten-medium");
+        assert_eq!(vits_voice_for_request(&json!({}), "KO_KSS").unwrap().lang, "ko");
+        assert!(vits_voice_for_request(&json!({}), "af_heart").is_none());
+        assert!(vits_voice_for_request(&json!({ "language": "it" }), "if_sara").is_none());
+        assert_eq!(vits_voice_for_request(&json!({ "language": "de-DE" }), "af_heart").unwrap().id, "de_kerstin");
+        assert_eq!(vits_voice_for_request(&json!({ "language": "de" }), "am_michael").unwrap().id, "de_thorsten");
+        assert_eq!(vits_voice_for_request(&json!({ "language": "ko" }), "am_michael").unwrap().id, "ko_kss");
+
+        let manifest = Manifest::bundled();
+        for v in &VITS_VOICES {
+            let m = manifest.model(v.model_id).expect(v.model_id);
+            assert_eq!(m.engine, "vits");
+        }
+        let root = std::env::temp_dir().join(format!("katydid-vits-route-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&root);
+        let mut w = WorkerManager::new(root.clone());
+        let hw = crate::hardware::detect(&manifest);
+        match w.route_vits(&json!({}), "de_thorsten", &manifest, &hw) {
+            VitsRoute::KokoroFallback { voice, lang } => assert_eq!((voice, lang), ("am_michael", "de")),
+            _ => panic!("German without its model should fall back to Kokoro"),
+        }
+        assert!(matches!(w.route_vits(&json!({}), "ko_kss", &manifest, &hw), VitsRoute::Missing(_)));
+        assert!(w.prepare_speech(&json!({ "input": "안녕", "voice": "ko_kss" }), &manifest, &hw).is_err());
+        let _ = fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn voices_catalog_lists_every_language() {
+        let cat = voices_catalog();
+        let voices = cat["voices"].as_array().unwrap();
+        for lang in ["it", "en", "es", "fr", "ja", "pt", "zh", "de", "ko"] {
+            assert!(voices.iter().any(|v| v["lang"] == lang), "no voice for {lang}");
+        }
+        for v in voices {
+            let id = v["id"].as_str().unwrap();
+            if v["model"] == "kokoro-multi-lang-v1_0" {
+                assert!(KOKORO_SPEAKERS.contains(&id), "{id} is not a Kokoro speaker");
+            } else {
+                assert!(vits_voice(id).is_some());
+            }
+        }
     }
 
     #[test]

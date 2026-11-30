@@ -84,6 +84,7 @@ enum VoiceCatalog {
             let prefixMap: [String: [String]] = [
                 "it": ["if_", "im_"], "en": ["af_", "am_", "bf_", "bm_"], "es": ["ef_", "em_"],
                 "fr": ["ff_"], "ja": ["jf_", "jm_"], "pt": ["pf_", "pm_"], "zh": ["zf_", "zm_"],
+                "de": ["de_"], "ko": ["ko_"],
             ]
             let isKokoro = voices.contains { $0.id.hasPrefix("if_") || $0.id.hasPrefix("af_") }
             let filtered: [CloudVoice]

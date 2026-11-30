@@ -132,8 +132,8 @@ pub fn handle_request(mut req: Request, state: Arc<AppState>) {
     if method == Method::Post && url == "/v1/audio/speech" {
         let body = read_json(&mut req);
         let hw = state.hardware_now();
-        let mut workers = state.workers.lock().unwrap();
-        match workers.proxy_speech(&body, &state.manifest, &hw) {
+        let job = state.workers.lock().unwrap().prepare_speech(&body, &state.manifest, &hw);
+        match job.and_then(|job| crate::tts::synthesize(&job)) {
             Ok((bytes, mime)) => {
                 let mut response = Response::from_data(bytes).with_status_code(StatusCode(200));
                 if let Ok(h) = Header::from_bytes(&b"Content-Type"[..], mime.as_bytes()) {
@@ -166,27 +166,7 @@ pub fn handle_request(mut req: Request, state: Arc<AppState>) {
         (Method::Get, "/v1/katydid/hardware") => (200, serde_json::to_value(state.hardware_now()).unwrap()),
         (Method::Get, "/v1/katydid/status") => (200, state.status_json()),
         (Method::Get, "/v1/katydid/profiles") => (200, state.status_json()["profiles"].clone()),
-        (Method::Get, "/v1/katydid/voices") => (
-            200,
-            json!({
-                "model": "kokoro-multi-lang-v1_0",
-                "voices": [
-                    { "id": "if_sara", "name": "Sara", "lang": "it", "gender": "女" },
-                    { "id": "im_nicola", "name": "Nicola", "lang": "it", "gender": "男" },
-                    { "id": "af_heart", "name": "Heart", "lang": "en", "gender": "女" },
-                    { "id": "am_michael", "name": "Michael", "lang": "en", "gender": "男" },
-                    { "id": "ef_dora", "name": "Dora", "lang": "es", "gender": "女" },
-                    { "id": "em_alex", "name": "Alex", "lang": "es", "gender": "男" },
-                    { "id": "ff_siwis", "name": "Siwis", "lang": "fr", "gender": "女" },
-                    { "id": "jf_alpha", "name": "Alpha", "lang": "ja", "gender": "女" },
-                    { "id": "jm_kumo", "name": "Kumo", "lang": "ja", "gender": "男" },
-                    { "id": "pf_dora", "name": "Dora", "lang": "pt", "gender": "女" },
-                    { "id": "pm_alex", "name": "Alex", "lang": "pt", "gender": "男" },
-                    { "id": "zf_xiaobei", "name": "Xiaobei", "lang": "zh", "gender": "女" },
-                    { "id": "zm_yunjian", "name": "Yunjian", "lang": "zh", "gender": "男" }
-                ]
-            }),
-        ),
+        (Method::Get, "/v1/katydid/voices") => (200, crate::worker::voices_catalog()),
         (Method::Get, "/v1/katydid/download/progress") => {
             (200, serde_json::to_value(state.download.lock().unwrap().clone()).unwrap())
         }
@@ -421,6 +401,20 @@ fn start_profile_download(state: Arc<AppState>, profile_id: String) -> (u16, Val
                     });
                 }
             }
+        }
+        for extra in crate::worker::profile_extra_tts_models(&profile, &st.manifest) {
+            if st.workers.lock().unwrap().model_installed(extra) {
+                continue;
+            }
+            tasks.push(DownloadJob::Direct {
+                label: extra.display_name.clone(),
+                url: extra.url.clone(),
+                dest: models_dir.join(&extra.filename),
+                sha: extra.sha256.clone(),
+                verify_etag: extra.verify_hf_etag,
+                size: extra.size_bytes,
+                extract_to: Some(models_dir.join(&extra.extract_dir)),
+            });
         }
         for engine in &needed_engines {
             let has_bin = st
