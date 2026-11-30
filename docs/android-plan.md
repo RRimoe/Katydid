@@ -1,4 +1,4 @@
-# 知了 Android 版技术方案
+# Katydid Android 版技术方案
 
 状态：M1、M2 的代码已写完（2026-11-03），引擎在 Mac 上测过，界面在 Android 16 和 Android 10 的模拟器里按主流程测过。代码和命令见 [android/README.md](../android/README.md)。先做“听”，“说”不做。
 
@@ -15,7 +15,7 @@ Android 10 起可以采集其他 app 播放的声音（`AudioPlaybackCapture`）
 
 - 常驻通知（对应 Mac 的菜单栏面板 / Windows 的托盘）：正在听、时长，“结束”按钮
 - 悬浮窗：实时纪要卡片（默认）、深色字幕条，或收起成小圆点（拖到 × 关掉）；浮在其他 app 上、不抢焦点、默认不出现在截图和录屏里
-- 界面按 claude.ai 上的设计画布「知了 Android 重新设计」实现；文案用 Gemini（`google/gemini-4-argon`）审过，与 Mac 共用的文案沿用 Mac 的译法
+- 界面按 claude.ai 上的设计画布「Katydid Android 重新设计」实现；文案用 Gemini（`google/gemini-4-argon`）审过，与 Mac 共用的文案沿用 Mac 的译法
 - 会议记录：列表、双语全文、纪要、分享 Markdown、重命名、删除
 - 设置和引导：Ling key → 声音来源（试听）→ 示例会议
 
@@ -31,12 +31,12 @@ Android 10 起可以采集其他 app 播放的声音（`AudioPlaybackCapture`）
 |---|---|---|
 | 代码放哪 | 同仓库 `android/` | 和 Windows 一样：提示词、记录格式、文案要跟 Mac 对照修改 |
 | 技术栈 | Kotlin + Android 框架自带的 View，代码写界面；不用 AndroidX、Compose、协程库 | 对应 Mac / Windows 的“不用第三方依赖”。只用 Kotlin 标准库、`java.*` 和 `android.*`；唯一的原生代码是说话人识别用的自己写的 C（`linux/native/voiceprint.c`） |
-| 构建 | Gradle + Android Gradle Plugin，工具链由 `scripts/install-sdk.sh` 装到 `~/.cicada-android`（JDK、Gradle、SDK、NDK、模拟器），不用 Android Studio | 和 Windows 的 `install-dotnet.sh` 一样，不用 sudo，命令行就能编译和测试 |
-| 引擎放哪 | `android/core` 是纯 JVM 的 Kotlin 库，不依赖 Android | 在 Mac 上直接跑单元测试和真实调用（`cli`），像 `Cicada.Core` |
+| 构建 | Gradle + Android Gradle Plugin，工具链由 `scripts/install-sdk.sh` 装到 `~/.katydid-android`（JDK、Gradle、SDK、NDK、模拟器），不用 Android Studio | 和 Windows 的 `install-dotnet.sh` 一样，不用 sudo，命令行就能编译和测试 |
+| 引擎放哪 | `android/core` 是纯 JVM 的 Kotlin 库，不依赖 Android | 在 Mac 上直接跑单元测试和真实调用（`cli`），像 `Katydid.Core` |
 | JSON | 自己写的小解析器和写出器（`Json.kt`） | `org.json` 只在 Android 上有、不排序 key；自己写才能和 Mac 的 `session.json` 逐字节一致 |
 | 语音识别 | Ming 分段识别，同 Windows | 同一个 Ling key；M0 已在 Windows 方案里测过延迟和准确率 |
 | key | `filesDir/ling-api-key`（只有本 app 能读），内容用 Android Keystore 的 AES-GCM 加密，`keystore:` 开头 | 对应 Mac 的 0600 文件、Windows 的 DPAPI |
-| 应用标识 | `com.wquguru.cicada`，开发版 `com.wquguru.cicada.dev` | 和 Mac 一致；开发版和正式版的记录互不影响 |
+| 应用标识 | `com.rrimoe.katydid`，开发版 `com.rrimoe.katydid.dev` | 和 Mac 一致；开发版和正式版的记录互不影响 |
 
 和 Windows 一样**不共享代码，只共享规格**：提示词、`session.json` 字段、文案（中文作 key，构建时把 `Resources/*.lproj/Localizable.strings` 拷进 assets，再叠加 `android/app/src/main/strings/*.lproj/Android.strings`）。
 
@@ -49,14 +49,14 @@ Android 10 起可以采集其他 app 播放的声音（`AudioPlaybackCapture`）
 | 菜单栏面板 | 托盘 | `MainActivity`（首页：开始听、进行中的会议、最近的会议）+ `ListeningActivity`（正在听：字幕 / 实时纪要） |
 | 主窗口（会议记录） | `MainWindow` | `RecordsActivity`（搜索、筛选、按天分组）→ `RecordActivity`（纪要 / 文字记录） |
 | 设置、引导 | 同 | `SettingsActivity`、`OnboardingActivity` |
-| `tools/lsctl` | 命名管道 + `cicadactl.ps1` | 开发版的广播接收器 + `scripts/cicadactl.sh`（`adb shell am broadcast`，回一行 JSON） |
+| `tools/lsctl` | 命名管道 + `katydidctl.ps1` | 开发版的广播接收器 + `scripts/katydidctl.sh`（`adb shell am broadcast`，回一行 JSON） |
 
 悬浮窗要“显示在其他应用上层”权限；没给时只在 app 里显示纪要，不影响听。
 
 ## 架构
 
 ```
-MediaProjection → AudioPlaybackCapture（排除知了自己） ┐
+MediaProjection → AudioPlaybackCapture（排除Katydid自己） ┐
 麦克风 AudioRecord（VOICE_RECOGNITION）                ├→ 16k 单声道 Int16 → ListenEngine 的队列
 文件（示例会议、调试 feed）                             ┘
   → Segmenter（停顿 0.6s 或满 8s）→ Ming 三行 → HeardLine → SessionStore / NotesEngine（45s）
@@ -80,8 +80,8 @@ MediaProjection → AudioPlaybackCapture（排除知了自己） ┐
 - Android 14 起：前台服务必须声明类型（`mediaProjection`、`microphone`）和对应的 `FOREGROUND_SERVICE_*` 权限；**先启动前台服务，再调用 `getMediaProjection()`**；授权结果只能用一次，每次开始听都要重新请求。
 - 采集其他 app 的声音也要 `RECORD_AUDIO` 权限；Android 13 起通知要 `POST_NOTIFICATIONS`。
 - 采集不到的情况：对方 app 设了 `allowAudioPlaybackCapture=false`、目标 SDK 低于 29（系统默认不让采集），或用的是通话用途（`USAGE_VOICE_COMMUNICATION`）。听了 20 秒还是静音时，界面提示改用“面对面”。
-- Android 11 起，“显示在其他应用上层”的设置页不再直接打开某个 app，而是全部 app 的列表：引导里多一句“在列表里点‘知了’”。
-- 悬浮窗只在别的 app 在前台时出现；回到知了自己的界面时隐藏（那里本来就有同样的字幕和纪要），听结束时关掉。
+- Android 11 起，“显示在其他应用上层”的设置页不再直接打开某个 app，而是全部 app 的列表：引导里多一句“在列表里点‘Katydid’”。
+- 悬浮窗只在别的 app 在前台时出现；回到Katydid自己的界面时隐藏（那里本来就有同样的字幕和纪要），听结束时关掉。
 - 国内手机厂商会杀后台：前台服务 + 通知是底线，必要时引导用户关掉电池优化（M3）。
 
 ## 会议记录
@@ -92,10 +92,10 @@ MediaProjection → AudioPlaybackCapture（排除知了自己） ┐
 
 ## 开发环境和验证
 
-- `scripts/install-sdk.sh`：一次装好工具链和名为 `cicada` 的 arm64 模拟器（Apple 芯片的 Mac 原生运行）
+- `scripts/install-sdk.sh`：一次装好工具链和名为 `katydid` 的 arm64 模拟器（Apple 芯片的 Mac 原生运行）
 - `scripts/test.sh`：引擎单元测试（无网络）；`scripts/build.sh`：开发版 APK
 - `scripts/emulator.sh`：启动模拟器（走本机代理，Google 翻译才能用）；`scripts/install.sh`：装好 APK，授好权限
-- `scripts/cicadactl.sh state|start|feed|sample|view|capture|show|stop`：驱动开发版
+- `scripts/katydidctl.sh state|start|feed|sample|view|capture|show|stop`：驱动开发版
 - 在模拟器里验证：`feed` 示例音频出字幕和纪要；`screencap` 截图里悬浮窗是黑的，打开“共享屏幕时让对方看到”后能看到并显示“对方可见”；用 `tools/player`（测试用的小播放器）或 YouTube Music 预览播放音频，系统声音模式能听到；记录拉回 Mac 用 `cli roundtrip` 检查
 - 需要真人和真机：真实系统授权对话框的文案、厂商系统的后台限制、蓝牙耳机、真实会议外放
 

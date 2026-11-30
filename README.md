@@ -92,7 +92,7 @@ In local mode (**Settings › AI Service › Katydid Local AI** with **100% loca
 - **Model downloads**: when you pick a profile, the sidecar downloads its models and runtimes (`llama.cpp`, `whisper.cpp`, `sherpa-onnx`) from Hugging Face and GitHub Releases. After that they run offline.
 - **Model manifest**: each time the sidecar starts, it fetches `sidecar/models-manifest.json` from this repository's `main` branch on GitHub.
 - **Update checks**: the apps ask the GitHub API for new Katydid releases at launch and every few hours. No audio or text is sent. There is no switch for this yet.
-- **Things you start yourself**: sharing a meeting link uploads that meeting to the share server (still upstream Cicada's `cicada.indaloop.app`); setting up the virtual microphone downloads VB-Cable or BlackHole; links in the app open in your browser.
+- **Things you start yourself**: sharing a meeting link uploads that meeting to the share server (still upstream Katydid's `cicada.indaloop.app`); setting up the virtual microphone downloads VB-Cable or BlackHole; links in the app open in your browser.
 - **On a Mac**, macOS may download speech or translation language files from Apple the first time a language is used.
 
 If you turn the offline switch off, unfinished lines, and sentences the local model can't translate, go to Google Translate (`translate.googleapis.com`). If you pick another AI service (Ling, OpenRouter, ZenMux, OpenAI, or your own server), audio and text go to that service.
@@ -127,8 +127,8 @@ cargo test --manifest-path sidecar/Cargo.toml
 ### 2. Run on Windows (Git Bash)
 
 ```bash
-dotnet build windows/src/Cicada/Cicada.csproj
-CICADA_DEV=1 ./windows/src/Cicada/bin/Debug/net10.0-windows10.0.19041.0/win-x64/Katydid.exe &
+dotnet build windows/src/Katydid/Katydid.csproj
+KATYDID_DEV=1 ./windows/src/Katydid/bin/Debug/net10.0-windows10.0.19041.0/win-x64/Katydid.exe &
 ```
 
 > `katydid-sidecar.exe` is automatically bundled both alongside `Katydid.exe` and embedded inside the single-file installer so end users need only one executable.
@@ -136,7 +136,7 @@ CICADA_DEV=1 ./windows/src/Cicada/bin/Debug/net10.0-windows10.0.19041.0/win-x64/
 To run the Windows unit test suite:
 
 ```bash
-dotnet run --project windows/tests/Cicada.Tests/Cicada.Tests.csproj
+dotnet run --project windows/tests/Katydid.Tests/Katydid.Tests.csproj
 ```
 
 ### 3. Build on macOS
@@ -160,7 +160,7 @@ linux/scripts/build.sh
 |---|---|
 | [`sidecar/`](sidecar/) | Cross-platform Rust sidecar (`katydid-sidecar`), hardware detector, VAD, downloader, worker manager, and [`models-manifest.json`](sidecar/models-manifest.json) |
 | [`windows/`](windows/) | Native Windows WPF client, single-file installer with guided VB-Cable setup, and unit tests |
-| [`Sources/Cicada/`](Sources/Cicada/) | Native macOS SwiftUI client and shared Swift core |
+| [`Sources/Katydid/`](Sources/Katydid/) | Native macOS SwiftUI client and shared Swift core |
 | [`linux/`](linux/) | Native Linux GTK 3 client and PipeWire/PulseAudio virtual microphone integration |
 | [`android/`](android/) | Android client with Italian & multilingual localization |
 | [`Resources/`](Resources/) | Shared `.lproj` localization tables (`it`, `en`, `zh-Hans`, `ja`, `ko`) |

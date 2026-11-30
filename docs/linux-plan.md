@@ -1,4 +1,4 @@
-# 知了 Linux 版技术方案
+# Katydid Linux 版技术方案
 
 状态：M1、M2 已完成（2026-11-04），引擎在 Mac 上测过，界面、抓声音和焦点在 Ubuntu 24.04 虚拟机里测过，见“已验证”。代码和命令见 [linux/README.md](../linux/README.md)。先做了“听”；同声传译（“说”）在 2026-11-04 加上，见“同声传译”。
 
@@ -28,8 +28,8 @@
 | 纪要窗的窗口类型 | `NOTIFICATION`，输入提示 false，`WM_PROTOCOLS` 只留 `WM_DELETE_WINDOW`，拖动由 app 自己移窗口 | 实测：普通的 utility 窗口被点一下，Mutter 会把焦点从会议 app 拿走约 0.1 秒再还回去（网页会议会收到 blur）；去掉 `WM_TAKE_FOCUS` 也不够。notification 类型点了完全不动焦点，但窗口管理器不帮它拖动 |
 | 托盘 | 用 ctypes 调 `libayatana-appindicator3` | Ubuntu 桌面装了这个 C 库和 AppIndicator 扩展，但没装它的 GObject typelib，PyGObject 直接用不了 |
 | 语音识别 | Ming 分段识别，同 Windows / Android | 同一个 Ling key；M0 已在 Windows 方案里测过延迟和准确率 |
-| key | `~/.config/cicada/ling-api-key`，权限 0600 | 和 Mac 的规则一样：只在这个文件里，不进设置、日志、导出 |
-| 记录 | `~/.local/share/cicada/Sessions/<yyyyMMdd-HHmmss>/session.json`，和 Mac 逐字节一致 | 开发版用 `cicada-dev`，互不影响 |
+| key | `~/.config/katydid/ling-api-key`，权限 0600 | 和 Mac 的规则一样：只在这个文件里，不进设置、日志、导出 |
+| 记录 | `~/.local/share/katydid/Sessions/<yyyyMMdd-HHmmss>/session.json`，和 Mac 逐字节一致 | 开发版用 `katydid-dev`，互不影响 |
 | 打包 | 先发 tar.gz + `install.sh`（装到 `~/.local`，不用 sudo）；M3 出 `.deb` | `.deb` 能声明依赖，apt 自动补齐；Flatpak 要带整个 GNOME 运行时，AppImage 带 Python 和 GTK 都很重 |
 
 和另外两个平台一样**不共享代码，只共享规格**：引擎从 Android 版（`android/core`）逐文件移植，提示词一字不改；单元测试里有一条直接拿 `Notes.kt` 的源码比对纪要提示词的每条规则，两边有人改了就会失败。
@@ -51,7 +51,7 @@ PulseAudio / PipeWire：默认输出的 monitor（@DEFAULT_MONITOR@），服务�
   → GTK 主循环（GLib.idle_add 合并刷新）→ 托盘、纪要窗 / 字幕条、会议记录
 ```
 
-| 文件（`linux/cicada/`） | 作用 | 对应 Android |
+| 文件（`linux/katydid/`） | 作用 | 对应 Android |
 |---|---|---|
 | `core/jsonfmt.py` | 按 Swift `JSONEncoder` 的格式写出（`"key" : value`、key 排序、`\/`、空数组 `[\n\n]`） | `Json.kt` |
 | `core/models.py`、`session_store.py` | 会议记录 | 同名 |
@@ -66,16 +66,16 @@ PulseAudio / PipeWire：默认输出的 monitor（@DEFAULT_MONITOR@），服务�
 | `app/main.py` | 入口、`Controller`、单实例（`Gtk.Application`） | `App.kt` |
 | `app/debug.py` | 开发版的控制 socket | `DebugReceiver.kt` |
 
-听的时候 GNOME 顶栏会亮起“麦克风在用”的图标：读 monitor 也是一个录音流，系统分不出来。知了不碰麦克风，引导里那句“不用麦克风”仍然成立，但用户可能会问。
+听的时候 GNOME 顶栏会亮起“麦克风在用”的图标：读 monitor 也是一个录音流，系统分不出来。Katydid不碰麦克风，引导里那句“不用麦克风”仍然成立，但用户可能会问。
 
-抓声音不用排除自己：知了听的时候自己不出声。示例会议直接把文件喂给引擎，同时用 `pw-play` 放出来给人听，这时不开系统声音采集，不会听两遍。
+抓声音不用排除自己：Katydid听的时候自己不出声。示例会议直接把文件喂给引擎，同时用 `pw-play` 放出来给人听，这时不开系统声音采集，不会听两遍。
 
 ## 开发环境和验证
 
 - 引擎：在 Mac 上 `linux/scripts/test.sh`（单元测试、文案检查）和 `linux/cli.py`（真实调用 Ming、Ling，读写 Mac 的记录）
 - 界面和抓声音：`linux/vm/run.sh` 在 QEMU（HVF）里跑 Ubuntu 24.04 arm64 桌面，cloud-init 装好 GNOME 并自动登录；`vmctl.sh ssh` 进桌面会话执行命令，`vmctl.sh shot` 用 QEMU 截屏（不受 Wayland 截图限制），`vmctl.sh type` 用 QEMU 键盘打字
 - 虚拟机里的坑：Intel HDA 声卡在 HVF 下会让客户机卡死，改用 `virtio-sound-pci`（要装 `linux-modules-extra`）；QEMU 的鼠标（HMP、VNC）只送按键不送坐标，点击改用客户机里的 `click.py`（`/dev/uinput` 造一个绝对定位指针，Mutter 当真设备处理）；xdotool 只能点到 XWayland，测不了焦点
-- 驱动开发版：`linux/scripts/cicadactl`（state、start、feed、sample、view、show、windows…）
+- 驱动开发版：`linux/scripts/katydidctl`（state、start、feed、sample、view、show、windows…）
 - 需要真人和真机：x86_64 真机、真实声卡和蓝牙耳机、KDE 等其他桌面、真实会议软件的屏幕共享
 
 ### 已验证（2026-11-04，Ubuntu 24.04.5 arm64，GNOME 46 Wayland，PipeWire 1.0.5）
@@ -87,13 +87,13 @@ PulseAudio / PipeWire：默认输出的 monitor（@DEFAULT_MONITOR@），服务�
 - 引导四步、示例会议、会议记录、设置、托盘菜单；中文和英文界面都看过
 - `install.sh` 装到 `~/.local`，从菜单项启动正式版
 
-全面测试（54 张截图和逐项结果在 `~/Downloads/cicada-linux-test-20261104/README.md`）又覆盖了：key 校验的各种输入、删除和重填 key、没 key 时开始听、改名、导出、删除、读 Mac 的记录并补生成纪要、设置各项、四种界面语言、单实例、托盘退出、听的途中退出、声音服务停掉、Ling 连不上再恢复。测试中修了 10 个问题。其中两个别的平台也有：会外“生成纪要”的语言固定是中文（纪要语言只在开始听时设置，Windows 和 Android 都是）；导出的标题不用用户改的名字（只有 Android）。
+全面测试（54 张截图和逐项结果在 `~/Downloads/katydid-linux-test-20261104/README.md`）又覆盖了：key 校验的各种输入、删除和重填 key、没 key 时开始听、改名、导出、删除、读 Mac 的记录并补生成纪要、设置各项、四种界面语言、单实例、托盘退出、听的途中退出、声音服务停掉、Ling 连不上再恢复。测试中修了 10 个问题。其中两个别的平台也有：会外“生成纪要”的语言固定是中文（纪要语言只在开始听时设置，Windows 和 Android 都是）；导出的标题不用用户改的名字（只有 Android）。
 
 还没验证：x86_64 真机、22.04、真实声卡切换输出设备、KDE、会议软件的屏幕共享、导出对话框和重命名的实际点击、`.github/workflows/linux.yml` 还没在 GitHub 上跑过。
 
 ## 界面重设计（2026-11-04）
 
-设计稿在 claude.ai 画布“知了 Linux 版界面重设计”，按 GNOME HIG 做：每个窗口一个标题栏放主要操作，设置是分组列表（左标题右控件），空状态是状态页，图标用系统符号图标，导出、删除用底部提示条（删除可撤销 8 秒）。文案先由 gemini-4-argon 改了一轮（保留 Mac 已有的术语），英日韩翻译也由它完成后人工核对。逐项截图和结果在 `~/Downloads/cicada-linux-redesign-20261104/README.md`。
+设计稿在 claude.ai 画布“Katydid Linux 版界面重设计”，按 GNOME HIG 做：每个窗口一个标题栏放主要操作，设置是分组列表（左标题右控件），空状态是状态页，图标用系统符号图标，导出、删除用底部提示条（删除可撤销 8 秒）。文案先由 gemini-4-argon 改了一轮（保留 Mac 已有的术语），英日韩翻译也由它完成后人工核对。逐项截图和结果在 `~/Downloads/katydid-linux-redesign-20261104/README.md`。
 
 实现中的发现：
 
@@ -105,7 +105,7 @@ PulseAudio / PipeWire：默认输出的 monitor（@DEFAULT_MONITOR@），服务�
 
 ## 常见坑的排查（2026-11-04）
 
-逐项截图在 `~/Downloads/cicada-linux-pitfalls-20261104/README.md`。
+逐项截图在 `~/Downloads/katydid-linux-pitfalls-20261104/README.md`。
 
 | 坑 | 结果 |
 |---|---|
@@ -117,19 +117,19 @@ PulseAudio / PipeWire：默认输出的 monitor（@DEFAULT_MONITOR@），服务�
 | 长会议 | 以前 1500 句的记录打开要 0.4 秒，会中每来一句整页重建 0.5 秒；改成只更新变了的行、长文字记录分批加载后，打开 15 ms，每句 2 ms。听的时候 CPU 约 7%（一个核），内存约 150 MB |
 | 日文汉字用了中文字形 | CSS 不再指定中文字体，每段文字标上自己的语言，fontconfig 选对应的 CJK 字体 |
 
-顺带做了：Ctrl+F 搜索、Ctrl+, 设置、Ctrl+Q 退出、Esc 关设置；`cicada --toggle` 开始 / 结束听，设置里一键添加 GNOME 快捷键 Super+Shift+C（实测按键有效）；采集流在系统里显示为“知了 · 系统声音”；日志移到 `~/.local/state/cicada/`；卸载会删掉登录自启动和快捷键。
+顺带做了：Ctrl+F 搜索、Ctrl+, 设置、Ctrl+Q 退出、Esc 关设置；`katydid --toggle` 开始 / 结束听，设置里一键添加 GNOME 快捷键 Super+Shift+C（实测按键有效）；采集流在系统里显示为“Katydid · 系统声音”；日志移到 `~/.local/state/katydid/`；卸载会删掉登录自启动和快捷键。
 
 虚拟机：QEMU 静音音频后端的计时器让主循环空转（宿主 CPU 约 97%），几十分钟后网络转发卡死；`timer-period=20000` 之后空闲 CPU 约 1%。
 
 ## 同声传译（2026-11-04）
 
-- 知了 麦克风：`module-null-sink cicada_room` + `module-remap-source cicada_mic`（描述“知了 麦克风”），开着时设成默认输入，所以会议软件选“默认”也能用。原来的默认输入记在 `~/.local/state/cicada/real-mic`，关掉、退出、SIGTERM / SIGHUP、被杀后下次启动都会还回去。
-- 开始 / 停止是切换，不是按住：GNOME 的 Wayland 不给普通应用全局按键事件。入口：纪要窗的麦克风、托盘、Super + Shift + S（`cicada --speak`，没在运行就先启动再开始说）。
-- 一句：分段 → Ming 音频模型（ORIGINAL / TRANSLATION 两行，两行都有、译文不同于原文且是目标文字才算）→ Ming TTS 流式 24 kHz → 知了 麦克风。翻译三路并行，按顺序说；下一句的声音在上一句播完前开始取。
+- Katydid 麦克风：`module-null-sink katydid_room` + `module-remap-source katydid_mic`（描述“Katydid 麦克风”），开着时设成默认输入，所以会议软件选“默认”也能用。原来的默认输入记在 `~/.local/state/katydid/real-mic`，关掉、退出、SIGTERM / SIGHUP、被杀后下次启动都会还回去。
+- 开始 / 停止是切换，不是按住：GNOME 的 Wayland 不给普通应用全局按键事件。入口：纪要窗的麦克风、托盘、Super + Shift + S（`katydid --speak`，没在运行就先启动再开始说）。
+- 一句：分段 → Ming 音频模型（ORIGINAL / TRANSLATION 两行，两行都有、译文不同于原文且是目标文字才算）→ Ming TTS 流式 24 kHz → Katydid 麦克风。翻译三路并行，按顺序说；下一句的声音在上一句播完前开始取。
 - 回声：听的同时记录系统声音的响度，一句里一半以上时间系统在放声音就丢掉，并提示“对方在说话时说的，没有说出去”。这也会丢掉戴耳机时和对方抢话的那句，所以设置里有“戴着耳机”，打开就不丢。
 - 停止说：说完按停止，已经说完的句子照样传出去（和 Mac 松开按键一样）；关掉同声传译或退出时，排队的句子不再说。
-- 虚拟机实测（假麦克风播 8 句中文、连续不停顿）：对方第一次听到声音在一句说完后 3.3–5.9 秒，8 句都没有越积越多（改并行前会涨到 13 秒）；录下知了 麦克风再识别回来，8 句英文都对。漏音测试 7 句全部丢掉；打开“戴着耳机”后抢话的 7 句都传出去。
-- 没测：真麦克风和真人说话、真会议软件（Zoom / Meet / Teams 选知了 麦克风）、蓝牙耳机切换配置时默认输入的变化。
+- 虚拟机实测（假麦克风播 8 句中文、连续不停顿）：对方第一次听到声音在一句说完后 3.3–5.9 秒，8 句都没有越积越多（改并行前会涨到 13 秒）；录下Katydid 麦克风再识别回来，8 句英文都对。漏音测试 7 句全部丢掉；打开“戴着耳机”后抢话的 7 句都传出去。
+- 没测：真麦克风和真人说话、真会议软件（Zoom / Meet / Teams 选Katydid 麦克风）、蓝牙耳机切换配置时默认输入的变化。
 
 ## 说话人识别（2026-11-04）
 

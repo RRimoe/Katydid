@@ -11,7 +11,7 @@
 <link rel="apple-touch-icon" href="{{ROOT}}icon.png">
 <meta name="theme-color" content="#F6F7F9">
 <meta property="og:type" content="article">
-<meta property="og:site_name" content="知了 Cicada">
+<meta property="og:site_name" content="Katydid">
 <meta property="og:title" content="{{t.start_h1}}">
 <meta property="og:description" content="{{t.start_desc}}">
 <meta property="og:url" content="{{CANONICAL}}">
@@ -211,7 +211,7 @@
         <span class="num" aria-hidden="true">1</span>
         <h2>{{t.s1_h}}</h2>
         <p>{{t.l_s1_p}}</p>
-        <code class="cmd">tar xzf Cicada-*-Linux.tar.gz &amp;&amp; cicada-linux/install.sh</code>
+        <code class="cmd">tar xzf Katydid-*-Linux.tar.gz &amp;&amp; katydid-linux/install.sh</code>
         <a class="btn btn-dark" href="{{DOWNLOAD_PAGE}}#linux"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4v12"/><path d="M6 11l6 6 6-6"/><path d="M5 20h14"/></svg>{{t.dl_linux}}</a>
       </div>
       <div class="step-aside gate">
@@ -352,7 +352,7 @@
     });
   });
   var want = location.hash.slice(1);
-  pick(['mac', 'windows', 'linux', 'android'].indexOf(want) >= 0 ? want : (window.CICADA_OS === 'ios' ? 'mac' : window.CICADA_OS || 'mac'));
+  pick(['mac', 'windows', 'linux', 'android'].indexOf(want) >= 0 ? want : (window.KATYDID_OS === 'ios' ? 'mac' : window.KATYDID_OS || 'mac'));
 })();
 </script>
 </body>

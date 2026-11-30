@@ -61,7 +61,7 @@ What it found: with the plain mic (`VP=off`) the meeting's English came back fro
 - Meeting only, 100 %: before the echo check 2 of 15 sentences heard were the meeting's own words ("营收增长；四名工程师；下半年"); after it, none in 5 rounds. The check itself hasn't been seen firing on a reproduced leak yet.
 - The other sends in those rounds ("妈妈，我饿了。", "云南是不是雨季？", "喂。", "咳咳。") were people in the room: a minute of the idle stream with nothing playing ran at −7 to −15 dB and the on-device recognizer heard Chinese speech in it.
 
-Unit ducking, measured on the stream (share of 200 ms frames of the ESP32's sentence over −45 dB): min 12/27 at 56 %, 3/27 at 100 %; advanced max 23 and 15; plain max 25 and 23, but that ducks the meeting ~25 dB for as long as the unit runs, Cicada's capture too (−65 against −40 dB). Advanced max dips Cicada's capture to −66 dB only while someone speaks near the mic.
+Unit ducking, measured on the stream (share of 200 ms frames of the ESP32's sentence over −45 dB): min 12/27 at 56 %, 3/27 at 100 %; advanced max 23 and 15; plain max 25 and 23, but that ducks the meeting ~25 dB for as long as the unit runs, Katydid's capture too (−65 against −40 dB). Advanced max dips Katydid's capture to −66 dB only while someone speaks near the mic.
 
 To do, in a quiet room: meeting only for 5 minutes at 56 % and 100 %; the rounds above again on the final build with each sentence matched to its START/END; the talk-key rounds with hands-free off and on, and `MIC=on`; `voiced` against sent.
 
@@ -71,5 +71,5 @@ To do, in a quiet room: meeting only for 5 minutes at 56 % and 100 %; the rounds
 
 - **Sounds that aren't speech.** In a quiet room a silent press with typing nearby went out as "The sound of typing on a computer keyboard." (Ming described the sound). The on-device recognizer can't vote it down: it heard 0 characters of a real sentence too.
 - **Voice output stalls.** Now and then a sentence's voice to BlackHole stops until the next one's stall check rebuilds the output (`voice output stalled … rebuilt`): seen with echo cancellation on and off, once a sentence going out 8 s late. Count `voiced` against `sent`.
-- **The ports** have no echo cancellation on the talk key: Windows (b155b46) and Linux drop a press the computer played through for more than half, so talking over the other side isn't sent there. Their silent-press and filler checks are unit-tested and, on Windows, checked in the VM with `cicadactl speak silence.wav` / `me-zh.wav`; real echo needs a real PC.
+- **The ports** have no echo cancellation on the talk key: Windows (b155b46) and Linux drop a press the computer played through for more than half, so talking over the other side isn't sent there. Their silent-press and filler checks are unit-tested and, on Windows, checked in the VM with `katydidctl speak silence.wav` / `me-zh.wav`; real echo needs a real PC.
 - **Not measured yet:** a real voice; AirPods as the talk mic (only that it no longer crashes); Windows and Linux (no audio in the VMs).

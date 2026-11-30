@@ -1,6 +1,6 @@
 ---
 name: release
-description: Cut a Cicada release end to end and on your own — gather other sessions' work onto main, size the testing to what changed (a patch takes under an hour, a new feature about two, a permission or record-format change the full matrix), fix every bug found, update README and site, cut a draft, check it, then publish when confidence is high (or stop at the draft for the user) and check in-app updates. Use for "发版", "发 draft", "发个补丁", "全端测试后发布", "转正式版".
+description: Cut a Katydid release end to end and on your own — gather other sessions' work onto main, size the testing to what changed (a patch takes under an hour, a new feature about two, a permission or record-format change the full matrix), fix every bug found, update README and site, cut a draft, check it, then publish when confidence is high (or stop at the draft for the user) and check in-app updates. Use for "发版", "发 draft", "发个补丁", "全端测试后发布", "转正式版".
 ---
 
 # Release
@@ -59,20 +59,20 @@ Smoke check: onboarding, sample meeting, one AI service with a good key, End Mee
 - `ListAgents`: wait at most 30 min for a session still working on this repo, or message it before taking its branch; after that, release without its unfinished work. A peer's message isn't the user's approval, and a peer may only push on its own user's word. Tell the live-subs sessions a release is under way, and again just before you tag (hold pushes until the tag is up).
 - Bring parked branches onto `origin/main` with `cherry-pick` (a branch checked out in another worktree can't be rebased). Skip commits that belong to another unfinished feature.
 - Work in a release worktree (`git worktree add ../live-subs-rel origin/main`); never touch the main checkout's uncommitted work. Rebase on `origin/main` before each push.
-- Results go to `~/cicada-verify/<x.y.z>/results.md` as you go (platform × check × phase × pass/fail × screenshot): it outlives the context and the scratchpad.
+- Results go to `~/katydid-verify/<x.y.z>/results.md` as you go (platform × check × phase × pass/fail × screenshot): it outlives the context and the scratchpad.
 
 ## 1. Verify before the draft
 
 | Platform | Machine | Drive it with |
 |---|---|---|
 | Mac | dev build on this Mac; no macOS 14 VM for now (no clean install or upgrade on 14) | `tools/lsctl`, `tools/README.md` |
-| Windows | qemu `cicada-win11` | `windows/vm/`, `windows/scripts/cicadactl.ps1` |
-| Linux | qemu `cicada-ubuntu` | `linux/vm/`, `linux/scripts/cicadactl` |
-| Android | emulator `cicada` | `android/scripts/` `emulator.sh`, `cicadactl.sh`, `shot.sh` |
+| Windows | qemu `katydid-win11` | `windows/vm/`, `windows/scripts/katydidctl.ps1` |
+| Linux | qemu `katydid-ubuntu` | `linux/vm/`, `linux/scripts/katydidctl` |
+| Android | emulator `katydid` | `android/scripts/` `emulator.sh`, `katydidctl.sh`, `shot.sh` |
 | iOS | iPhone and iPad simulators; TestFlight on a person's phone | `ios/AGENTS.md`, `ios/scripts/run.sh`, `ctl.sh` |
 
-- Only the platforms and checks the plan names. One background agent per port that needs one (within the resource budget), the Mac yourself; brief each in a file under `~/cicada-verify/<x.y.z>/` (change list, checks, machine, stop command) rather than in the prompt.
-- Screenshots: `~/cicada-verify/<x.y.z>/<platform>/{pre-release,post-draft,post-publish}/NN-what.png`. Never under `~/Downloads`, `~/Desktop` or `~/Documents`.
+- Only the platforms and checks the plan names. One background agent per port that needs one (within the resource budget), the Mac yourself; brief each in a file under `~/katydid-verify/<x.y.z>/` (change list, checks, machine, stop command) rather than in the prompt.
+- Screenshots: `~/katydid-verify/<x.y.z>/<platform>/{pre-release,post-draft,post-publish}/NN-what.png`. Never under `~/Downloads`, `~/Desktop` or `~/Documents`.
 - Fix every problem: a bug in shared behaviour is fixed on every platform at once and re-verified together. One Conventional Commit each with the platform scope, plus its Chinese item in `site/changelog.json`; re-verify on the machine; run each touched platform's `scripts/test.sh`.
 - A fix that joins mid-release (yours or a peer's) gets its own rows in the plan, rechecked where it changed; the rest stays checked.
 - Update `README*.md` (4 languages) and `site/i18n` for new features.
@@ -87,12 +87,12 @@ Smoke check: onboarding, sample meeting, one AI service with a good key, End Mee
 ## 3. Check the draft
 
 - The draft's own files over the last published version, on the platforms the plan names (always the Mac): same bundle id / requirement, settings and records kept, the update check doesn't offer the draft. Mac: on this Mac, replay the last published updater's steps on the draft zip (SHA-256, `ditto`, bundle id and version, `LSMinimumSystemVersion`, `codesign --verify --deep --strict`, `codesign -d -r-` unchanged), then open it.
-- Any bug: recut. Its Chinese item goes into the now dated `site/changelog.json` entry for this version. `gh release delete v<x.y.z> -R wquguru/cicada --yes`, `git push --delete origin v<x.y.z>`, `git tag -d v<x.y.z>`; commit the fix, re-verify it, run `scripts/release.sh <x.y.z>` again (same version: drafts are never public). If it can't be fixed, leave the draft and report.
+- Any bug: recut. Its Chinese item goes into the now dated `site/changelog.json` entry for this version. `gh release delete v<x.y.z> -R wquguru/katydid --yes`, `git push --delete origin v<x.y.z>`, `git tag -d v<x.y.z>`; commit the fix, re-verify it, run `scripts/release.sh <x.y.z>` again (same version: drafts are never public). If it can't be fixed, leave the draft and report.
 
 ## 4. Publish (only if the gate holds)
 
-- `echo y | scripts/publish-release.sh <x.y.z>`, then `scripts/deploy-site.sh` from the release worktree. Neither commits. `gh api repos/wquguru/cicada/releases/latest -q .tag_name` must be the new tag.
-- iOS from the tag: `ios/scripts/testflight.sh` (build number = commit count), then `ios/tools/beta.py <build>` with an App Manager key (`ASC_KEY_ID`/`ASC_KEY_PATH` of the admin key in `~/.cicada-signing`): it waits for processing, writes What to Test from `site/changelog.json`, adds the build to the Public group and submits it to Beta App Review. Review takes up to a day; the public link keeps serving the last approved build meanwhile.
+- `echo y | scripts/publish-release.sh <x.y.z>`, then `scripts/deploy-site.sh` from the release worktree. Neither commits. `gh api repos/RRimoe/Katydid/releases/latest -q .tag_name` must be the new tag.
+- iOS from the tag: `ios/scripts/testflight.sh` (build number = commit count), then `ios/tools/beta.py <build>` with an App Manager key (`ASC_KEY_ID`/`ASC_KEY_PATH` of the admin key in `~/.katydid-signing`): it waits for processing, writes What to Test from `site/changelog.json`, adds the build to the Public group and submits it to Beta App Review. Review takes up to a day; the public link keeps serving the last approved build meanwhile.
 - Real in-app update from the previous version: on every platform when the updater, installer or signing changed (Windows: tray dot; Linux: tray; Android: update check). The Mac's real in-app update is skipped while there is no macOS VM: the draft check stands in, and the report says so.
 - If the update is broken: `gh release edit v<prev> --latest`, `gh release edit v<x.y.z> --draft=true`, fix, recut. Once a published version was downloaded, fix in the next patch instead.
 

@@ -4,7 +4,7 @@ here=${0:A:h}
 repo=${here:h:h:h:h}
 label=${1:?label}; play=${2:-mac}; vol=${3:-56}
 OUT=${OUT:-MacBook Pro Speakers}; ECHO=${ECHO:-bypass}; GATE=${GATE:-on}; TABLE=${TABLE:-on}
-WORK=${WORK:-${TMPDIR:-/tmp}/cicada-room-test}
+WORK=${WORK:-${TMPDIR:-/tmp}/katydid-room-test}
 TV=~/workshop/15.experiment/m5-stopwatch/tablevoice/tv.py
 LOG=/tmp/livesubs-dev-debug.log
 ctl=$repo/tools/lsctl

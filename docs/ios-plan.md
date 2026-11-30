@@ -1,8 +1,8 @@
-# 知了 iPhone / iPad 版技术方案
+# Katydid iPhone / iPad 版技术方案
 
-状态：设计稿已有（claude.ai 画布“知了 iOS 设计”，9 屏）。M0 已在 Mac 上完成（2026-11-04，worktree `../live-subs-ios-core`、分支 `ios-core`，还没提交）：12 个文件能脱离 Mac app 单独通过类型检查，Mac 的 117 个测试通过，开发版放示例会议的字幕、翻译、纪要、诊断、录音和三种导出都正常，英文界面也看过。M1 也已完成（同一天，Xcode 27.2 / iOS 27.2 模拟器）：共用的 13 个文件用 iOS SDK 编译通过；iPhone 和 iPad 模拟器里能读 Mac 生成的会议记录，列表、文字记录、纪要、搜索、设置都能显示，中文和英文界面都正常，iPad 上是双栏；Mac 的测试在 Xcode 27 的编译器下也通过。
+状态：设计稿已有（claude.ai 画布“Katydid iOS 设计”，9 屏）。M0 已在 Mac 上完成（2026-11-04，worktree `../live-subs-ios-core`、分支 `ios-core`，还没提交）：12 个文件能脱离 Mac app 单独通过类型检查，Mac 的 117 个测试通过，开发版放示例会议的字幕、翻译、纪要、诊断、录音和三种导出都正常，英文界面也看过。M1 也已完成（同一天，Xcode 27.2 / iOS 27.2 模拟器）：共用的 13 个文件用 iOS SDK 编译通过；iPhone 和 iPad 模拟器里能读 Mac 生成的会议记录，列表、文字记录、纪要、搜索、设置都能显示，中文和英文界面都正常，iPad 上是双栏；Mac 的测试在 Xcode 27 的编译器下也通过。
 
-2026-11-16（设计画布“知了 iOS M2–M4”，11 屏）：M2、M3 在模拟器里做完，M4 除 TestFlight 外做完。引导三步（麦克风和语音模型、外放示例会议、Ling key）；导入走 Mac 的 `FileImporter`（共用，`ImportSettings` 协议代替 `AppSettings`），来源是文件、相册和“用知了打开”，后台靠 `BGContinuedProcessingTask`；导出 Markdown、Word（iOS 自己写的最小 .docx）、SRT；面对面同声传译（`FaceToFace.swift`）；App Intents（开始听、暂停、结束并出纪要）给操作按钮、控制中心、Siri 和实时活动的按钮，`build.sh` 自己跑 `appintentsmetadataprocessor`，不需要 `.xcodeproj`。模拟器验证不了的：后台导入（模拟器没有 `BGTaskScheduler`）、灵动岛和锁屏按钮、真的念出声、Siri；没有 key 时 Google 一直 429，所以翻译和念译文只用调试命令 `faceTurn:` 验证过。2026-11-17：真机签名和 TestFlight 打通，仍不用 `.xcodeproj`。bundle id 是 `com.indaloop.cicada`（Mac 不变），team Indaloop LLC；`ios/tools/provision.py` 通过 App Store Connect API 建 App ID、设备、证书和描述文件，`ios/scripts/testflight.sh` 打包上传。App Store Connect 里的 app 叫“知了 Cicada”，build 1.10.1 (779) 已在内部测试组 Indaloop 里可装。下一步：真机上验证模拟器验证不了的几项。
+2026-11-16（设计画布“Katydid iOS M2–M4”，11 屏）：M2、M3 在模拟器里做完，M4 除 TestFlight 外做完。引导三步（麦克风和语音模型、外放示例会议、Ling key）；导入走 Mac 的 `FileImporter`（共用，`ImportSettings` 协议代替 `AppSettings`），来源是文件、相册和“用Katydid打开”，后台靠 `BGContinuedProcessingTask`；导出 Markdown、Word（iOS 自己写的最小 .docx）、SRT；面对面同声传译（`FaceToFace.swift`）；App Intents（开始听、暂停、结束并出纪要）给操作按钮、控制中心、Siri 和实时活动的按钮，`build.sh` 自己跑 `appintentsmetadataprocessor`，不需要 `.xcodeproj`。模拟器验证不了的：后台导入（模拟器没有 `BGTaskScheduler`）、灵动岛和锁屏按钮、真的念出声、Siri；没有 key 时 Google 一直 429，所以翻译和念译文只用调试命令 `faceTurn:` 验证过。2026-11-17：真机签名和 TestFlight 打通，仍不用 `.xcodeproj`。bundle id 是 `com.rrimoe.katydid.ios`（Mac 不变），team Indaloop LLC；`ios/tools/provision.py` 通过 App Store Connect API 建 App ID、设备、证书和描述文件，`ios/scripts/testflight.sh` 打包上传。App Store Connect 里的 app 叫“Katydid”，build 1.10.1 (779) 已在内部测试组 Indaloop 里可装。下一步：真机上验证模拟器验证不了的几项。
 
 iPhone 和 iPad 拿不到其他 app 的声音，也不能往别的 app 的麦克风里送声音，所以 iOS 版不是 Mac 版的移植，而是“面对面会议 + 导入录音 + 会议记录”的随身版：
 
@@ -31,7 +31,7 @@ iPhone 和 iPad 拿不到其他 app 的声音，也不能往别的 app 的麦克
 
 ## 能共用的代码
 
-`ios/scripts/typecheck.sh` 会把共用的文件和 `ios/Sources` 一起做类型检查，还会挡住 iOS 没有的框架导入（AppKit、CoreAudio、SwiftUI…）。现在没有 Xcode，只能用 `SDK=macosx` 跑。两种 `#if` 的用法：需要 AppKit 的用 `#if os(macOS)`；需要 Mac app 其他部分的用 `#if !CICADA_IOS`，iOS 构建会设这个标志。
+`ios/scripts/typecheck.sh` 会把共用的文件和 `ios/Sources` 一起做类型检查，还会挡住 iOS 没有的框架导入（AppKit、CoreAudio、SwiftUI…）。现在没有 Xcode，只能用 `SDK=macosx` 跑。两种 `#if` 的用法：需要 AppKit 的用 `#if os(macOS)`；需要 Mac app 其他部分的用 `#if !KATYDID_IOS`，iOS 构建会设这个标志。
 
 M0、M1 已经共用的 13 个文件，以及 M1 起要做的：
 
@@ -43,8 +43,8 @@ M0、M1 已经共用的 13 个文件，以及 M1 起要做的：
 | `Diagnostics.swift` | 已共用。记录器留在这里，设置里的诊断页拆到 `DiagnosticsView.swift` |
 | `AudioFiles.swift` | 新文件，从 `AudioRouter.swift` 原样搬来 `PCMConverter` 和 `AudioFileWriter` |
 | `RecordList.swift` | 新文件，会议列表的分组、标题、时间和时长，从 Mac 的 `Views.swift` 原样搬来 |
-| `Voices.swift` | 已共用。声音列表和参考音频共用；克隆用的录音器 `VoiceRecorder` 绑在 Mac 的输入设备上，放在 `#if !CICADA_IOS` 里，iOS 在 M3 自己写 |
-| `ios/Sources/Cicada/DevBuild.swift` | iOS 版的 `DevBuild` 和 `debugLog`，日志写在 app 容器的 Caches 里 |
+| `Voices.swift` | 已共用。声音列表和参考音频共用；克隆用的录音器 `VoiceRecorder` 绑在 Mac 的输入设备上，放在 `#if !KATYDID_IOS` 里，iOS 在 M3 自己写 |
+| `ios/Sources/Katydid/DevBuild.swift` | iOS 版的 `DevBuild` 和 `debugLog`，日志写在 app 容器的 Caches 里 |
 | `Recognition.swift`、`FileImport.swift` | 还没共用：这两个文件正在改，等改完提交后再搬。`SpeechAnalyzer` 部分共用，`SFSpeechRecognizer` 退路只留给 Mac |
 | `Settings.swift` 的 `AppSettings` | M2：拆成共用的听写和翻译设置，以及 Mac 独有的设置 |
 
@@ -54,7 +54,7 @@ iOS 新写：
 
 | 文件 | 作用 | 对应 Mac |
 |---|---|---|
-| `ios/Sources/Cicada/RoomListen.swift` | `AVAudioSession`（`.playAndRecord`、`.measurement`）+ `AVAudioEngine` 麦克风 → 共用的识别和翻译 | `RoomMic.swift`、`ListenEngine.swift` 的会议室部分 |
+| `ios/Sources/Katydid/RoomListen.swift` | `AVAudioSession`（`.playAndRecord`、`.measurement`）+ `AVAudioEngine` 麦克风 → 共用的识别和翻译 | `RoomMic.swift`、`ListenEngine.swift` 的会议室部分 |
 | `FaceToFace.swift` | 按住说话 → Ming（有 key）或本机识别 + 翻译 → 扬声器；念的时候暂停听 | `SpeakEngine.swift` 去掉虚拟麦克风 |
 | `AppModel.swift` | 把引擎接到界面；调试命令 | `AppModel.swift` |
 | `Views/…` | 设计稿的 9 屏 | `Views.swift`、`NotesViews.swift`、`Onboarding.swift`… |
@@ -71,7 +71,7 @@ iOS 新写：
 
 - 装 Xcode 26（App Store，要 Apple ID），然后 `sudo xcode-select -s /Applications/Xcode.app/Contents/Developer`、`xcodebuild -downloadPlatform iOS`。模拟器不需要开发者账号；真机要在 Xcode 里登录 Apple ID。
 - `ios/scripts/build.sh` 编译模拟器版，`ios/scripts/run.sh` 装进 iPhone 和 iPad 模拟器并启动。
-- 调试通道：`ios/scripts/ctl.sh <命令>` 把命令写进 app 容器的 `Library/Caches/debug-command`，再发一个 Darwin 通知叫醒 app。命令名和 Mac 的 `AppModel.debugCommand` 一致。`simctl openurl` 打开 `cicada-dev://` 也行，但模拟器每次都要人点确认。日志在 app 容器的 `Library/Caches/livesubs-dev-debug.log`；截图用 `simctl io <设备> screenshot`，对照设计稿。
+- 调试通道：`ios/scripts/ctl.sh <命令>` 把命令写进 app 容器的 `Library/Caches/debug-command`，再发一个 Darwin 通知叫醒 app。命令名和 Mac 的 `AppModel.debugCommand` 一致。`simctl openurl` 打开 `katydid-dev://` 也行，但模拟器每次都要人点确认。日志在 app 容器的 `Library/Caches/livesubs-dev-debug.log`；截图用 `simctl io <设备> screenshot`，对照设计稿。
 - 听会议室在模拟器里用 Mac 的麦克风：`afplay Resources/sample/sample.m4a` 就能当输入。
 - 要人来验证的：真机麦克风、锁屏后台、灵动岛、外接键盘的右 ⌥、TestFlight 分发。
 

@@ -53,7 +53,7 @@
       <span class="tm">{{t.f_tm}}</span>
     </div>
   </div>
-  <div class="wordmark" aria-hidden="true">Cicada</div>
+  <div class="wordmark" aria-hidden="true">Katydid</div>
 </footer>
 <script>
 (function () {
@@ -67,7 +67,7 @@
     var last = a.lastChild; if (last && last.nodeType === 3) last.nodeValue = ' ' + d.label; else a.textContent = d.label;
   });
   document.querySelectorAll('[data-platform="' + os + '"] .yours').forEach(function (el) { el.hidden = false; });
-  window.CICADA_OS = os;
+  window.KATYDID_OS = os;
 })();
 var SEND = {{SEND_JSON}};
 document.querySelectorAll('[data-send]').forEach(function (b) {

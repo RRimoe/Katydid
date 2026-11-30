@@ -92,7 +92,7 @@ In modalità locale (**Impostazioni › Servizio AI › Katydid AI locale** con 
 - **Download dei modelli**: quando scegli un profilo, il sidecar scarica modelli e runtime (`llama.cpp`, `whisper.cpp`, `sherpa-onnx`) da Hugging Face e GitHub Releases. Dopo funzionano offline.
 - **Manifest dei modelli**: a ogni avvio il sidecar scarica `sidecar/models-manifest.json` dal ramo `main` di questo repository su GitHub.
 - **Controllo aggiornamenti**: le app chiedono all'API di GitHub se ci sono nuove versioni di Katydid all'avvio e ogni qualche ora. Non viene inviato né audio né testo. Per ora non c'è un interruttore per disattivarlo.
-- **Azioni che avvii tu**: condividere il link di una riunione la carica sul server di condivisione (ancora quello di Cicada, `cicada.indaloop.app`); configurare il microfono virtuale scarica VB-Cable o BlackHole; i link nell'app si aprono nel browser.
+- **Azioni che avvii tu**: condividere il link di una riunione la carica sul server di condivisione (ancora quello di Katydid, `cicada.indaloop.app`); configurare il microfono virtuale scarica VB-Cable o BlackHole; i link nell'app si aprono nel browser.
 - **Su Mac**, macOS può scaricare da Apple i file di lingua per il riconoscimento vocale o la traduzione la prima volta che una lingua viene usata.
 
 Se disattivi l'interruttore offline, le frasi ancora incomplete e quelle che il modello locale non riesce a tradurre vanno a Google Traduttore (`translate.googleapis.com`). Se scegli un altro servizio AI (Ling, OpenRouter, ZenMux, OpenAI o un tuo server), audio e testo vanno a quel servizio.
@@ -127,8 +127,8 @@ cargo test --manifest-path sidecar/Cargo.toml
 ### 2. Avvia su Windows (Git Bash)
 
 ```bash
-dotnet build windows/src/Cicada/Cicada.csproj
-CICADA_DEV=1 ./windows/src/Cicada/bin/Debug/net10.0-windows10.0.19041.0/win-x64/Katydid.exe &
+dotnet build windows/src/Katydid/Katydid.csproj
+KATYDID_DEV=1 ./windows/src/Katydid/bin/Debug/net10.0-windows10.0.19041.0/win-x64/Katydid.exe &
 ```
 
 > `katydid-sidecar.exe` viene copiato automaticamente accanto a `Katydid.exe` e incorporato nell'installer single-file, così all'utente finale basta un solo eseguibile.
@@ -136,7 +136,7 @@ CICADA_DEV=1 ./windows/src/Cicada/bin/Debug/net10.0-windows10.0.19041.0/win-x64/
 Per eseguire la suite di test Windows:
 
 ```bash
-dotnet run --project windows/tests/Cicada.Tests/Cicada.Tests.csproj
+dotnet run --project windows/tests/Katydid.Tests/Katydid.Tests.csproj
 ```
 
 ### 3. Compila su macOS
@@ -160,7 +160,7 @@ linux/scripts/build.sh
 |---|---|
 | [`sidecar/`](sidecar/) | Sidecar cross-platform in Rust (`katydid-sidecar`), rilevamento hardware, VAD, downloader, worker manager e [`models-manifest.json`](sidecar/models-manifest.json) |
 | [`windows/`](windows/) | Client nativo Windows WPF, installer single-file con setup guidato VB-Cable e test automatici |
-| [`Sources/Cicada/`](Sources/Cicada/) | Client nativo macOS SwiftUI e core Swift condiviso |
+| [`Sources/Katydid/`](Sources/Katydid/) | Client nativo macOS SwiftUI e core Swift condiviso |
 | [`linux/`](linux/) | Client nativo Linux GTK 3 e integrazione microfono virtuale PipeWire/PulseAudio |
 | [`android/`](android/) | Client Android con localizzazione italiana e multilingue |
 | [`Resources/`](Resources/) | Tabelle di localizzazione `.lproj` condivise (`it`, `en`, `zh-Hans`, `ja`, `ko`) |

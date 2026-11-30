@@ -1,6 +1,6 @@
-# 知了 Windows 版技术方案
+# Katydid Windows 版技术方案
 
-状态：M1、M2 已在 Windows 11 ARM 虚拟机里跑通（2026-11-04，`windows/vm/`）：抓声音不含知了自己、纪要窗不抢焦点也不进截图、引导、字幕条、会议记录、设置、四种界面语言、托盘、再次打开，x64 版在模拟下也跑过；Windows 写的记录和 Mac 格式一致。同声传译（2026-11-04）：按住右 Ctrl → Ming 识别并翻译 → Ming 声音（或 Windows 自带）→ VB-Cable；在虚拟机里录下 CABLE Output 核对过中→英、中→日、英→中，以及没翻译成功时什么都不发。没测到：真人麦克风、会议软件里真的选 CABLE Output、真机 x64、125–150% 缩放、蓝牙耳机切换、多显示器、会议软件里的真实屏幕共享。代码和命令见 [windows/README.md](../windows/README.md)。还没做（M3）：录音、安装包、签名、自动更新。先做“听”：系统声音 → 实时翻译字幕 → 会议纪要 → 双语记录。“说”（同传进会议）放到后面。
+状态：M1、M2 已在 Windows 11 ARM 虚拟机里跑通（2026-11-04，`windows/vm/`）：抓声音不含Katydid自己、纪要窗不抢焦点也不进截图、引导、字幕条、会议记录、设置、四种界面语言、托盘、再次打开，x64 版在模拟下也跑过；Windows 写的记录和 Mac 格式一致。同声传译（2026-11-04）：按住右 Ctrl → Ming 识别并翻译 → Ming 声音（或 Windows 自带）→ VB-Cable；在虚拟机里录下 CABLE Output 核对过中→英、中→日、英→中，以及没翻译成功时什么都不发。没测到：真人麦克风、会议软件里真的选 CABLE Output、真机 x64、125–150% 缩放、蓝牙耳机切换、多显示器、会议软件里的真实屏幕共享。代码和命令见 [windows/README.md](../windows/README.md)。还没做（M3）：录音、安装包、签名、自动更新。先做“听”：系统声音 → 实时翻译字幕 → 会议纪要 → 双语记录。“说”（同传进会议）放到后面。
 
 ## 范围
 
@@ -35,7 +35,7 @@
 ## 架构
 
 ```
-WASAPI 进程回环（排除知了自己）
+WASAPI 进程回环（排除Katydid自己）
   → 48k 浮点 → 16k 单声道 Int16
   → 分段（音量检测：停顿 ≥ 0.6s 或满 8s 就切一段）
   → 识别接口 ISpeechSource
@@ -49,7 +49,7 @@ WASAPI 进程回环（排除知了自己）
 
 ### 模块
 
-引擎在 `windows/src/Cicada.Core/`（`net10.0`，Mac 上也能编译和测试），界面在 `windows/src/Cicada/`：
+引擎在 `windows/src/Katydid.Core/`（`net10.0`，Mac 上也能编译和测试），界面在 `windows/src/Katydid/`：
 
 | 文件 | 作用 | 对应 Mac |
 |---|---|---|
@@ -61,7 +61,7 @@ WASAPI 进程回环（排除知了自己）
 | `Core/Notes.cs` | 纪要引擎，提示词和解析逐字照搬 | `Notes.swift` |
 | `Core/SessionStore.cs`、`Models.cs`、`Json.cs` | 会议记录，`session.json` 格式与 Mac 一致 | `SessionStore.swift` |
 | `Core/Strings.cs` | 中文作 key，读 Mac 的 `Localizable.strings`，叠加 `Windows.strings` | `L()` |
-| `SystemAudioTap.cs` | WASAPI 进程回环，排除知了自己 | `SystemAudioTap.swift` |
+| `SystemAudioTap.cs` | WASAPI 进程回环，排除Katydid自己 | `SystemAudioTap.swift` |
 | `NotesWindow.cs` | 纪要窗和字幕条（同一个窗口的两种样子） | `NotesWindow.swift`、`Overlay.swift` |
 | `MainWindow.cs` | 会议记录 | `Views.swift` |
 | `SettingsWindow.cs`、`Onboarding.cs` | 设置、引导 | `SettingsWindow.swift`、`Onboarding.swift` |
@@ -96,7 +96,7 @@ WASAPI 进程回环（排除知了自己）
 
 ## 会议记录
 
-- 位置：`%APPDATA%\Cicada\Sessions\<yyyyMMdd-HHmmss>\`，开发版用 `Cicada Dev`
+- 位置：`%APPDATA%\Katydid\Sessions\<yyyyMMdd-HHmmss>\`，开发版用 `Katydid Dev`
 - 文件：`session.json`；录音先存成 WAV，M3 再用 Media Foundation 的 AAC 编码器转成 `system.m4a`
 - JSON：缩进格式、key 排序、ISO-8601 日期，字段和 `SessionStore.swift:4-40` 一致：
   - `Session`：`id`、`title`、`startedAt`、`endedAt?`、`lines[]`、`hasAudio`、`notes?`、`renamed?`、`voiceNames?`、`voiceGuesses?`
@@ -115,7 +115,7 @@ WASAPI 进程回环（排除知了自己）
 - Mac 上用 VMware Fusion 装 Windows 11 ARM。把仓库作为共享文件夹挂进虚拟机，在 Mac 上用 `dotnet` 编译，在虚拟机里运行。注意：现在 Mac 磁盘只剩约 22GB，需要先清理出 60–80GB，或者把虚拟机放到外接 SSD
 - `windows/scripts/build.sh`：在 Mac 上编译 x64 和 ARM64 两个版本
 - `windows/scripts/test.sh`：单元测试，覆盖分段、`session.json` 往返、Ming 回复解析和纪要解析
-- 调试：命令行工具 `cicadactl` 通过命名管道发命令（开始听、喂入文件、导出状态），日志写到 `%TEMP%\cicada-dev-debug.log`
+- 调试：命令行工具 `katydidctl` 通过命名管道发命令（开始听、喂入文件、导出状态），日志写到 `%TEMP%\katydid-dev-debug.log`
 - CI：GitHub Actions 的 `windows-latest`（x64）跑编译和测试；CI 里用 `FileAudioSource` 喂音频，因为云上的 Windows 没有声卡
 - 发布前必须用一台 x64 真机测：真实声卡和蓝牙耳机、切换输出设备、Windows Defender 和 SmartScreen 的拦截
 
@@ -123,7 +123,7 @@ WASAPI 进程回环（排除知了自己）
 
 | 阶段 | 产出 | 怎样算完成 |
 |---|---|---|
-| **M0 验证**（1–2 天） | 一个控制台程序 | ① 在虚拟机里播放 `Resources/sample/sample.m4a`，能抓成 WAV，而且不含知了自己的声音；② 把同一段音频切段后交给 Ming，记下延迟、准确率和每小时费用。数字不理想就换流式识别服务 |
+| **M0 验证**（1–2 天） | 一个控制台程序 | ① 在虚拟机里播放 `Resources/sample/sample.m4a`，能抓成 WAV，而且不含Katydid自己的声音；② 把同一段音频切段后交给 Ming，记下延迟、准确率和每小时费用。数字不理想就换流式识别服务 |
 | **M1 字幕** | 托盘、字幕条、抓声音 → 分段 → Ming → 显示 | 在虚拟机里放会议录音，字幕跟上；截图和屏幕共享里看不到字幕条 |
 | **M2 纪要和记录** | 纪要窗、纪要引擎、`session.json`、会议记录窗口、导出 Markdown | Mac 生成的记录 Windows 能打开；Windows 生成的纪要和 Mac 的结构一致 |
 | **M3 能发布** | 引导、设置、四种界面语言、m4a 录音、安装包、签名（Azure Trusted Signing）、自动更新（查 GitHub Release，校验 SHA-256）、官网下载入口 | 一台干净的 x64 真机从下载到第一次出字幕不用开终端 |
@@ -138,5 +138,5 @@ WASAPI 进程回环（排除知了自己）
 
 ## 待定
 
-- 产品名、托盘图标沿用知了的 logo，应用标识用 `com.wquguru.cicada`。
+- 产品名、托盘图标沿用Katydid的 logo，应用标识用 `com.rrimoe.katydid`。
 - `windows/` 是否需要自己的 `AGENTS.md`。根目录的 `AGENTS.md` 有 6 KB 上限，Windows 的规则不宜写进去。
