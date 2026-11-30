@@ -1,0 +1,154 @@
+<p align="center">
+  <img src="docs/icon.png" width="128" height="128" alt="Logo Katydid">
+</p>
+
+<h1 align="center">Katydid</h1>
+
+<p align="center">
+  <strong>Sottotitoli live, note bilingue e interpretariato vocale simultaneo con AI 100% locale e zero configurazione.</strong><br>
+  Nessuna API Key. Nessun Ollama o LM Studio da installare. Nessun bot intrusivo nelle tue call.
+</p>
+
+<p align="center">
+  <a href="https://github.com/RRimoe/Katydid/releases"><img src="https://img.shields.io/badge/Versione-v0.2.0-00C885?style=for-the-badge&logoColor=091311" alt="Versione v0.2.0"></a>
+  &nbsp;
+  <a href="README.it.md"><img src="https://img.shields.io/badge/Italiano-Attivo-1C212C?style=for-the-badge" alt="Italiano"></a>
+  &nbsp;
+  <a href="README.md"><img src="https://img.shields.io/badge/English-Read%20in%20English-0F1218?style=for-the-badge" alt="Read in English"></a>
+</p>
+
+<p align="center">
+  <img src="https://img.shields.io/badge/Windows-10%2F11-0F1218?logo=windows&logoColor=00C885" alt="Windows 10/11">
+  <img src="https://img.shields.io/badge/macOS-14.4%2B-0F1218?logo=apple&logoColor=00C885" alt="macOS 14.4+">
+  <img src="https://img.shields.io/badge/Linux-Ubuntu%2022.04%2B-0F1218?logo=ubuntu&logoColor=00C885" alt="Linux Ubuntu 22.04+">
+  <img src="https://img.shields.io/badge/Sidecar-Rust-0F1218?logo=rust&logoColor=00C885" alt="Rust Sidecar">
+  <img src="https://img.shields.io/badge/Licenza-Apache--2.0-0F1218" alt="Licenza Apache-2.0">
+</p>
+
+---
+
+**Katydid** è un fork in tema scuro, zero-config e local-first di [Cicada](https://github.com/wquguru/cicada), progettato per riunioni multilingue, call di lavoro e dirette streaming senza attrito. Cattura direttamente l'audio di sistema senza far entrare bot nella riunione, genera sottotitoli bilingue e note strutturate in tempo reale, distingue gli interlocutori in locale e traduce la tua voce nella call.
+
+Al posto di chiedere API Key, URL locali, porte o l'installazione manuale di software esterni come Ollama o LM Studio, Katydid integra un motore sidecar cross-platform in Rust (`katydid-sidecar`) che rileva automaticamente CPU/GPU, offre **3 profili hardware 1-Click**, verifica ogni modello con SHA-256 e libera il 100% di RAM e VRAM appena la chiamata termina.
+
+---
+
+## Punti di forza
+
+- **AI Locale Zero-Config**: nessuna API Key, nessun indirizzo manuale, nessun tool esterno da configurare. Apri Katydid, scegli un profilo e inizia ad ascoltare.
+- **3 Profili Hardware 1-Click**: accoppiate leggere e pre-tarate di Trascrizione (STT) + Traduzione/Note (LLM) per laptop solo CPU, GPU da 8 GB / Apple Silicon e GPU da 12 GB+.
+- **Auto-rilevamento Accelerazione Hardware**: seleziona automaticamente **CUDA** (NVIDIA), **Metal** (Apple Silicon), **Vulkan** o **CPU AVX2** all'avvio.
+- **Gestione Dinamica della Memoria (Anti-Swap)**: controlla RAM e VRAM libere prima di ogni call, scala automaticamente su un profilo più leggero se la memoria scarseggia e rilascia tutta la memoria appena chiudi la riunione.
+- **Modalità 100% Locale Offline**: audio, trascrizioni, impronte vocali e note restano solo sul tuo computer — zero traffico verso Google o servizi cloud esterni quando la modalità offline è attiva.
+- **VAD integrato e Prompt blindati**: il filtro Voice Activity Detection taglia i silenzi prima della trascrizione; context window ridotte (`2048`/`4096`), Flash Attention e system prompt per traduzione simultanea sono già pre-impostati.
+- **Tema Scuro Katydid & Interfaccia in Italiano**: interfaccia scura coerente su Windows, macOS e Linux, localizzata in **Italiano**, **Inglese**, **Cinese**, **Giapponese** e **Coreano**.
+- **Setup guidato del microfono virtuale**: installazione facoltativa di **VB-Cable** direttamente nell'installer Windows (con verifica SHA-256), microfono virtuale automatico PipeWire/PulseAudio su Linux e guida 1-Click per BlackHole 2ch su macOS.
+- **Manifest Remoto dei Modelli**: modelli consigliati, link Hugging Face quantizzati e prompt sono gestiti in [`sidecar/models-manifest.json`](sidecar/models-manifest.json) con cache locale offline di fallback.
+
+---
+
+## Architettura
+
+Katydid separa tutta la logica AI dai client nativi tramite un unico eseguibile sidecar in Rust (~1,2 MB) che gira silenziosamente in background su `http://127.0.0.1:18765`, esponendo endpoint compatibili OpenAI (`/v1/audio/transcriptions` e `/v1/chat/completions`) oltre alle API di gestione ciclo di vita (`/v1/katydid/*`).
+
+```mermaid
+flowchart LR
+    UI["Client Nativo<br/>Windows WPF · macOS SwiftUI · Linux GTK"] -->|Avvio silenzioso & ciclo di vita| SC["katydid-sidecar (Rust)<br/>127.0.0.1:18765"]
+    SC -->|Auto-rilevamento Hardware<br/>CUDA / Metal / Vulkan / AVX2| GUARD["Guardia Anti-Swap<br/>Carica in call · Rilascia a fine call"]
+    SC -->|VAD + /v1/audio/transcriptions| STT["Motore STT<br/>Parakeet TDT 0.6B v3 / whisper.cpp"]
+    SC -->|/v1/chat/completions| LLM["Motore LLM<br/>llama.cpp (Qwen 3.5 / Gemma 4 / Ministral 3)"]
+    SC -->|Verifica SHA-256 / ETag| HF["Hugging Face & GitHub Releases<br/>+ models-manifest.json"]
+```
+
+---
+
+## Profili Hardware 1-Click e Stack AI Locale
+
+| Profilo | Hardware Consigliato | Trascrizione Vocale (STT) | Traduzione & Note (LLM) | RAM Stimata | Ottimizzazioni Pre-configurate |
+|---|---|---|---|---|---|
+| **Leggero** (`light`) | Solo CPU / 8 GB RAM | **NVIDIA Parakeet TDT 0.6B v3** (INT8) | **Ministral 3 3B** (`Q4_K_M`) | ~3,2 GB | `ctx 2048`, Flash Attention, VAD, `thinking: off` |
+| **Bilanciato** (`balanced`) | GPU 8 GB / Apple Silicon | **Whisper Large v3 Turbo** (`Q5_0`) | **Qwen 3.5 4B** (`Q4_K_M`) | ~4,2 GB | `ctx 4096`, offload GPU completo, Flash Attention, VAD |
+| **Qualità Alta** (`high`) | GPU Dedicata 12 GB+ | **Whisper Large v3 Turbo** (`Q8_0`) | **Qwen 3.5 9B** (`Q4_K_M`) | ~7,8 GB | `ctx 4096`, offload GPU completo, Flash Attention, VAD |
+
+Nel manifest sono inoltre pre-configurati **Gemma 4 E4B** (`Q4_K_M`) e **Ministral 3 8B** (`Q4_K_M`). Tutti i pesi e i runtime (`llama.cpp`, `whisper.cpp`, `sherpa-onnx`) vengono scaricati automaticamente da Hugging Face e GitHub Releases con supporto resume, barra di avanzamento e verifica SHA-256 / ETag Git-LFS.
+
+> **Vuoi comunque usare un servizio cloud o in rete locale?** In **Impostazioni › Servizio AI** puoi passare in qualsiasi momento a Ling, OpenRouter, ZenMux, OpenAI o qualsiasi server LAN compatibile OpenAI.
+
+---
+
+## Funzionalità principali
+
+- **Funziona con qualunque sorgente audio**: Zoom, Microsoft Teams, Google Meet, Discord, Slack, Webex, YouTube, Twitch, podcast e file audio/video locali — senza alcun bot visibile agli altri partecipanti.
+- **Sottotitoli bilingue e note live**: finestra note flottante discreta (nascosta nella condivisione schermo su Windows e macOS) con riepilogo in diretta, argomenti, decisioni e attività da fare.
+- **Interpretariato vocale simultaneo**: tieni premuto il tasto per parlare (`Ctrl` destro su Windows, `⌥` destro su macOS) e parla nella tua lingua — i partecipanti ascoltano la traduzione tramite il microfono virtuale.
+- **Separazione interlocutori sul dispositivo**: modello di impronta vocale WeSpeaker ResNet34-LM incluso in locale, senza inviare audio a server esterni.
+- **Archivio bilingue ed esportazione**: clicca su qualsiasi riga per riascoltare quel punto esatto della registrazione, correggi termini tecnici su tutta la sessione ed esporta in Markdown, Word, SRT o direttamente in un vault Obsidian.
+
+---
+
+## Avvio rapido e compilazione da sorgente
+
+### Prerequisiti
+- **Toolchain Rust** (`cargo`) — per compilare `katydid-sidecar`
+- **Windows**: `.NET 10 SDK` (`dotnet`)
+- **macOS**: Xcode Command Line Tools (`swift`)
+- **Linux**: Python 3 + GTK 3 (`PyGObject`), PipeWire/PulseAudio
+
+### 1. Compila il Sidecar Rust
+
+```bash
+cargo build --release --manifest-path sidecar/Cargo.toml
+cargo test --manifest-path sidecar/Cargo.toml
+```
+
+### 2. Avvia su Windows (Git Bash)
+
+```bash
+dotnet build windows/src/Cicada/Cicada.csproj
+CICADA_DEV=1 ./windows/src/Cicada/bin/Debug/net10.0-windows10.0.19041.0/win-x64/Cicada.exe &
+```
+
+> `katydid-sidecar.exe` viene copiato automaticamente accanto a `Cicada.exe` e incorporato nell'installer single-file, così all'utente finale basta un solo eseguibile.
+
+Per eseguire la suite di test Windows:
+
+```bash
+dotnet run --project windows/tests/Cicada.Tests/Cicada.Tests.csproj
+```
+
+### 3. Compila su macOS
+
+```bash
+scripts/build.sh
+open build/Cicada.app
+```
+
+### 4. Compila su Linux
+
+```bash
+linux/scripts/build.sh
+```
+
+---
+
+## Struttura del progetto
+
+| Percorso | Descrizione |
+|---|---|
+| [`sidecar/`](sidecar/) | Sidecar cross-platform in Rust (`katydid-sidecar`), rilevamento hardware, VAD, downloader, worker manager e [`models-manifest.json`](sidecar/models-manifest.json) |
+| [`windows/`](windows/) | Client nativo Windows WPF, installer single-file con setup guidato VB-Cable e test automatici |
+| [`Sources/Cicada/`](Sources/Cicada/) | Client nativo macOS SwiftUI e core Swift condiviso |
+| [`linux/`](linux/) | Client nativo Linux GTK 3 e integrazione microfono virtuale PipeWire/PulseAudio |
+| [`android/`](android/) | Client Android con localizzazione italiana e multilingue |
+| [`Resources/`](Resources/) | Tabelle di localizzazione `.lproj` condivise (`it`, `en`, `zh-Hans`, `ja`, `ko`) |
+
+---
+
+## Crediti e Licenza
+
+Katydid è rilasciato sotto **[Licenza Apache-2.0](LICENSE)**.
+
+- Fork di [wquguru/cicada](https://github.com/wquguru/cicada) (Apache-2.0).
+- Inferenza locale basata su [llama.cpp](https://github.com/ggml-org/llama.cpp), [whisper.cpp](https://github.com/ggml-org/whisper.cpp) e [sherpa-onnx](https://github.com/k2-fsa/sherpa-onnx) (NVIDIA Parakeet TDT).
+- Modello impronte vocali integrato: [WeSpeaker](https://github.com/wenet-e2e/wespeaker) ResNet34-LM (CC BY 4.0).
+- I driver audio virtuali (**VB-Cable** su Windows, **BlackHole 2ch** su macOS) non vengono mai inclusi nel repository o negli installer: vengono scaricati dalle fonti ufficiali solo su richiesta dell'utente e verificati tramite checksum SHA-256.
