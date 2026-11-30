@@ -835,9 +835,11 @@ final class LingClient: ObservableObject {
     }
 
     private func authorizeSidecar(_ req: inout URLRequest) {
+        #if !CICADA_IOS
         guard config().provider.id == .local, AIProvider.isLocal(req.url?.host ?? ""),
               req.value(forHTTPHeaderField: "Authorization") == nil else { return }
         KatydidSidecar.authorize(&req)
+        #endif
     }
 
     private func send(_ request: URLRequest, key: String, contentType: String? = "application/json",
