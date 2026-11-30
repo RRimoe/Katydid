@@ -36,7 +36,7 @@ static class Program
             bool leaked = toneLevel > 0.1;
             Console.WriteLine($"Self tone in capture: {toneLevel:P0} of what was played -> {(leaked ? "PRESENT" : "absent")}");
             bool pass = includeSelf ? leaked : !leaked;
-            Console.WriteLine(pass ? "PASS" : "FAIL: " + (includeSelf ? "control run should hear the tone" : "Cicada would hear itself"));
+            Console.WriteLine(pass ? "PASS" : "FAIL: " + (includeSelf ? "control run should hear the tone" : "Katydid would hear itself"));
             return pass ? 0 : 3;
         }
         return 0;

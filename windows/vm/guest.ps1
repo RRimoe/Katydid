@@ -1,6 +1,6 @@
 param([Parameter(Position = 0)][string]$Verb, [Parameter(ValueFromRemainingArguments = $true)][string[]]$Rest)
 $ErrorActionPreference = 'Stop'
-$dir = 'C:\cicada-test\guest'; New-Item -ItemType Directory $dir -Force | Out-Null
+$dir = 'C:\katydid-test\guest'; New-Item -ItemType Directory $dir -Force | Out-Null
 
 $native = @'
 using System; using System.Runtime.InteropServices; using System.Text;
@@ -39,11 +39,11 @@ $script
 Set-Content '$done' 1
 "@ | Set-Content $ps1 -Encoding UTF8
   $cmd = "conhost.exe --headless powershell.exe -NoProfile -ExecutionPolicy Bypass -File $ps1"
-  schtasks /create /tn "cicada-$id" /tr $cmd /sc once /st 23:59 /it /ru $env:USERNAME /f | Out-Null
-  schtasks /run /tn "cicada-$id" | Out-Null
-  if ($NoWait) { Start-Sleep 1; schtasks /delete /tn "cicada-$id" /f | Out-Null; return }
+  schtasks /create /tn "katydid-$id" /tr $cmd /sc once /st 23:59 /it /ru $env:USERNAME /f | Out-Null
+  schtasks /run /tn "katydid-$id" | Out-Null
+  if ($NoWait) { Start-Sleep 1; schtasks /delete /tn "katydid-$id" /f | Out-Null; return }
   $t = 0; while (-not (Test-Path $done) -and $t -lt $timeout * 4) { Start-Sleep -Milliseconds 250; $t++ }
-  schtasks /delete /tn "cicada-$id" /f | Out-Null
+  schtasks /delete /tn "katydid-$id" /f | Out-Null
   if (Test-Path $out) { Get-Content $out -Encoding UTF8 }
   if (-not (Test-Path $done)) { "error: timed out" }
 }
@@ -96,7 +96,7 @@ $list = New-Object System.Collections.ArrayList
     $s = New-Object System.Text.StringBuilder 256; [W]::GetWindowText($h, $s, 256) | Out-Null
     $p = 0; [W]::GetWindowThreadProcessId($h, [ref]$p) | Out-Null
     $name = (Get-Process -Id $p -ErrorAction SilentlyContinue).ProcessName
-    if ($name -match 'Cicada|notepad|powershell') {
+    if ($name -match 'Katydid|notepad|powershell') {
       $r = New-Object W+RECT; [W]::GetWindowRect($h, [ref]$r) | Out-Null
       $a = 0; [W]::GetWindowDisplayAffinity($h, [ref]$a) | Out-Null
       $ex = [W]::GetWindowLong($h, -20)
