@@ -14,6 +14,32 @@ def base_url(port: int = DEFAULT_PORT) -> str:
     return f"http://127.0.0.1:{port or DEFAULT_PORT}/v1/"
 
 
+def data_dir() -> str:
+    env = os.environ.get("KATYDID_DATA_DIR")
+    if env:
+        return env
+    base = os.environ.get("XDG_DATA_HOME") or os.path.join(os.path.expanduser("~"), ".local", "share")
+    return os.path.join(base, "katydid", "sidecar")
+
+
+def token_path() -> str:
+    return os.path.join(data_dir(), "sidecar.token")
+
+
+def read_token() -> str | None:
+    try:
+        with open(token_path(), encoding="utf-8") as f:
+            t = f.read().strip()
+    except OSError:
+        return None
+    return t or None
+
+
+def auth_headers() -> dict:
+    t = read_token()
+    return {"Authorization": "Bearer " + t} if t else {}
+
+
 def profile_models(profile: str | None) -> tuple[str, str]:
     if profile == "light":
         return ("parakeet-tdt-0.6b-v3", "ministral-3-3b-q4_k_m")
@@ -37,16 +63,21 @@ class SidecarClient:
         except (OSError, urllib.error.URLError):
             return False
 
-    def status(self, timeout: float = 3.0) -> dict | None:
+    def _get(self, path: str, timeout: float) -> dict | None:
+        req = urllib.request.Request(self._url(path), headers=auth_headers())
         try:
-            with urllib.request.urlopen(self._url("/v1/katydid/status"), timeout=timeout) as r:
+            with urllib.request.urlopen(req, timeout=timeout) as r:
                 return json.loads(r.read().decode("utf-8"))
         except (OSError, urllib.error.URLError, ValueError):
             return None
 
+    def status(self, timeout: float = 3.0) -> dict | None:
+        return self._get("/v1/katydid/status", timeout)
+
     def _post(self, path: str, payload: dict, timeout: float = 30.0) -> dict | None:
         data = json.dumps(payload).encode("utf-8")
-        req = urllib.request.Request(self._url(path), data=data, headers={"Content-Type": "application/json"}, method="POST")
+        headers = {"Content-Type": "application/json", **auth_headers()}
+        req = urllib.request.Request(self._url(path), data=data, headers=headers, method="POST")
         try:
             with urllib.request.urlopen(req, timeout=timeout) as r:
                 return json.loads(r.read().decode("utf-8"))
@@ -78,11 +109,7 @@ class SidecarClient:
         return self._post("/v1/katydid/download", {"profile": profile})
 
     def download_progress(self, timeout: float = 3.0) -> dict | None:
-        try:
-            with urllib.request.urlopen(self._url("/v1/katydid/download/progress"), timeout=timeout) as r:
-                return json.loads(r.read().decode("utf-8"))
-        except (OSError, urllib.error.URLError, ValueError):
-            return None
+        return self._get("/v1/katydid/download/progress", timeout)
 
     def load_for_meeting(self, profile: str = "auto") -> dict | None:
         return self._post("/v1/katydid/load", {"profile": profile})

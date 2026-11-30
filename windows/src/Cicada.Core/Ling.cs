@@ -446,7 +446,7 @@ public sealed class LingClient
         try
         {
             using var req = new HttpRequestMessage(HttpMethod.Get, new Uri(new Uri(b), path));
-            if (k.Length > 0) req.Headers.Authorization = new AuthenticationHeaderValue("Bearer", k);
+            Authorize(req, k);
             using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(15));
             using var res = await http.SendAsync(req, cts.Token);
             return res.StatusCode == HttpStatusCode.OK ? await res.Content.ReadAsStringAsync(cts.Token) : null;
@@ -627,7 +627,7 @@ public sealed class LingClient
         if (c.HearModel.Length > 0) form.Add(new StringContent(c.HearModel), "model");
         if (!string.IsNullOrWhiteSpace(language) && language != "auto") form.Add(new StringContent(language), "language");
         using var req = new HttpRequestMessage(HttpMethod.Post, new Uri(new Uri(b), "audio/transcriptions")) { Content = form };
-        if (k.Length > 0) req.Headers.Authorization = new AuthenticationHeaderValue("Bearer", k);
+        Authorize(req, k);
         using var cts = CancellationTokenSource.CreateLinkedTokenSource(cancel);
         cts.CancelAfter(TimeSpan.FromSeconds(25));
         HttpResponseMessage res;
@@ -660,7 +660,7 @@ public sealed class LingClient
         {
             Content = new StringContent(body.ToJsonString(), Encoding.UTF8, "application/json"),
         };
-        if (k.Length > 0) req.Headers.Authorization = new AuthenticationHeaderValue("Bearer", k);
+        Authorize(req, k);
         using var cts = CancellationTokenSource.CreateLinkedTokenSource(cancel);
         cts.CancelAfter(TimeSpan.FromSeconds(reference is not null && c.IsLing ? 30 : 20));
         HttpResponseMessage res;
@@ -813,13 +813,20 @@ public sealed class LingClient
         try { return JsonNode.Parse(text[a..(z + 1)]) is JsonObject; } catch (JsonException) { return false; }
     }
 
+    void Authorize(HttpRequestMessage req, string k)
+    {
+        if (k.Length > 0) req.Headers.Authorization = new AuthenticationHeaderValue("Bearer", k);
+        else if (Config.IsLocalEngine && req.RequestUri is { } u && AIProvider.IsLocal(u.Host) && SidecarClient.Token() is { } t)
+            req.Headers.Authorization = new AuthenticationHeaderValue("Bearer", t);
+    }
+
     async Task<JsonNode> Post(Uri url, string payload, string k, double timeout, CancellationToken cancel)
     {
         using var req = new HttpRequestMessage(HttpMethod.Post, url)
         {
             Content = new StringContent(payload, Encoding.UTF8, "application/json"),
         };
-        if (k.Length > 0) req.Headers.Authorization = new AuthenticationHeaderValue("Bearer", k);
+        Authorize(req, k);
         using var cts = CancellationTokenSource.CreateLinkedTokenSource(cancel);
         cts.CancelAfter(TimeSpan.FromSeconds(timeout));
         HttpResponseMessage res;

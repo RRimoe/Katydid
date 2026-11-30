@@ -115,6 +115,27 @@ enum KatydidSidecar {
         URL(string: "http://127.0.0.1:\(port > 0 ? port : defaultPort)\(path)")!
     }
 
+    static var dataDirectory: URL {
+        if let dir = ProcessInfo.processInfo.environment["KATYDID_DATA_DIR"], !dir.isEmpty {
+            return URL(fileURLWithPath: dir, isDirectory: true)
+        }
+        let support = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first
+            ?? URL(fileURLWithPath: NSHomeDirectory()).appendingPathComponent("Library/Application Support")
+        return support.appendingPathComponent("Katydid/sidecar", isDirectory: true)
+    }
+
+    static var tokenURL: URL { dataDirectory.appendingPathComponent("sidecar.token") }
+
+    static func token() -> String? {
+        guard let raw = try? String(contentsOf: tokenURL, encoding: .utf8) else { return nil }
+        let t = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+        return t.isEmpty ? nil : t
+    }
+
+    static func authorize(_ req: inout URLRequest) {
+        if let t = token() { req.setValue("Bearer \(t)", forHTTPHeaderField: "Authorization") }
+    }
+
     static func ping(port: Int = defaultPort) async -> Bool {
         var req = URLRequest(url: endpoint("/v1/katydid/health", port: port))
         req.timeoutInterval = 1.5
@@ -129,6 +150,7 @@ enum KatydidSidecar {
         req.timeoutInterval = 30
         req.setValue("application/json", forHTTPHeaderField: "Content-Type")
         req.httpBody = try? JSONSerialization.data(withJSONObject: body)
+        authorize(&req)
         guard let (data, resp) = try? await URLSession.shared.data(for: req),
               let http = resp as? HTTPURLResponse, http.statusCode < 400 else { return nil }
         return data
@@ -137,6 +159,7 @@ enum KatydidSidecar {
     static func status(port: Int = defaultPort) async -> SidecarStatus? {
         var req = URLRequest(url: endpoint("/v1/katydid/status", port: port))
         req.timeoutInterval = 2.0
+        authorize(&req)
         guard let (data, resp) = try? await URLSession.shared.data(for: req),
               let http = resp as? HTTPURLResponse, http.statusCode == 200 else { return nil }
         return try? JSONDecoder().decode(SidecarStatus.self, from: data)
