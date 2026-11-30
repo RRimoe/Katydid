@@ -1,4 +1,4 @@
-use crate::worker::{hide_window, wav_to_pcm24k, TtsBackend};
+use crate::worker::{hide_window, vits_cli_args, wav_to_pcm24k, TtsBackend, TtsFamily};
 use serde_json::{json, Value};
 use std::fs;
 use std::io::{self, BufRead, BufReader, Write};
@@ -139,6 +139,9 @@ fn native_disabled_by_env() -> bool {
 }
 
 fn native_key(backend: &TtsBackend) -> Option<String> {
+    if backend.family != TtsFamily::Kokoro {
+        return None;
+    }
     let library = backend.library.as_ref()?;
     Some(worker_args(backend, library).join("\u{1f}"))
 }
@@ -183,22 +186,26 @@ fn run_cli(job: &SpeechJob) -> Result<Vec<u8>, (u16, String)> {
     let out_wav = std::env::temp_dir().join(format!("katydid-tts-{}-{seq}.wav", std::process::id()));
 
     let mut cmd = Command::new(&tts.binary);
-    cmd.arg(format!("--kokoro-model={}", tts.model.display()))
-        .arg(format!("--kokoro-voices={}", tts.voices.display()))
-        .arg(format!("--kokoro-tokens={}", tts.tokens.display()))
-        .arg(format!("--kokoro-data-dir={}", tts.data_dir.display()))
-        .arg(format!("--sid={}", job.sid))
-        .arg(format!("--kokoro-length-scale={:.3}", 1.0 / job.speed))
-        .arg(format!("--num-threads={}", tts.threads))
-        .arg(format!("--output-filename={}", out_wav.display()));
-    if let Some(ref dict) = tts.dict_dir {
-        cmd.arg(format!("--kokoro-dict-dir={}", dict.display()));
-    }
-    if !tts.lexicons.is_empty() {
-        cmd.arg(format!("--kokoro-lexicon={}", join_lexicons(&tts.lexicons)));
-    }
-    if let Some(ref lang) = job.lang {
-        cmd.arg(format!("--kokoro-lang={lang}"));
+    if tts.family == TtsFamily::Vits {
+        cmd.args(vits_cli_args(tts, job.speed, &out_wav));
+    } else {
+        cmd.arg(format!("--kokoro-model={}", tts.model.display()))
+            .arg(format!("--kokoro-voices={}", tts.voices.display()))
+            .arg(format!("--kokoro-tokens={}", tts.tokens.display()))
+            .arg(format!("--kokoro-data-dir={}", tts.data_dir.display()))
+            .arg(format!("--sid={}", job.sid))
+            .arg(format!("--kokoro-length-scale={:.3}", 1.0 / job.speed))
+            .arg(format!("--num-threads={}", tts.threads))
+            .arg(format!("--output-filename={}", out_wav.display()));
+        if let Some(ref dict) = tts.dict_dir {
+            cmd.arg(format!("--kokoro-dict-dir={}", dict.display()));
+        }
+        if !tts.lexicons.is_empty() {
+            cmd.arg(format!("--kokoro-lexicon={}", join_lexicons(&tts.lexicons)));
+        }
+        if let Some(ref lang) = job.lang {
+            cmd.arg(format!("--kokoro-lang={lang}"));
+        }
     }
     cmd.arg(&job.text);
     hide_window(&mut cmd);
@@ -768,6 +775,7 @@ mod tests {
 
     fn backend(library: Option<&str>) -> TtsBackend {
         TtsBackend {
+            family: TtsFamily::Kokoro,
             binary: PathBuf::from("/rt/bin/sherpa-onnx-offline-tts"),
             library: library.map(PathBuf::from),
             model: PathBuf::from("/m/model.onnx"),
@@ -803,6 +811,9 @@ mod tests {
     #[test]
     fn native_key_needs_library_and_tracks_config() {
         assert!(native_key(&backend(None)).is_none());
+        let mut vits = backend(Some("/a.so"));
+        vits.family = TtsFamily::Vits;
+        assert!(native_key(&vits).is_none());
         let a = native_key(&backend(Some("/a.so"))).unwrap();
         let mut other = backend(Some("/a.so"));
         other.threads = 2;

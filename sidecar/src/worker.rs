@@ -54,8 +54,16 @@ impl SttBackend {
     }
 }
 
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum TtsFamily {
+    #[default]
+    Kokoro,
+    Vits,
+}
+
 #[derive(Clone, Debug)]
 pub struct TtsBackend {
+    pub family: TtsFamily,
     pub binary: PathBuf,
     pub library: Option<PathBuf>,
     pub model: PathBuf,
@@ -106,6 +114,9 @@ impl WorkerManager {
     pub fn model_installed(&self, model: &ModelSpec) -> bool {
         if !model.extract_dir.is_empty() {
             let dir = self.models_dir().join(&model.extract_dir);
+            if model.kind == "tts" && model.engine == "vits" {
+                return find_vits_files(&dir).is_some();
+            }
             if model.kind == "tts" {
                 return find_file_recursive(&dir, "model.onnx").is_some()
                     && find_file_recursive(&dir, "voices.bin").is_some()
@@ -170,8 +181,13 @@ impl WorkerManager {
     fn resolve_tts_backend(&self, tts_id: &str, manifest: &Manifest, hw: &HardwareInfo) -> Option<TtsBackend> {
         let model_spec = manifest
             .model(tts_id)
-            .filter(|m| self.model_installed(m))
-            .or_else(|| manifest.models.iter().find(|m| m.kind == "tts" && self.model_installed(m)))?;
+            .filter(|m| m.engine == "kokoro" && self.model_installed(m))
+            .or_else(|| {
+                manifest
+                    .models
+                    .iter()
+                    .find(|m| m.kind == "tts" && m.engine == "kokoro" && self.model_installed(m))
+            })?;
         let (binary, _) = self.runtime_binary("kokoro", manifest)?;
         let library = runtime_library_near(&binary, crate::tts::C_API_LIBRARY);
         let dir = self.models_dir().join(&model_spec.extract_dir);
@@ -187,6 +203,7 @@ impl WorkerManager {
             }
         }
         Some(TtsBackend {
+            family: TtsFamily::Kokoro,
             binary,
             library,
             model,
@@ -226,7 +243,52 @@ impl WorkerManager {
             .model(&profile.tts_model)
             .map(|m| self.model_installed(m))
             .unwrap_or(false);
-        model_ok && self.runtime_binary("kokoro", manifest).is_some()
+        let extras_ok = profile_extra_tts_models(profile, manifest)
+            .iter()
+            .all(|m| self.model_installed(m));
+        model_ok && extras_ok && self.runtime_binary("kokoro", manifest).is_some()
+    }
+
+    fn resolve_vits_backend(&self, voice: &VitsVoice, manifest: &Manifest, hw: &HardwareInfo) -> Option<TtsBackend> {
+        let spec = manifest
+            .model(voice.model_id)
+            .filter(|m| m.engine == "vits" && self.model_installed(m))?;
+        let (binary, _) = self.runtime_binary("kokoro", manifest)?;
+        let (model, tokens, data_dir) = find_vits_files(&self.models_dir().join(&spec.extract_dir))?;
+        Some(TtsBackend {
+            family: TtsFamily::Vits,
+            binary,
+            library: None,
+            model,
+            voices: PathBuf::new(),
+            tokens,
+            data_dir,
+            dict_dir: None,
+            lexicons: Vec::new(),
+            model_id: spec.id.clone(),
+            threads: (hw.cpu_cores / 2).max(2),
+        })
+    }
+
+    fn route_vits(&self, body: &Value, voice: &str, manifest: &Manifest, hw: &HardwareInfo) -> VitsRoute {
+        let Some(wanted) = vits_voice_for_request(body, voice) else {
+            return VitsRoute::Kokoro;
+        };
+        if let Some(backend) = self.resolve_vits_backend(wanted, manifest, hw) {
+            return VitsRoute::Vits(backend);
+        }
+        let installed = VITS_VOICES
+            .iter()
+            .filter(|v| v.lang == wanted.lang)
+            .find_map(|v| self.resolve_vits_backend(v, manifest, hw));
+        match installed {
+            Some(backend) => VitsRoute::Vits(backend),
+            None if wanted.lang == "de" => VitsRoute::KokoroFallback {
+                voice: if wanted.gender == "男" { "am_michael" } else { "af_heart" },
+                lang: "de",
+            },
+            None => VitsRoute::Missing(format!("Voce {} non ancora scaricata.", wanted.name)),
+        }
     }
 
     pub fn touch(&mut self) {
@@ -616,6 +678,27 @@ impl WorkerManager {
             .unwrap_or(1.0)
             .clamp(0.5, 2.0);
 
+        let mut voice = voice;
+        let mut lang_override = None;
+        match self.route_vits(body, voice, manifest, hw) {
+            VitsRoute::Vits(backend) => {
+                return Ok(SpeechJob {
+                    backend,
+                    text: text.to_string(),
+                    sid: 0,
+                    speed: speed as f32,
+                    lang: None,
+                    wav: fmt == "wav",
+                })
+            }
+            VitsRoute::Missing(msg) => return Err((503, msg)),
+            VitsRoute::KokoroFallback { voice: v, lang } => {
+                voice = v;
+                lang_override = Some(lang);
+            }
+            VitsRoute::Kokoro => {}
+        }
+
         if self.tts.is_none() {
             let model_hint = body
                 .get("model")
@@ -632,7 +715,7 @@ impl WorkerManager {
             text: text.to_string(),
             sid: resolve_kokoro_sid(voice),
             speed: speed as f32,
-            lang: kokoro_lang(body, voice).map(str::to_string),
+            lang: lang_override.or_else(|| kokoro_lang(body, voice)).map(str::to_string),
             wav: fmt == "wav",
         })
     }
@@ -744,6 +827,140 @@ pub fn resolve_kokoro_sid(voice: &str) -> u32 {
         .position(|name| *name == v)
         .map(|i| i as u32)
         .unwrap_or(3)
+}
+
+enum VitsRoute {
+    Kokoro,
+    Vits(TtsBackend),
+    KokoroFallback { voice: &'static str, lang: &'static str },
+    Missing(String),
+}
+
+pub struct VitsVoice {
+    pub id: &'static str,
+    pub model_id: &'static str,
+    pub name: &'static str,
+    pub lang: &'static str,
+    pub gender: &'static str,
+}
+
+pub const VITS_VOICES: [VitsVoice; 3] = [
+    VitsVoice {
+        id: "de_kerstin",
+        model_id: "vits-piper-de_DE-kerstin-low",
+        name: "Kerstin",
+        lang: "de",
+        gender: "女",
+    },
+    VitsVoice {
+        id: "de_thorsten",
+        model_id: "vits-piper-de_DE-thorsten-medium",
+        name: "Thorsten",
+        lang: "de",
+        gender: "男",
+    },
+    VitsVoice {
+        id: "ko_kss",
+        model_id: "vits-mimic3-ko_KO-kss_low",
+        name: "KSS",
+        lang: "ko",
+        gender: "女",
+    },
+];
+
+const KOKORO_CATALOG: [(&str, &str, &str, &str); 13] = [
+    ("if_sara", "Sara", "it", "女"),
+    ("im_nicola", "Nicola", "it", "男"),
+    ("af_heart", "Heart", "en", "女"),
+    ("am_michael", "Michael", "en", "男"),
+    ("ef_dora", "Dora", "es", "女"),
+    ("em_alex", "Alex", "es", "男"),
+    ("ff_siwis", "Siwis", "fr", "女"),
+    ("jf_alpha", "Alpha", "ja", "女"),
+    ("jm_kumo", "Kumo", "ja", "男"),
+    ("pf_dora", "Dora", "pt", "女"),
+    ("pm_alex", "Alex", "pt", "男"),
+    ("zf_xiaobei", "Xiaobei", "zh", "女"),
+    ("zm_yunjian", "Yunjian", "zh", "男"),
+];
+
+pub fn voices_catalog() -> Value {
+    let kokoro = KOKORO_CATALOG.iter().map(|(id, name, lang, gender)| {
+        json!({
+            "id": id,
+            "name": name,
+            "lang": lang,
+            "gender": gender,
+            "model": "kokoro-multi-lang-v1_0",
+            "experimental": *lang == "ja",
+        })
+    });
+    let vits = VITS_VOICES.iter().map(|v| {
+        json!({
+            "id": v.id,
+            "name": v.name,
+            "lang": v.lang,
+            "gender": v.gender,
+            "model": v.model_id,
+            "experimental": false,
+        })
+    });
+    json!({
+        "model": "kokoro-multi-lang-v1_0",
+        "voices": kokoro.chain(vits).collect::<Vec<_>>(),
+    })
+}
+
+pub fn vits_voice(voice: &str) -> Option<&'static VitsVoice> {
+    let v = voice.trim().to_lowercase();
+    VITS_VOICES.iter().find(|x| x.id == v)
+}
+
+pub fn vits_voice_for_request(body: &Value, voice: &str) -> Option<&'static VitsVoice> {
+    if let Some(v) = vits_voice(voice) {
+        return Some(v);
+    }
+    let language = body.get("language").and_then(|v| v.as_str())?.trim().to_lowercase();
+    let base = language.split(|c| c == '-' || c == '_').next().unwrap_or("");
+    let male = voice.trim().to_lowercase().chars().nth(1) == Some('m');
+    let mut candidates = VITS_VOICES.iter().filter(|v| v.lang == base);
+    let first = candidates.next()?;
+    let wanted = if male { "男" } else { "女" };
+    Some(
+        std::iter::once(first)
+            .chain(candidates)
+            .find(|v| v.gender == wanted)
+            .unwrap_or(first),
+    )
+}
+
+pub fn profile_extra_tts_models<'a>(profile: &HardwareProfile, manifest: &'a Manifest) -> Vec<&'a ModelSpec> {
+    profile
+        .tts_extra_models
+        .iter()
+        .filter_map(|id| manifest.model(id))
+        .filter(|m| m.kind == "tts")
+        .collect()
+}
+
+fn find_vits_files(dir: &Path) -> Option<(PathBuf, PathBuf, PathBuf)> {
+    let model = find_file_matching(dir, "", ".onnx")?;
+    let tokens = find_file_recursive(dir, "tokens.txt")?;
+    let data_dir = find_dir_recursive(dir, "espeak-ng-data")?;
+    Some((model, tokens, data_dir))
+}
+
+pub fn vits_cli_args(backend: &TtsBackend, speed: f32, out_wav: &Path) -> Vec<String> {
+    let speed = if speed > 0.0 { speed } else { 1.0 };
+    vec![
+        format!("--vits-model={}", backend.model.display()),
+        format!("--vits-tokens={}", backend.tokens.display()),
+        format!("--vits-data-dir={}", backend.data_dir.display()),
+        format!("--vits-length-scale={:.3}", 1.0 / speed),
+        format!("--num-threads={}", backend.threads),
+        "--sid=0".to_string(),
+        format!("--output-filename={}", out_wav.display()),
+    ]
 }
 
 pub fn kokoro_lang_for_voice(voice: &str) -> Option<&'static str> {
@@ -1030,7 +1247,7 @@ mod tests {
         let profile = manifest.profiles[0].clone();
         let root = std::env::temp_dir().join(format!("katydid-profile-ready-{}", std::process::id()));
         let _ = fs::remove_dir_all(&root);
-        let w = WorkerManager::new(root.clone());
+        let mut w = WorkerManager::new(root.clone());
         let touch = |p: PathBuf| {
             fs::create_dir_all(p.parent().unwrap()).unwrap();
             fs::write(p, b"x").unwrap();
@@ -1049,7 +1266,7 @@ mod tests {
 
         let tts = manifest.model(&profile.tts_model).unwrap();
         let tts_dir = w.models_dir().join(&tts.extract_dir).join("kokoro-multi-lang-v1_0");
-        for f in ["model.onnx", "voices.bin", "tokens.txt"] {
+        for f in ["model.onnx", "voices.bin", "tokens.txt", "espeak-ng-data/phontab"] {
             touch(tts_dir.join(f));
         }
         assert!(!w.profile_ready(&profile, &manifest));
@@ -1058,13 +1275,73 @@ mod tests {
         let bin = if cfg!(target_os = "windows") { &rt.binary_windows } else { &rt.binary_unix };
         let rt_dir = format!("sherpa-onnx-{}-linux-x64-shared", rt.version);
         touch(w.runtimes_dir().join("kokoro").join(rt_dir).join("bin").join(bin));
+        assert!(!w.profile_ready(&profile, &manifest));
+
+        for extra in profile_extra_tts_models(&profile, &manifest) {
+            let dir = w.models_dir().join(&extra.extract_dir).join(&extra.id);
+            touch(dir.join("voice.onnx"));
+            touch(dir.join("tokens.txt"));
+            touch(dir.join("espeak-ng-data").join("phontab"));
+        }
         assert!(w.profile_ready(&profile, &manifest));
+        let hw = crate::hardware::detect(&manifest);
+        let de = w.prepare_speech(&json!({ "input": "Hallo", "voice": "de_thorsten" }), &manifest, &hw).unwrap();
+        assert_eq!(de.backend.family, TtsFamily::Vits);
+        assert_eq!(de.backend.model_id, "vits-piper-de_DE-thorsten-medium");
+        let it = w.prepare_speech(&json!({ "input": "Ciao", "voice": "if_sara" }), &manifest, &hw).unwrap();
+        assert_eq!(it.backend.family, TtsFamily::Kokoro);
+        assert_eq!(it.lang.as_deref(), Some("it"));
 
         let mut no_tts = profile.clone();
         no_tts.tts_model.clear();
         let _ = fs::remove_dir_all(w.runtimes_dir());
         assert!(w.profile_ready(&no_tts, &manifest));
         let _ = fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn routes_german_and_korean_to_vits_voices() {
+        assert_eq!(vits_voice_for_request(&json!({}), "de_thorsten").unwrap().model_id, "vits-piper-de_DE-thorsten-medium");
+        assert_eq!(vits_voice_for_request(&json!({}), "KO_KSS").unwrap().lang, "ko");
+        assert!(vits_voice_for_request(&json!({}), "af_heart").is_none());
+        assert!(vits_voice_for_request(&json!({ "language": "it" }), "if_sara").is_none());
+        assert_eq!(vits_voice_for_request(&json!({ "language": "de-DE" }), "af_heart").unwrap().id, "de_kerstin");
+        assert_eq!(vits_voice_for_request(&json!({ "language": "de" }), "am_michael").unwrap().id, "de_thorsten");
+        assert_eq!(vits_voice_for_request(&json!({ "language": "ko" }), "am_michael").unwrap().id, "ko_kss");
+
+        let manifest = Manifest::bundled();
+        for v in &VITS_VOICES {
+            let m = manifest.model(v.model_id).expect(v.model_id);
+            assert_eq!(m.engine, "vits");
+        }
+        let root = std::env::temp_dir().join(format!("katydid-vits-route-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&root);
+        let mut w = WorkerManager::new(root.clone());
+        let hw = crate::hardware::detect(&manifest);
+        match w.route_vits(&json!({}), "de_thorsten", &manifest, &hw) {
+            VitsRoute::KokoroFallback { voice, lang } => assert_eq!((voice, lang), ("am_michael", "de")),
+            _ => panic!("German without its model should fall back to Kokoro"),
+        }
+        assert!(matches!(w.route_vits(&json!({}), "ko_kss", &manifest, &hw), VitsRoute::Missing(_)));
+        assert!(w.prepare_speech(&json!({ "input": "안녕", "voice": "ko_kss" }), &manifest, &hw).is_err());
+        let _ = fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn voices_catalog_lists_every_language() {
+        let cat = voices_catalog();
+        let voices = cat["voices"].as_array().unwrap();
+        for lang in ["it", "en", "es", "fr", "ja", "pt", "zh", "de", "ko"] {
+            assert!(voices.iter().any(|v| v["lang"] == lang), "no voice for {lang}");
+        }
+        for v in voices {
+            let id = v["id"].as_str().unwrap();
+            if v["model"] == "kokoro-multi-lang-v1_0" {
+                assert!(KOKORO_SPEAKERS.contains(&id), "{id} is not a Kokoro speaker");
+            } else {
+                assert!(vits_voice(id).is_some());
+            }
+        }
     }
 
     #[test]
