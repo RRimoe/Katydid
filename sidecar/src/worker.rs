@@ -621,8 +621,7 @@ impl WorkerManager {
             text: text.to_string(),
             sid: resolve_kokoro_sid(voice),
             speed: speed as f32,
-            // TODO: pass kokoro_lang_for_voice(voice) once the voice->lang mapping lands.
-            lang: None,
+            lang: kokoro_lang(body, voice).map(str::to_string),
             wav: fmt == "wav",
         })
     }
@@ -734,6 +733,61 @@ pub fn resolve_kokoro_sid(voice: &str) -> u32 {
         .position(|name| *name == v)
         .map(|i| i as u32)
         .unwrap_or(3)
+}
+
+pub fn kokoro_lang_for_voice(voice: &str) -> Option<&'static str> {
+    let v = voice.trim().to_lowercase();
+    let name = match v.parse::<usize>() {
+        Ok(n) => *KOKORO_SPEAKERS.get(n)?,
+        Err(_) => v.as_str(),
+    };
+    match name.chars().next()? {
+        'a' => Some("en-us"),
+        'b' => Some("en"),
+        'e' => Some("es"),
+        'f' => Some("fr"),
+        'h' => Some("hi"),
+        'i' => Some("it"),
+        'j' => Some("ja"),
+        'p' => Some("pt-br"),
+        _ => None,
+    }
+}
+
+pub fn kokoro_lang_for_language(language: &str) -> Option<&'static str> {
+    let l = language.trim().to_lowercase().replace('_', "-");
+    let mut parts = l.split('-');
+    let base = parts.next().unwrap_or("");
+    let region = parts.next().unwrap_or("");
+    match base {
+        "en" if region == "gb" || region == "uk" => Some("en"),
+        "en" => Some("en-us"),
+        "es" => Some("es"),
+        "fr" => Some("fr"),
+        "hi" => Some("hi"),
+        "it" => Some("it"),
+        "ja" => Some("ja"),
+        "pt" => Some("pt-br"),
+        "de" => Some("de"),
+        _ => None,
+    }
+}
+
+pub fn kokoro_lang(body: &Value, voice: &str) -> Option<&'static str> {
+    let explicit = body
+        .get("language")
+        .and_then(|v| v.as_str())
+        .filter(|s| !s.trim().is_empty());
+    match explicit {
+        Some(l) if is_chinese_language(l) => None,
+        Some(l) => kokoro_lang_for_language(l).or_else(|| kokoro_lang_for_voice(voice)),
+        None => kokoro_lang_for_voice(voice),
+    }
+}
+
+fn is_chinese_language(language: &str) -> bool {
+    let l = language.trim().to_lowercase();
+    l == "zh" || l == "cmn" || l.starts_with("zh-") || l.starts_with("zh_")
 }
 
 pub fn wav_to_pcm24k(wav: &[u8]) -> Result<Vec<u8>, String> {
@@ -929,6 +983,34 @@ mod tests {
         assert_eq!(resolve_kokoro_sid("PF_Dora"), 42);
         assert_eq!(resolve_kokoro_sid("21"), 21);
         assert_eq!(resolve_kokoro_sid("unknown"), 3);
+    }
+
+    #[test]
+    fn picks_espeak_language_for_kokoro_voices() {
+        assert_eq!(kokoro_lang_for_voice("if_sara"), Some("it"));
+        assert_eq!(kokoro_lang_for_voice("im_nicola"), Some("it"));
+        assert_eq!(kokoro_lang_for_voice("af_heart"), Some("en-us"));
+        assert_eq!(kokoro_lang_for_voice("bm_george"), Some("en"));
+        assert_eq!(kokoro_lang_for_voice("ef_dora"), Some("es"));
+        assert_eq!(kokoro_lang_for_voice("ff_siwis"), Some("fr"));
+        assert_eq!(kokoro_lang_for_voice("hf_alpha"), Some("hi"));
+        assert_eq!(kokoro_lang_for_voice("jf_alpha"), Some("ja"));
+        assert_eq!(kokoro_lang_for_voice("pm_alex"), Some("pt-br"));
+        assert_eq!(kokoro_lang_for_voice("zf_xiaobei"), None);
+        assert_eq!(kokoro_lang_for_voice("35"), Some("it"));
+        assert_eq!(kokoro_lang_for_voice("99"), None);
+    }
+
+    #[test]
+    fn request_language_overrides_voice_language() {
+        let voice_only = json!({ "voice": "if_sara" });
+        assert_eq!(kokoro_lang(&voice_only, "if_sara"), Some("it"));
+        assert_eq!(kokoro_lang(&json!({ "language": "es-ES" }), "if_sara"), Some("es"));
+        assert_eq!(kokoro_lang(&json!({ "language": "en-GB" }), "af_heart"), Some("en"));
+        assert_eq!(kokoro_lang(&json!({ "language": "pt" }), "af_heart"), Some("pt-br"));
+        assert_eq!(kokoro_lang(&json!({ "language": "zh-CN" }), "af_heart"), None);
+        assert_eq!(kokoro_lang(&json!({ "language": "xx" }), "if_sara"), Some("it"));
+        assert_eq!(kokoro_lang(&json!({ "language": "" }), "ff_siwis"), Some("fr"));
     }
 
     #[test]
