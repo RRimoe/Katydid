@@ -14,7 +14,9 @@ static class Program
     [STAThread]
     static int Main(string[] args)
     {
-        Paths.Dev = Paths.Dev || args.Contains("--dev");
+        Paths.Dev = Paths.Dev || args.Contains("--dev") || args.Contains("--dev-shots");
+        var shotIdx = Array.IndexOf(args, "--dev-shots");
+        var shotDir = shotIdx >= 0 && shotIdx + 1 < args.Length ? args[shotIdx + 1] : null;
         if (!Paths.Dev)
         {
             if (args.Contains("--uninstall")) return SetupWindow.Run(SetupWindow.Mode.Uninstall);
@@ -25,16 +27,21 @@ static class Program
                 case SetupPlan.Step.Open: Native.LetOthersTakeForeground(); Install.Launch("--opened"); return 0;
             }
         }
-        using var single = new Mutex(true, Paths.Dev ? "com.wquguru.cicada.dev" : Install.Mutex, out bool first);
-        if (!first) { Native.LetOthersTakeForeground(); DebugServer.Send(args.Contains("--opened") ? "setup opened" : "show records"); return 0; }
+        bool first = true;
+        using var single = shotDir is null ? new Mutex(true, Paths.Dev ? "com.wquguru.cicada.dev" : Install.Mutex, out first) : null;
+        if (single is not null && !first) { Native.LetOthersTakeForeground(); DebugServer.Send(args.Contains("--opened") ? "setup opened" : "show records"); return 0; }
         Controller.Arrived = args.FirstOrDefault(a => a is "--installed" or "--updated" or "--opened");
         var app = new Application { ShutdownMode = ShutdownMode.OnExplicitShutdown };
 #pragma warning disable WPF0001
         app.ThemeMode = ThemeMode.Dark;
 #pragma warning restore WPF0001
         app.DispatcherUnhandledException += (_, e) => { Log.Debug($"ui: unhandled {e.Exception.GetType().Name}: {e.Exception.Message}"); e.Handled = true; };
-        var controller = new Controller(app) { Background = args.Contains("--background") };
-        app.Startup += (_, _) => controller.Launch();
+        var controller = new Controller(app) { Background = args.Contains("--background") || shotDir is not null };
+        app.Startup += (_, _) =>
+        {
+            if (shotDir is not null) _ = controller.CaptureDevShotsAsync(shotDir);
+            else controller.Launch();
+        };
         return app.Run();
     }
 }
@@ -604,6 +611,61 @@ sealed class Controller
         NotifyUpdate();
         if (id is not null) _ = TellWhenNotesReady(id);
         if (Settings.AiProvider == AIProvider.Local.Id && (id is null || !Notes.Settling(id))) _ = UnloadSidecarAsync();
+    }
+
+    public async Task CaptureDevShotsAsync(string outDir)
+    {
+        try
+        {
+            Directory.CreateDirectory(outDir);
+            await EnsureSidecarAsync();
+            await Sidecar.RefreshStatusAsync();
+            ShowSettings();
+            SettingsPage("ai");
+            await Task.Delay(900);
+            DebugShot("settings", Path.Combine(outDir, "screenshot-local-ai.png"));
+            ShowRecords();
+            await Task.Delay(700);
+            DebugShot("main", Path.Combine(outDir, "screenshot-main.png"));
+        }
+        catch (Exception e) { Log.Debug($"shots: failed {e}"); }
+        finally
+        {
+            await Sidecar.ShutdownAsync();
+            application.Shutdown();
+        }
+    }
+
+    public bool DebugShot(string which, string dest)
+    {
+        Window? win = which switch
+        {
+            "settings" => settingsWindow,
+            "onboarding" => onboarding,
+            "notes" => notesWindow,
+            "flyout" => flyout,
+            _ => mainWindow,
+        };
+        if (win?.Content is not FrameworkElement root) return false;
+        win.UpdateLayout();
+        var w = Math.Max(1, (int)Math.Ceiling(root.ActualWidth));
+        var h = Math.Max(1, (int)Math.Ceiling(root.ActualHeight));
+        const double scale = 2.0;
+        var rtb = new System.Windows.Media.Imaging.RenderTargetBitmap(
+            (int)(w * scale), (int)(h * scale), 96 * scale, 96 * scale, System.Windows.Media.PixelFormats.Pbgra32);
+        var dv = new System.Windows.Media.DrawingVisual();
+        using (var dc = dv.RenderOpen())
+        {
+            dc.DrawRectangle(win.Background ?? Palette.Page, null, new Rect(0, 0, w, h));
+            dc.DrawRectangle(new System.Windows.Media.VisualBrush(root), null, new Rect(0, 0, w, h));
+        }
+        rtb.Render(dv);
+        var enc = new System.Windows.Media.Imaging.PngBitmapEncoder();
+        enc.Frames.Add(System.Windows.Media.Imaging.BitmapFrame.Create(rtb));
+        Directory.CreateDirectory(Path.GetDirectoryName(Path.GetFullPath(dest))!);
+        using var fs = File.Create(dest);
+        enc.Save(fs);
+        return true;
     }
 
     public async Task EnsureSidecarAsync()
@@ -1668,6 +1730,13 @@ static class DebugServer
                     ["url"] = r?.Url, ["expiresAt"] = r?.ExpiresAt.ToUnixTimeSeconds(), ["scope"] = r?.Scope, ["password"] = r?.Password,
                     ["sheet"] = ShareDialog.Current?.StepName,
                 };
+            }
+            case "shot":
+            {
+                var p = arg.Split(' ', 2);
+                var which = p.Length == 2 ? p[0] : "main";
+                var dest = p.Length == 2 ? p[1].Trim().Trim('"') : p[0].Trim().Trim('"');
+                return new JsonObject { ["ok"] = app.DebugShot(which, dest), ["path"] = dest };
             }
             case "state": break;
             default: return new JsonObject { ["error"] = $"unknown command {parts[0]}" };

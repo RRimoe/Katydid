@@ -31,6 +31,10 @@
 
 Instead of asking users to register API keys, configure local ports, or manually install external runtimes like Ollama or LM Studio, Katydid bundles a lightweight cross-platform Rust sidecar (`katydid-sidecar`) that auto-detects your GPU/CPU, lets you pick one of **3 one-click hardware profiles**, verifies model integrity via SHA-256, and frees 100% of RAM/VRAM as soon as your call ends.
 
+<p align="center">
+  <img src="docs/screenshot-main.png" width="860" alt="Katydid dark UI showing structured bilingual meeting notes, conclusions, action items, and topics">
+</p>
+
 ---
 
 ## Highlights
@@ -63,6 +67,10 @@ flowchart LR
 ---
 
 ## 1-Click Hardware Profiles & Local AI Stack
+
+<p align="center">
+  <img src="docs/screenshot-local-ai.png" width="800" alt="Katydid zero-config Local AI settings showing automatic hardware acceleration, 3 one-click hardware profiles, Anti-Swap memory guard, and 100% offline mode">
+</p>
 
 | Profile | Target Hardware | Speech-to-Text (STT) | Translation & Notes (LLM) | Est. Memory | Optimizations |
 |---|---|---|---|---|---|

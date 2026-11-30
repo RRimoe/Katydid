@@ -31,6 +31,10 @@
 
 Al posto di chiedere API Key, URL locali, porte o l'installazione manuale di software esterni come Ollama o LM Studio, Katydid integra un motore sidecar cross-platform in Rust (`katydid-sidecar`) che rileva automaticamente CPU/GPU, offre **3 profili hardware 1-Click**, verifica ogni modello con SHA-256 e libera il 100% di RAM e VRAM appena la chiamata termina.
 
+<p align="center">
+  <img src="docs/screenshot-main.png" width="860" alt="Interfaccia scura di Katydid con note di riunione strutturate, conclusioni, attività e argomenti">
+</p>
+
 ---
 
 ## Punti di forza
@@ -63,6 +67,10 @@ flowchart LR
 ---
 
 ## Profili Hardware 1-Click e Stack AI Locale
+
+<p align="center">
+  <img src="docs/screenshot-local-ai.png" width="800" alt="Impostazioni AI locale zero-config di Katydid con auto-rilevamento hardware, 3 profili hardware 1-Click, gestione dinamica Anti-Swap e modalità 100% offline">
+</p>
 
 | Profilo | Hardware Consigliato | Trascrizione Vocale (STT) | Traduzione & Note (LLM) | RAM Stimata | Ottimizzazioni Pre-configurate |
 |---|---|---|---|---|---|

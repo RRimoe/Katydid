@@ -98,7 +98,7 @@ public sealed class SidecarClient
     public SidecarClient(int port = DefaultPort, HttpMessageHandler? handler = null)
     {
         this.port = port > 0 ? port : DefaultPort;
-        http = handler is null ? new HttpClient() : new HttpClient(handler);
+        http = handler is null ? new HttpClient(new HttpClientHandler { UseProxy = false }) : new HttpClient(handler);
         http.Timeout = TimeSpan.FromSeconds(35);
     }
 
