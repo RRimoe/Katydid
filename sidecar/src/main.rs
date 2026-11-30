@@ -1,6 +1,7 @@
 mod downloader;
 mod hardware;
 mod manifest;
+mod net;
 mod server;
 mod tts;
 mod vad;

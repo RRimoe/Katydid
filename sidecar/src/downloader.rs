@@ -88,10 +88,7 @@ pub fn download_file(
     let part_path = PathBuf::from(format!("{}.part", dest.display()));
     let existing = part_path.metadata().map(|m| m.len()).unwrap_or(0);
 
-    let agent = ureq::AgentBuilder::new()
-        .timeout_connect(Duration::from_secs(15))
-        .timeout_read(Duration::from_secs(60))
-        .build();
+    let agent = crate::net::internet_agent(Duration::from_secs(15), Duration::from_secs(60));
 
     let mut req = agent.get(url).set("User-Agent", "Katydid-Sidecar/0.1");
     if existing > 0 {
@@ -202,10 +199,7 @@ pub struct ResolvedAsset {
 }
 
 fn github_agent() -> ureq::Agent {
-    ureq::AgentBuilder::new()
-        .timeout_connect(Duration::from_secs(10))
-        .timeout_read(Duration::from_secs(15))
-        .build()
+    crate::net::internet_agent(Duration::from_secs(10), Duration::from_secs(15))
 }
 
 fn github_json(url: &str) -> Result<Value, String> {

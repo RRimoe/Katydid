@@ -130,10 +130,7 @@ impl Manifest {
         let cache_path = data_dir.join("models-manifest.cache.json");
 
         if allow_remote && !bundled.remote_url.is_empty() {
-            let agent = ureq::AgentBuilder::new()
-                .timeout_connect(Duration::from_secs(3))
-                .timeout_read(Duration::from_secs(4))
-                .build();
+            let agent = crate::net::internet_agent(Duration::from_secs(3), Duration::from_secs(4));
             if let Ok(resp) = agent.get(&bundled.remote_url).call() {
                 if let Ok(text) = resp.into_string() {
                     if let Some(parsed) = Self::from_untrusted(&text, &bundled) {
