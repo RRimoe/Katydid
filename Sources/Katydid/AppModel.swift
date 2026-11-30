@@ -2632,6 +2632,7 @@ struct KatydidMain {
                 exit(1)
             }
         }
+        LegacySettings.migrate()
         UserDefaults.standard.register(defaults: ["NSFullScreenMenuItemEverywhere": false])
         MainActor.assumeIsolated {
             let app = NSApplication.shared
