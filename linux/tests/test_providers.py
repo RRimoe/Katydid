@@ -68,9 +68,11 @@ class Table(Base):
         self.assertEqual("qwen/qwen3.8-omni-flash", c.hear_model)
         self.assertEqual("inclusionai/ling-3.0-flash", c.text_model)
         self.assertEqual("google/gemini-3.8-flash-tts", c.voice_model)
-        ling = AppSettings().ai_config()
+        local = AppSettings().ai_config()
+        self.assertEqual(("whisper-large-v3-turbo-q5_0", "qwen3.5-4b-q4_k_m"), (local.hear_model, local.text_model))
+        ling = AppSettings(aiProvider="ling").ai_config()
         self.assertEqual(("Ming-3.0-audio-flash", "Ling-3.1-flash"), (ling.hear_model, ling.text_model))
-        self.assertEqual("Ling-3.0-flash", AppSettings(model="Ling-3.0-flash").ai_config().text_model)
+        self.assertEqual("Ling-3.0-flash", AppSettings(aiProvider="ling", model="Ling-3.0-flash").ai_config().text_model)
         self.assertEqual("ling", providers.named("openai").id)
 
     def test_chosen_models_and_a_custom_service(self):
@@ -112,7 +114,7 @@ class Table(Base):
 
     def test_audio_goes_in_the_form_each_model_takes(self):
         wav = bytes([1, 2, 3])
-        ling = AppSettings().ai_config().audio_part(wav, "Ming-3.0-audio-flash")
+        ling = AppSettings(aiProvider="ling").ai_config().audio_part(wav, "Ming-3.0-audio-flash")
         self.assertEqual({"type": "audio_url", "audio_url": {"url": "data:audio/wav;base64,AQID"}}, ling)
         zen = AppSettings(aiProvider="zenmux").ai_config()
         self.assertEqual({"type": "input_audio", "input_audio": {"data": "AQID", "format": "wav"}},
@@ -134,7 +136,7 @@ class Table(Base):
 
 class Keys(Base):
     def test_one_file_per_service_0600(self):
-        s = AppSettings()
+        s = AppSettings(aiProvider="ling")
         k = AIKey(service=lambda: s.aiProvider)
         k.save("sk-ling-000000000")
         s.aiProvider = "zenmux"
@@ -245,7 +247,7 @@ class Words(Base):
         zen = AppSettings(aiProvider="zenmux").ai_config()
         self.assertEqual(["Kore", "Aoede", "Charon", "Puck"], [v for v, _n, _t in voices.voices("ja", zen)])
         self.assertIsNone(voices.ming_language("ja", zen))
-        self.assertEqual("ja", voices.ming_language("ja", AppSettings().ai_config()))
+        self.assertEqual("ja", voices.ming_language("ja", AppSettings(aiProvider="ling").ai_config()))
         self.assertEqual("US_Emma", voices.default_voice("en"))
 
     def test_problems_name_the_service(self):
