@@ -51,6 +51,8 @@ pub struct HardwareProfile {
     pub stt_model: String,
     pub stt_fallback: Option<String>,
     pub llm_model: String,
+    #[serde(default)]
+    pub tts_model: String,
     pub min_free_ram_mb: u64,
     pub min_free_vram_mb: u64,
     pub estimated_ram_mb: u64,
@@ -181,6 +183,7 @@ mod tests {
         for p in &m.profiles {
             assert!(m.model(&p.stt_model).is_some(), "missing stt {}", p.stt_model);
             assert!(m.model(&p.llm_model).is_some(), "missing llm {}", p.llm_model);
+            assert!(m.model(&p.tts_model).is_some(), "missing tts {}", p.tts_model);
             assert!(!p.llm_params.enable_thinking);
             assert!(p.llm_params.flash_attn);
         }
@@ -190,5 +193,8 @@ mod tests {
         assert!(m.runtime_target("parakeet", "windows", "x64", "cpu-avx2").is_some());
         assert!(m.runtime_target("parakeet", "macos", "arm64", "metal").is_some());
         assert!(m.runtime_target("parakeet", "linux", "x64", "cpu-avx2").is_some());
+        assert!(m.runtime_target("kokoro", "windows", "x64", "cpu-avx2").is_some());
+        assert!(m.runtime_target("kokoro", "macos", "arm64", "metal").is_some());
+        assert!(m.runtime_target("kokoro", "linux", "x64", "cpu-avx2").is_some());
     }
 }

@@ -10,7 +10,7 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/RRimoe/Katydid/releases"><img src="https://img.shields.io/badge/Version-v0.2.0-00C885?style=for-the-badge&logoColor=091311" alt="Version v0.2.0"></a>
+  <a href="https://github.com/RRimoe/Katydid/releases"><img src="https://img.shields.io/badge/Version-v0.3.0-00C885?style=for-the-badge&logoColor=091311" alt="Version v0.3.0"></a>
   &nbsp;
   <a href="README.md"><img src="https://img.shields.io/badge/English-Active-1C212C?style=for-the-badge" alt="English"></a>
   &nbsp;
@@ -53,7 +53,7 @@ Instead of asking users to register API keys, configure local ports, or manually
 
 ## Architecture
 
-Katydid decouples AI inference from the native desktop clients via a single ~1.2 MB Rust sidecar running silently on `http://127.0.0.1:18765` and exposing standard OpenAI-compatible endpoints (`/v1/audio/transcriptions` and `/v1/chat/completions`) plus Katydid lifecycle APIs (`/v1/katydid/*`).
+Katydid decouples AI inference from the native desktop clients via a single ~1.2 MB Rust sidecar running silently on `http://127.0.0.1:18765` and exposing standard OpenAI-compatible endpoints (`/v1/audio/transcriptions`, `/v1/chat/completions`, and `/v1/audio/speech`) plus Katydid lifecycle APIs (`/v1/katydid/*`).
 
 ```mermaid
 flowchart LR
@@ -61,6 +61,7 @@ flowchart LR
     SC -->|Hardware Auto-Detect<br/>CUDA / Metal / Vulkan / AVX2| GUARD["Anti-Swap Guard<br/>Load on call · Unload on stop"]
     SC -->|VAD + /v1/audio/transcriptions| STT["STT Engine<br/>Parakeet TDT 0.6B v3 / whisper.cpp"]
     SC -->|/v1/chat/completions| LLM["LLM Engine<br/>llama.cpp (Qwen 3.5 / Gemma 4 / Ministral 3)"]
+    SC -->|/v1/audio/speech| TTS["Native TTS Engine<br/>Kokoro-82M (sherpa-onnx)"]
     SC -->|SHA-256 / ETag verified| HF["Hugging Face & GitHub Releases<br/>+ models-manifest.json"]
 ```
 
@@ -78,7 +79,7 @@ flowchart LR
 | **Balanced** (`balanced`) | 8 GB GPU / Apple Silicon | **Whisper Large v3 Turbo** (`Q5_0`) | **Qwen 3.5 4B** (`Q4_K_M`) | ~4.2 GB | `ctx 4096`, full GPU offload, Flash Attention, VAD |
 | **High Quality** (`high`) | 12 GB+ Dedicated GPU | **Whisper Large v3 Turbo** (`Q8_0`) | **Qwen 3.5 9B** (`Q4_K_M`) | ~7.8 GB | `ctx 4096`, full GPU offload, Flash Attention, VAD |
 
-Additional pre-configured models available in the manifest include **Gemma 4 E4B** (`Q4_K_M`) and **Ministral 3 8B** (`Q4_K_M`). All model weights and runtimes (`llama.cpp`, `whisper.cpp`, `sherpa-onnx`) are downloaded directly from Hugging Face and GitHub Releases with resumable transfers, progress reporting, and SHA-256 / Hugging Face LFS ETag verification.
+Additional pre-configured models available in the manifest include **Gemma 4 E4B** (`Q4_K_M`), **Ministral 3 8B** (`Q4_K_M`), and **Kokoro 82M Multilingual TTS** (`kokoro-multi-lang-v1_0`, 24 kHz natural voices in Italian, English, Spanish, French, Portuguese, Japanese, and Chinese via `sherpa-onnx-offline-tts`). All model weights and runtimes (`llama.cpp`, `whisper.cpp`, `sherpa-onnx`) are downloaded directly from Hugging Face and GitHub Releases with resumable transfers, progress reporting, and SHA-256 / Hugging Face LFS ETag verification.
 
 > **Prefer a cloud or LAN provider?** You can still switch at any time in **Settings › AI Service** to Ling, OpenRouter, ZenMux, OpenAI, or any OpenAI-compatible LAN server.
 

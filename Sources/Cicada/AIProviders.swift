@@ -61,11 +61,21 @@ struct AIProvider: Identifiable, Equatable {
         textModels: [Model(id: "gpt-5.4-nano", note: L("够用、更省"))],
         voiceModels: [], voices: [], clones: false, hearsAudio: false, spacing: 0.1)
 
+    static let kokoro: [CloudVoice] = [
+        CloudVoice(id: "if_sara", gender: L("女")), CloudVoice(id: "im_nicola", gender: L("男")),
+        CloudVoice(id: "af_heart", gender: L("女")), CloudVoice(id: "am_michael", gender: L("男")),
+        CloudVoice(id: "ef_dora", gender: L("女")), CloudVoice(id: "em_alex", gender: L("男")),
+        CloudVoice(id: "ff_siwis", gender: L("女")),
+        CloudVoice(id: "jf_alpha", gender: L("女")), CloudVoice(id: "jm_kumo", gender: L("男")),
+        CloudVoice(id: "pf_dora", gender: L("女")), CloudVoice(id: "pm_alex", gender: L("男")),
+        CloudVoice(id: "zf_xiaobei", gender: L("女")), CloudVoice(id: "zm_yunjian", gender: L("男")),
+    ]
+
     static let local = AIProvider(
         id: .local, name: L("Katydid 本机 AI（免配置）"), base: URL(string: "http://127.0.0.1:18765/v1/"), site: nil,
         textModels: [Model(id: "qwen3.5-4b-q4_k_m", note: ""), Model(id: "ministral-3-3b-q4_k_m", note: ""),
                      Model(id: "qwen3.5-9b-q4_k_m", note: ""), Model(id: "gemma-4-e4b-q4_k_m", note: "")],
-        voiceModels: [], voices: [], clones: false, hearsAudio: true, spacing: 0.05)
+        voiceModels: [Model(id: "kokoro-multi-lang-v1_0", note: "")], voices: kokoro, clones: false, hearsAudio: true, spacing: 0.05)
 
     static let custom = AIProvider(
         id: .custom, name: L("自定义服务"), base: nil, site: nil,

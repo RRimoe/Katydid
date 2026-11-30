@@ -61,10 +61,22 @@ ZENMUX = Provider(
     voice_models=(Model("google/gemini-3.8-flash-tts", "效果和价格最均衡"), Model("google/gemini-3.8-flash-lite-tts", "更省")),
     voices=GEMINI_VOICES)
 
+KOKORO_VOICES = (
+    CloudVoice("if_sara", "女"), CloudVoice("im_nicola", "男"),
+    CloudVoice("af_heart", "女"), CloudVoice("am_michael", "男"),
+    CloudVoice("ef_dora", "女"), CloudVoice("em_alex", "男"),
+    CloudVoice("ff_siwis", "女"),
+    CloudVoice("jf_alpha", "女"), CloudVoice("jm_kumo", "男"),
+    CloudVoice("pf_dora", "女"), CloudVoice("pm_alex", "男"),
+    CloudVoice("zf_xiaobei", "女"), CloudVoice("zm_yunjian", "男"),
+)
+
 LOCAL = Provider(
     "katydid-local", "Katydid Locale", "http://127.0.0.1:18765/v1/", None,
     text_models=(Model("qwen3.5-4b-q4_k_m"), Model("ministral-3-3b-q4_k_m"), Model("qwen3.5-9b-q4_k_m"), Model("gemma-4-e4b-q4_k_m")),
     hear_models=(Model("whisper-large-v3-turbo-q5_0"), Model("parakeet-tdt-0.6b-v3"), Model("whisper-large-v3-turbo-q8_0")),
+    voice_models=(Model("kokoro-multi-lang-v1_0"),),
+    voices=KOKORO_VOICES,
     spacing=0.05)
 
 CUSTOM = Provider("custom", "其他（兼容 OpenAI）", None, None)
@@ -221,7 +233,7 @@ def config_from(settings) -> AIConfig:
         prof = getattr(settings, "localProfile", "auto")
         stt, llm = sidecar.profile_models(prof)
         base = sidecar.base_url(port)
-        return AIConfig(p, base, models.get(p.id) or llm, hears.get(p.id) or stt, None, None)
+        return AIConfig(p, base, models.get(p.id) or llm, hears.get(p.id) or stt, p.voice_models[0].id, base)
     if p.id == "ling":
         text = settings.model if settings.model in [m.id for m in p.text_models] else p.text_models[0].id
         return AIConfig(p, p.base, text, p.hear_models[0].id, p.voice_models[0].id, p.base)

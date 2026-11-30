@@ -28,7 +28,21 @@ public static class VoiceCatalog
     public static string? MingLanguage(string code) => Key(code) is "ja" or "ko" or "de" or "fr" or "es" ? Key(code) : null;
 
     public static IReadOnlyList<VoiceOption> Cloud(string language, AIConfig config) =>
-        config.IsLing ? Ming(language) : config.Voices.Select(v => new VoiceOption(CloudPrefix + v.Id, v.Id, v.Gender)).ToList();
+        config.IsLing ? Ming(language)
+        : config.IsLocalEngine ? Kokoro(language)
+        : config.Voices.Select(v => new VoiceOption(CloudPrefix + v.Id, v.Id, v.Gender)).ToList();
+
+    public static IReadOnlyList<VoiceOption> Kokoro(string language) => Key(language) switch
+    {
+        "it" => [new("cloud:if_sara", "Sara", "女 · Kokoro"), new("cloud:im_nicola", "Nicola", "男 · Kokoro")],
+        "en" => [new("cloud:af_heart", "Heart", "女 · Kokoro"), new("cloud:am_michael", "Michael", "男 · Kokoro")],
+        "es" => [new("cloud:ef_dora", "Dora", "女 · Kokoro"), new("cloud:em_alex", "Alex", "男 · Kokoro")],
+        "fr" => [new("cloud:ff_siwis", "Siwis", "女 · Kokoro")],
+        "ja" => [new("cloud:jf_alpha", "Alpha", "女 · Kokoro"), new("cloud:jm_kumo", "Kumo", "男 · Kokoro")],
+        "pt" => [new("cloud:pf_dora", "Dora", "女 · Kokoro"), new("cloud:pm_alex", "Alex", "男 · Kokoro")],
+        "zh" => [new("cloud:zf_xiaobei", "Xiaobei", "女 · Kokoro"), new("cloud:zm_yunjian", "Yunjian", "男 · Kokoro")],
+        _ => [new("cloud:af_heart", "Heart", "女 · Kokoro"), new("cloud:am_michael", "Michael", "男 · Kokoro")],
+    };
 
     public static IReadOnlyList<VoiceOption> Ming(string language) => Key(language) switch
     {

@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "manifest_version": "2026.11.2",
+  "manifest_version": "2026.11.3",
   "remote_url": "https://raw.githubusercontent.com/RRimoe/Katydid/main/sidecar/models-manifest.json",
   "defaults": {
     "port": 18765,
@@ -28,6 +28,7 @@
       "stt_model": "parakeet-tdt-0.6b-v3",
       "stt_fallback": "whisper-large-v3-turbo-q5_0",
       "llm_model": "ministral-3-3b-q4_k_m",
+      "tts_model": "kokoro-multi-lang-v1_0",
       "min_free_ram_mb": 4096,
       "min_free_vram_mb": 0,
       "estimated_ram_mb": 3200,
@@ -50,6 +51,7 @@
       "stt_model": "whisper-large-v3-turbo-q5_0",
       "stt_fallback": "parakeet-tdt-0.6b-v3",
       "llm_model": "qwen3.5-4b-q4_k_m",
+      "tts_model": "kokoro-multi-lang-v1_0",
       "min_free_ram_mb": 6144,
       "min_free_vram_mb": 4096,
       "estimated_ram_mb": 4200,
@@ -72,6 +74,7 @@
       "stt_model": "whisper-large-v3-turbo-q8_0",
       "stt_fallback": "whisper-large-v3-turbo-q5_0",
       "llm_model": "qwen3.5-9b-q4_k_m",
+      "tts_model": "kokoro-multi-lang-v1_0",
       "min_free_ram_mb": 10240,
       "min_free_vram_mb": 8192,
       "estimated_ram_mb": 7800,
@@ -188,6 +191,19 @@
       "verify_hf_etag": true,
       "extract_dir": "",
       "languages": ["it", "en", "es", "fr", "de", "pt"]
+    },
+    {
+      "id": "kokoro-multi-lang-v1_0",
+      "kind": "tts",
+      "engine": "kokoro",
+      "display_name": "Kokoro 82M Multilingual TTS",
+      "filename": "kokoro-multi-lang-v1_0.tar.bz2",
+      "url": "https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/kokoro-multi-lang-v1_0.tar.bz2",
+      "size_bytes": 330000000,
+      "sha256": "",
+      "verify_hf_etag": false,
+      "extract_dir": "kokoro-multi-lang-v1_0",
+      "languages": ["it", "en", "es", "fr", "pt", "ja", "zh"]
     }
   ],
   "runtimes": {
@@ -292,6 +308,62 @@
       "github_repo": "k2-fsa/sherpa-onnx",
       "binary_windows": "sherpa-onnx-offline.exe",
       "binary_unix": "sherpa-onnx-offline",
+      "targets": {
+        "windows-x64-cuda": {
+          "url": "",
+          "asset_match": ["win-x64", "static", ".tar.bz2"],
+          "asset_fallback": ["win-x64", ".tar.bz2"],
+          "sha256": ""
+        },
+        "windows-x64-vulkan": {
+          "url": "",
+          "asset_match": ["win-x64", "static", ".tar.bz2"],
+          "asset_fallback": ["win-x64", ".tar.bz2"],
+          "sha256": ""
+        },
+        "windows-x64-cpu-avx2": {
+          "url": "",
+          "asset_match": ["win-x64", "static", ".tar.bz2"],
+          "asset_fallback": ["win-x64", ".tar.bz2"],
+          "sha256": ""
+        },
+        "macos-arm64-metal": {
+          "url": "",
+          "asset_match": ["osx-universal2", ".tar.bz2"],
+          "asset_fallback": ["osx-arm64", ".tar.bz2"],
+          "sha256": ""
+        },
+        "macos-x64-cpu-avx2": {
+          "url": "",
+          "asset_match": ["osx-universal2", ".tar.bz2"],
+          "asset_fallback": ["osx-x64", ".tar.bz2"],
+          "sha256": ""
+        },
+        "linux-x64-cuda": {
+          "url": "",
+          "asset_match": ["linux-x64", "static", ".tar.bz2"],
+          "asset_fallback": ["linux-x64", ".tar.bz2"],
+          "sha256": ""
+        },
+        "linux-x64-vulkan": {
+          "url": "",
+          "asset_match": ["linux-x64", "static", ".tar.bz2"],
+          "asset_fallback": ["linux-x64", ".tar.bz2"],
+          "sha256": ""
+        },
+        "linux-x64-cpu-avx2": {
+          "url": "",
+          "asset_match": ["linux-x64", "static", ".tar.bz2"],
+          "asset_fallback": ["linux-x64", ".tar.bz2"],
+          "sha256": ""
+        }
+      }
+    },
+    "kokoro": {
+      "version": "latest",
+      "github_repo": "k2-fsa/sherpa-onnx",
+      "binary_windows": "sherpa-onnx-offline-tts.exe",
+      "binary_unix": "sherpa-onnx-offline-tts",
       "targets": {
         "windows-x64-cuda": {
           "url": "",

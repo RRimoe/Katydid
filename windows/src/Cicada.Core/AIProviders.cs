@@ -14,6 +14,17 @@ public sealed record AIProvider(string Id, string Name, string? Base, string? Si
 
     static readonly CloudVoice[] Gemini = [new("Kore", "女"), new("Aoede", "女"), new("Charon", "男"), new("Puck", "男")];
 
+    static readonly CloudVoice[] Kokoro =
+    [
+        new("if_sara", "女"), new("im_nicola", "男"),
+        new("af_heart", "女"), new("am_michael", "男"),
+        new("ef_dora", "女"), new("em_alex", "男"),
+        new("ff_siwis", "女"),
+        new("jf_alpha", "女"), new("jm_kumo", "男"),
+        new("pf_dora", "女"), new("pm_alex", "男"),
+        new("zf_xiaobei", "女"), new("zm_yunjian", "男"),
+    ];
+
     public static readonly AIProvider Ling = new("ling", "Ling", "https://api.ant-ling.com/v1/", "https://chat.ant-ling.com/platform/api",
         [new("Ling-3.1-flash", "更准"), new("Ling-3.0-flash", "更快、更省")], [new("Ming-3.0-audio-flash")], [new("Ming-3.0-tts-0.5B")], [],
         Clones: true, Spacing: 0.6);
@@ -31,7 +42,7 @@ public sealed record AIProvider(string Id, string Name, string? Base, string? Si
     public static readonly AIProvider Local = new("katydid-local", "Katydid Locale", SidecarClient.BaseUrl(), null,
         [new("qwen3.5-4b-q4_k_m"), new("ministral-3-3b-q4_k_m"), new("qwen3.5-9b-q4_k_m"), new("gemma-4-e4b-q4_k_m"), new("ministral-3-8b-q4_k_m")],
         [new("whisper-large-v3-turbo-q5_0"), new("parakeet-tdt-0.6b-v3"), new("whisper-large-v3-turbo-q8_0")],
-        [], [], Spacing: 0.05);
+        [new("kokoro-multi-lang-v1_0")], Kokoro, Spacing: 0.05);
 
     public static readonly AIProvider Custom = new("custom", "其他（兼容 OpenAI）", null, null, [], [], [], []);
 
@@ -154,7 +165,7 @@ public sealed record AIConfig(AIProvider Provider, string? Base, string TextMode
         {
             var b = SidecarClient.BaseUrl(s.SidecarPort);
             var (stt, llm) = SidecarClient.ProfileModels(s.LocalProfile);
-            return new(p, b, llm, stt, HearBase: b);
+            return new(p, b, llm, stt, VoiceModel: p.VoiceModels[0].Id, VoiceBase: b, HearBase: b);
         }
         if (p.Id == "ling")
         {

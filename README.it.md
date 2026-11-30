@@ -10,7 +10,7 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/RRimoe/Katydid/releases"><img src="https://img.shields.io/badge/Versione-v0.2.0-00C885?style=for-the-badge&logoColor=091311" alt="Versione v0.2.0"></a>
+  <a href="https://github.com/RRimoe/Katydid/releases"><img src="https://img.shields.io/badge/Versione-v0.3.0-00C885?style=for-the-badge&logoColor=091311" alt="Versione v0.3.0"></a>
   &nbsp;
   <a href="README.it.md"><img src="https://img.shields.io/badge/Italiano-Attivo-1C212C?style=for-the-badge" alt="Italiano"></a>
   &nbsp;
@@ -53,7 +53,7 @@ Al posto di chiedere API Key, URL locali, porte o l'installazione manuale di sof
 
 ## Architettura
 
-Katydid separa tutta la logica AI dai client nativi tramite un unico eseguibile sidecar in Rust (~1,2 MB) che gira silenziosamente in background su `http://127.0.0.1:18765`, esponendo endpoint compatibili OpenAI (`/v1/audio/transcriptions` e `/v1/chat/completions`) oltre alle API di gestione ciclo di vita (`/v1/katydid/*`).
+Katydid separa tutta la logica AI dai client nativi tramite un unico eseguibile sidecar in Rust (~1,2 MB) che gira silenziosamente in background su `http://127.0.0.1:18765`, esponendo endpoint compatibili OpenAI (`/v1/audio/transcriptions`, `/v1/chat/completions` e `/v1/audio/speech`) oltre alle API di gestione ciclo di vita (`/v1/katydid/*`).
 
 ```mermaid
 flowchart LR
@@ -61,6 +61,7 @@ flowchart LR
     SC -->|Auto-rilevamento Hardware<br/>CUDA / Metal / Vulkan / AVX2| GUARD["Guardia Anti-Swap<br/>Carica in call · Rilascia a fine call"]
     SC -->|VAD + /v1/audio/transcriptions| STT["Motore STT<br/>Parakeet TDT 0.6B v3 / whisper.cpp"]
     SC -->|/v1/chat/completions| LLM["Motore LLM<br/>llama.cpp (Qwen 3.5 / Gemma 4 / Ministral 3)"]
+    SC -->|/v1/audio/speech| TTS["Motore TTS Nativo<br/>Kokoro-82M (sherpa-onnx)"]
     SC -->|Verifica SHA-256 / ETag| HF["Hugging Face & GitHub Releases<br/>+ models-manifest.json"]
 ```
 
@@ -78,7 +79,7 @@ flowchart LR
 | **Bilanciato** (`balanced`) | GPU 8 GB / Apple Silicon | **Whisper Large v3 Turbo** (`Q5_0`) | **Qwen 3.5 4B** (`Q4_K_M`) | ~4,2 GB | `ctx 4096`, offload GPU completo, Flash Attention, VAD |
 | **Qualità Alta** (`high`) | GPU Dedicata 12 GB+ | **Whisper Large v3 Turbo** (`Q8_0`) | **Qwen 3.5 9B** (`Q4_K_M`) | ~7,8 GB | `ctx 4096`, offload GPU completo, Flash Attention, VAD |
 
-Nel manifest sono inoltre pre-configurati **Gemma 4 E4B** (`Q4_K_M`) e **Ministral 3 8B** (`Q4_K_M`). Tutti i pesi e i runtime (`llama.cpp`, `whisper.cpp`, `sherpa-onnx`) vengono scaricati automaticamente da Hugging Face e GitHub Releases con supporto resume, barra di avanzamento e verifica SHA-256 / ETag Git-LFS.
+Nel manifest sono inoltre pre-configurati **Gemma 4 E4B** (`Q4_K_M`), **Ministral 3 8B** (`Q4_K_M`) e **Kokoro 82M Multilingual TTS** (`kokoro-multi-lang-v1_0`, voci naturali 24 kHz in italiano, inglese, spagnolo, francese, portoghese, giapponese e cinese tramite `sherpa-onnx-offline-tts`). Tutti i pesi e i runtime (`llama.cpp`, `whisper.cpp`, `sherpa-onnx`) vengono scaricati automaticamente da Hugging Face e GitHub Releases con supporto resume, barra di avanzamento e verifica SHA-256 / ETag Git-LFS.
 
 > **Vuoi comunque usare un servizio cloud o in rete locale?** In **Impostazioni › Servizio AI** puoi passare in qualsiasi momento a Ling, OpenRouter, ZenMux, OpenAI o qualsiasi server LAN compatibile OpenAI.
 

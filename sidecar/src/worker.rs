@@ -53,10 +53,23 @@ impl SttBackend {
     }
 }
 
+pub struct TtsBackend {
+    pub binary: PathBuf,
+    pub model: PathBuf,
+    pub voices: PathBuf,
+    pub tokens: PathBuf,
+    pub data_dir: PathBuf,
+    pub dict_dir: Option<PathBuf>,
+    pub lexicons: Vec<PathBuf>,
+    pub model_id: String,
+    pub threads: usize,
+}
+
 pub struct WorkerManager {
     pub data_dir: PathBuf,
     pub llm: Option<WorkerProcess>,
     pub stt: Option<SttBackend>,
+    pub tts: Option<TtsBackend>,
     pub loaded_profile: Option<String>,
     pub last_guard: Option<MemoryGuardResult>,
     pub last_activity: Instant,
@@ -68,6 +81,7 @@ impl WorkerManager {
             data_dir,
             llm: None,
             stt: None,
+            tts: None,
             loaded_profile: None,
             last_guard: None,
             last_activity: Instant::now(),
@@ -89,6 +103,11 @@ impl WorkerManager {
     pub fn model_installed(&self, model: &ModelSpec) -> bool {
         if !model.extract_dir.is_empty() {
             let dir = self.models_dir().join(&model.extract_dir);
+            if model.kind == "tts" {
+                return find_file_recursive(&dir, "model.onnx").is_some()
+                    && find_file_recursive(&dir, "voices.bin").is_some()
+                    && find_file_recursive(&dir, "tokens.txt").is_some();
+            }
             return find_file_recursive(&dir, "tokens.txt").is_some()
                 && find_file_matching(&dir, "encoder", ".onnx").is_some();
         }
@@ -103,16 +122,64 @@ impl WorkerManager {
         } else {
             (&rt.binary_unix, &rt.fallback_binary_unix)
         };
-        let base = self.runtimes_dir().join(engine);
-        if let Some(p) = find_file_recursive(&base, primary) {
-            return Some((p, false));
+        let mut bases = vec![self.runtimes_dir().join(engine)];
+        if engine == "kokoro" {
+            bases.push(self.runtimes_dir().join("parakeet"));
+        } else if engine == "parakeet" {
+            bases.push(self.runtimes_dir().join("kokoro"));
+        }
+        for base in &bases {
+            if let Some(p) = find_file_recursive(base, primary) {
+                return Some((p, false));
+            }
         }
         if !fallback.is_empty() {
-            if let Some(p) = find_file_recursive(&base, fallback) {
-                return Some((p, true));
+            for base in &bases {
+                if let Some(p) = find_file_recursive(base, fallback) {
+                    return Some((p, true));
+                }
             }
         }
         None
+    }
+
+    pub fn tts_ready(&self, manifest: &Manifest) -> bool {
+        self.runtime_binary("kokoro", manifest).is_some()
+            && manifest
+                .models
+                .iter()
+                .any(|m| m.kind == "tts" && self.model_installed(m))
+    }
+
+    fn resolve_tts_backend(&self, tts_id: &str, manifest: &Manifest, hw: &HardwareInfo) -> Option<TtsBackend> {
+        let model_spec = manifest
+            .model(tts_id)
+            .filter(|m| self.model_installed(m))
+            .or_else(|| manifest.models.iter().find(|m| m.kind == "tts" && self.model_installed(m)))?;
+        let (binary, _) = self.runtime_binary("kokoro", manifest)?;
+        let dir = self.models_dir().join(&model_spec.extract_dir);
+        let model = find_file_recursive(&dir, "model.onnx")?;
+        let voices = find_file_recursive(&dir, "voices.bin")?;
+        let tokens = find_file_recursive(&dir, "tokens.txt")?;
+        let data_dir = find_dir_recursive(&dir, "espeak-ng-data")?;
+        let dict_dir = find_dir_recursive(&dir, "dict");
+        let mut lexicons = Vec::new();
+        for name in ["lexicon-us-en.txt", "lexicon-gb-en.txt", "lexicon-zh.txt"] {
+            if let Some(p) = find_file_recursive(&dir, name) {
+                lexicons.push(p);
+            }
+        }
+        Some(TtsBackend {
+            binary,
+            model,
+            voices,
+            tokens,
+            data_dir,
+            dict_dir,
+            lexicons,
+            model_id: model_spec.id.clone(),
+            threads: (hw.cpu_cores / 2).max(2),
+        })
     }
 
     pub fn profile_ready(&self, profile: &HardwareProfile, manifest: &Manifest) -> bool {
@@ -138,7 +205,7 @@ impl WorkerManager {
     }
 
     pub fn unload(&mut self) -> bool {
-        let had_any = self.llm.is_some() || self.stt.is_some() || self.loaded_profile.is_some();
+        let had_any = self.llm.is_some() || self.stt.is_some() || self.tts.is_some() || self.loaded_profile.is_some();
         if let Some(mut w) = self.llm.take() {
             let _ = w.child.kill();
             let _ = w.child.wait();
@@ -146,6 +213,7 @@ impl WorkerManager {
         if let Some(mut w) = self.stt.take() {
             w.kill();
         }
+        self.tts = None;
         self.loaded_profile = None;
         had_any
     }
@@ -312,6 +380,7 @@ impl WorkerManager {
             }
         }
 
+        self.tts = self.resolve_tts_backend(&profile.tts_model, manifest, hw);
         self.loaded_profile = Some(guard.effective_profile.clone());
         self.last_guard = Some(guard.clone());
         self.touch();
@@ -487,6 +556,89 @@ impl WorkerManager {
             }
         }
     }
+    pub fn proxy_speech(
+        &mut self,
+        body: &Value,
+        manifest: &Manifest,
+        hw: &HardwareInfo,
+    ) -> Result<(Vec<u8>, &'static str), (u16, String)> {
+        self.touch();
+        let text = body
+            .get("input")
+            .and_then(|v| v.as_str())
+            .unwrap_or("")
+            .trim();
+        if text.is_empty() {
+            return Err((400, "Testo vuoto per sintesi vocale".into()));
+        }
+        let voice = body
+            .get("voice")
+            .and_then(|v| v.as_str())
+            .unwrap_or("af_heart");
+        let fmt = body
+            .get("response_format")
+            .and_then(|v| v.as_str())
+            .unwrap_or("pcm")
+            .to_lowercase();
+        let speed = body
+            .get("speed")
+            .and_then(|v| v.as_f64())
+            .unwrap_or(1.0)
+            .clamp(0.5, 2.0);
+
+        if self.tts.is_none() {
+            let model_hint = body
+                .get("model")
+                .and_then(|v| v.as_str())
+                .unwrap_or("kokoro-multi-lang-v1_0");
+            self.tts = self.resolve_tts_backend(model_hint, manifest, hw);
+        }
+        let Some(ref tts) = self.tts else {
+            return Err((503, "Motore vocale Kokoro TTS non ancora scaricato.".into()));
+        };
+
+        let sid = resolve_kokoro_sid(voice);
+        let seq = TEMP_SEQ.fetch_add(1, Ordering::Relaxed);
+        let out_wav = std::env::temp_dir().join(format!("katydid-tts-{}-{seq}.wav", std::process::id()));
+
+        let mut cmd = Command::new(&tts.binary);
+        cmd.arg(format!("--kokoro-model={}", tts.model.display()))
+            .arg(format!("--kokoro-voices={}", tts.voices.display()))
+            .arg(format!("--kokoro-tokens={}", tts.tokens.display()))
+            .arg(format!("--kokoro-data-dir={}", tts.data_dir.display()))
+            .arg(format!("--sid={sid}"))
+            .arg(format!("--kokoro-length-scale={:.3}", 1.0 / speed))
+            .arg(format!("--num-threads={}", tts.threads))
+            .arg(format!("--output-filename={}", out_wav.display()));
+        if let Some(ref dict) = tts.dict_dir {
+            cmd.arg(format!("--kokoro-dict-dir={}", dict.display()));
+        }
+        if !tts.lexicons.is_empty() {
+            let joined = tts
+                .lexicons
+                .iter()
+                .map(|p| p.display().to_string())
+                .collect::<Vec<_>>()
+                .join(",");
+            cmd.arg(format!("--kokoro-lexicon={joined}"));
+        }
+        cmd.arg(text);
+        hide_window(&mut cmd);
+        let out = cmd.output();
+        let wav = match out {
+            Ok(o) if o.status.success() => fs::read(&out_wav).map_err(|e| (502, format!("Lettura WAV Kokoro fallita: {e}"))),
+            Ok(o) => Err((502, format!("Kokoro TTS fallito: {}", String::from_utf8_lossy(&o.stderr).trim()))),
+            Err(e) => Err((502, format!("Avvio sherpa-onnx-offline-tts fallito: {e}"))),
+        };
+        let _ = fs::remove_file(&out_wav);
+        let wav = wav?;
+        if fmt == "wav" {
+            Ok((wav, "audio/wav"))
+        } else {
+            let pcm = wav_to_pcm24k(&wav).map_err(|e| (502, e))?;
+            Ok((pcm, "audio/pcm"))
+        }
+    }
 }
 
 impl Drop for WorkerManager {
@@ -538,6 +690,134 @@ fn find_file_recursive(dir: &Path, filename: &str) -> Option<PathBuf> {
         }
     }
     None
+}
+
+fn find_dir_recursive(dir: &Path, dirname: &str) -> Option<PathBuf> {
+    if !dir.exists() {
+        return None;
+    }
+    let entries = fs::read_dir(dir).ok()?;
+    for entry in entries.flatten() {
+        let p = entry.path();
+        if p.is_dir() {
+            if p.file_name().and_then(|n| n.to_str()) == Some(dirname) {
+                return Some(p);
+            }
+            if let Some(found) = find_dir_recursive(&p, dirname) {
+                return Some(found);
+            }
+        }
+    }
+    None
+}
+
+pub fn resolve_kokoro_sid(voice: &str) -> u32 {
+    let v = voice.trim().to_lowercase();
+    if let Ok(n) = v.parse::<u32>() {
+        return n;
+    }
+    match v.as_str() {
+        "af_alloy" => 0,
+        "af_aoede" => 1,
+        "af_bella" => 2,
+        "af_heart" => 3,
+        "am_michael" => 16,
+        "bf_emma" => 21,
+        "bm_george" => 25,
+        "ef_dora" => 28,
+        "em_alex" => 29,
+        "ff_siwis" => 30,
+        "if_sara" => 35,
+        "im_nicola" => 36,
+        "jf_alpha" => 37,
+        "jm_kumo" => 41,
+        "pf_dora" => 42,
+        "pm_alex" => 43,
+        "zf_xiaobei" => 45,
+        "zm_yunjian" => 49,
+        _ => 3,
+    }
+}
+
+pub fn wav_to_pcm24k(wav: &[u8]) -> Result<Vec<u8>, String> {
+    if wav.len() < 44 || &wav[0..4] != b"RIFF" || &wav[8..12] != b"WAVE" {
+        return Err("WAV output non valido".into());
+    }
+    let mut audio_fmt = 1u16;
+    let mut channels = 1u16;
+    let mut sample_rate = 24000u32;
+    let mut bits_per_sample = 16u16;
+    let mut data_slice: Option<&[u8]> = None;
+
+    let mut pos = 12usize;
+    while pos + 8 <= wav.len() {
+        let id = &wav[pos..pos + 4];
+        let size = u32::from_le_bytes([wav[pos + 4], wav[pos + 5], wav[pos + 6], wav[pos + 7]]) as usize;
+        let start = pos + 8;
+        let end = (start + size).min(wav.len());
+        if id == b"fmt " && end - start >= 16 {
+            audio_fmt = u16::from_le_bytes([wav[start], wav[start + 1]]);
+            channels = u16::from_le_bytes([wav[start + 2], wav[start + 3]]).max(1);
+            sample_rate = u32::from_le_bytes([wav[start + 4], wav[start + 5], wav[start + 6], wav[start + 7]]).max(8000);
+            bits_per_sample = u16::from_le_bytes([wav[start + 14], wav[start + 15]]);
+        } else if id == b"data" {
+            data_slice = Some(&wav[start..end]);
+            break;
+        }
+        pos = start + size + (size & 1);
+    }
+
+    let data = data_slice.ok_or_else(|| "Chunk data mancante nel WAV".to_string())?;
+    if audio_fmt == 1 && channels == 1 && bits_per_sample == 16 && sample_rate == 24000 {
+        let even = data.len() & !1;
+        return Ok(data[..even].to_vec());
+    }
+
+    let ch = channels as usize;
+    let mono: Vec<f32> = if audio_fmt == 3 && bits_per_sample == 32 {
+        let frames = data.len() / (4 * ch);
+        (0..frames)
+            .map(|f| {
+                let mut sum = 0.0f32;
+                for c in 0..ch {
+                    let o = (f * ch + c) * 4;
+                    sum += f32::from_le_bytes([data[o], data[o + 1], data[o + 2], data[o + 3]]);
+                }
+                (sum / ch as f32).clamp(-1.0, 1.0)
+            })
+            .collect()
+    } else if audio_fmt == 1 && bits_per_sample == 16 {
+        let frames = data.len() / (2 * ch);
+        (0..frames)
+            .map(|f| {
+                let mut sum = 0.0f32;
+                for c in 0..ch {
+                    let o = (f * ch + c) * 2;
+                    sum += i16::from_le_bytes([data[o], data[o + 1]]) as f32 / 32768.0;
+                }
+                (sum / ch as f32).clamp(-1.0, 1.0)
+            })
+            .collect()
+    } else {
+        return Err(format!("Formato WAV non supportato: fmt={audio_fmt} bits={bits_per_sample}"));
+    };
+
+    if mono.is_empty() {
+        return Ok(Vec::new());
+    }
+    let out_len = ((mono.len() as u64) * 24000 / sample_rate as u64).max(1) as usize;
+    let mut pcm = Vec::with_capacity(out_len * 2);
+    let ratio = sample_rate as f64 / 24000.0;
+    for i in 0..out_len {
+        let src_pos = i as f64 * ratio;
+        let idx = (src_pos as usize).min(mono.len() - 1);
+        let next = (idx + 1).min(mono.len() - 1);
+        let frac = (src_pos - idx as f64) as f32;
+        let sample = mono[idx] * (1.0 - frac) + mono[next] * frac;
+        let s16 = (sample * 32767.0).round().clamp(-32768.0, 32767.0) as i16;
+        pcm.extend_from_slice(&s16.to_le_bytes());
+    }
+    Ok(pcm)
 }
 
 fn find_file_matching(dir: &Path, prefix: &str, suffix: &str) -> Option<PathBuf> {
@@ -629,5 +909,41 @@ mod tests {
 
         let plain_stderr = "Started\n/tmp/katydid-stt-2.wav\nBuongiorno dal team.\n----\nnum threads: 4\n";
         assert_eq!(parse_parakeet_output("", plain_stderr), "Buongiorno dal team.");
+    }
+
+    #[test]
+    fn resolves_kokoro_voice_sids() {
+        assert_eq!(resolve_kokoro_sid("if_sara"), 35);
+        assert_eq!(resolve_kokoro_sid("im_nicola"), 36);
+        assert_eq!(resolve_kokoro_sid("af_heart"), 3);
+        assert_eq!(resolve_kokoro_sid("ff_siwis"), 30);
+        assert_eq!(resolve_kokoro_sid("zf_xiaobei"), 45);
+        assert_eq!(resolve_kokoro_sid("21"), 21);
+        assert_eq!(resolve_kokoro_sid("unknown"), 3);
+    }
+
+    #[test]
+    fn extracts_and_resamples_wav_to_pcm24k() {
+        let samples: [i16; 4] = [0, 1000, -1000, 500];
+        let mut wav = Vec::new();
+        let data_len = (samples.len() * 2) as u32;
+        wav.extend_from_slice(b"RIFF");
+        wav.extend_from_slice(&(36 + data_len).to_le_bytes());
+        wav.extend_from_slice(b"WAVEfmt ");
+        wav.extend_from_slice(&16u32.to_le_bytes());
+        wav.extend_from_slice(&1u16.to_le_bytes());
+        wav.extend_from_slice(&1u16.to_le_bytes());
+        wav.extend_from_slice(&24000u32.to_le_bytes());
+        wav.extend_from_slice(&48000u32.to_le_bytes());
+        wav.extend_from_slice(&2u16.to_le_bytes());
+        wav.extend_from_slice(&16u16.to_le_bytes());
+        wav.extend_from_slice(b"data");
+        wav.extend_from_slice(&data_len.to_le_bytes());
+        for s in samples {
+            wav.extend_from_slice(&s.to_le_bytes());
+        }
+        let pcm = wav_to_pcm24k(&wav).unwrap();
+        assert_eq!(pcm.len(), 8);
+        assert_eq!(i16::from_le_bytes([pcm[2], pcm[3]]), 1000);
     }
 }

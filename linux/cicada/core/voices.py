@@ -23,8 +23,21 @@ _OTHER = [("US_Emma", "Emma", ["女"]), ("UK_George", "George", ["男"])]
 ROOM_LANGUAGES = ["en", "zh-CN", "zh-TW", "ja", "ko", "es", "fr", "de"]
 
 
+_KOKORO = {
+    "it": [("if_sara", "Sara", ["女", "Kokoro"]), ("im_nicola", "Nicola", ["男", "Kokoro"])],
+    "en": [("af_heart", "Heart", ["女", "Kokoro"]), ("am_michael", "Michael", ["男", "Kokoro"])],
+    "es": [("ef_dora", "Dora", ["女", "Kokoro"]), ("em_alex", "Alex", ["男", "Kokoro"])],
+    "fr": [("ff_siwis", "Siwis", ["女", "Kokoro"])],
+    "ja": [("jf_alpha", "Alpha", ["女", "Kokoro"]), ("jm_kumo", "Kumo", ["男", "Kokoro"])],
+    "pt": [("pf_dora", "Dora", ["女", "Kokoro"]), ("pm_alex", "Alex", ["男", "Kokoro"])],
+    "zh": [("zf_xiaobei", "Xiaobei", ["女", "Kokoro"]), ("zm_yunjian", "Yunjian", ["男", "Kokoro"])],
+}
+
+
 def voices(code: str, config=None) -> list:
     if config is not None and not config.is_ling:
+        if config.provider.id == "katydid-local":
+            return _KOKORO.get(key(code), _KOKORO["en"])
         return [(v.id, v.id, [v.gender] if v.gender else []) for v in config.voices]
     k = key(code)
     if k in _CATALOG:

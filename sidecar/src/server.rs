@@ -61,6 +61,7 @@ impl AppState {
                     "description_en": p.description_en,
                     "stt_model": p.stt_model,
                     "llm_model": p.llm_model,
+                    "tts_model": p.tts_model,
                     "estimated_ram_mb": p.estimated_ram_mb,
                     "installed": workers.profile_ready(p, &self.manifest),
                     "recommended": p.id == hw.recommended_profile,
@@ -80,6 +81,8 @@ impl AppState {
             "loaded_profile": workers.loaded_profile,
             "loaded_llm": workers.llm.as_ref().map(|w| w.model_id.as_str()),
             "loaded_stt": workers.stt.as_ref().map(|w| w.model_id()),
+            "loaded_tts": workers.tts.as_ref().map(|w| w.model_id.as_str()),
+            "tts_ready": workers.tts_ready(&self.manifest),
             "workers_running": workers.llm.is_some() && workers.stt.is_some(),
             "anti_swap": workers.last_guard.as_ref().unwrap_or(&guard),
             "download": download,
@@ -110,6 +113,31 @@ pub fn handle_request(mut req: Request, state: Arc<AppState>) {
     let url = req.url().split('?').next().unwrap_or(req.url()).to_string();
     let method = req.method().clone();
 
+    if method == Method::Post && url == "/v1/audio/speech" {
+        let body = read_json(&mut req);
+        let hw = state.hardware_now();
+        let mut workers = state.workers.lock().unwrap();
+        match workers.proxy_speech(&body, &state.manifest, &hw) {
+            Ok((bytes, mime)) => {
+                let mut response = Response::from_data(bytes).with_status_code(StatusCode(200));
+                if let Ok(h) = Header::from_bytes(&b"Content-Type"[..], mime.as_bytes()) {
+                    response.add_header(h);
+                }
+                let _ = req.respond(response);
+                return;
+            }
+            Err((code, msg)) => {
+                let text = serde_json::to_string(&json!({ "error": { "message": msg } })).unwrap_or_else(|_| "{}".into());
+                let mut response = Response::from_string(text).with_status_code(StatusCode(code));
+                if let Ok(h) = Header::from_bytes(&b"Content-Type"[..], &b"application/json; charset=utf-8"[..]) {
+                    response.add_header(h);
+                }
+                let _ = req.respond(response);
+                return;
+            }
+        }
+    }
+
     let result: (u16, Value) = match (method, url.as_str()) {
         (Method::Get, "/v1/katydid/health") | (Method::Get, "/health") => (
             200,
@@ -122,6 +150,27 @@ pub fn handle_request(mut req: Request, state: Arc<AppState>) {
         (Method::Get, "/v1/katydid/hardware") => (200, serde_json::to_value(state.hardware_now()).unwrap()),
         (Method::Get, "/v1/katydid/status") => (200, state.status_json()),
         (Method::Get, "/v1/katydid/profiles") => (200, state.status_json()["profiles"].clone()),
+        (Method::Get, "/v1/katydid/voices") => (
+            200,
+            json!({
+                "model": "kokoro-multi-lang-v1_0",
+                "voices": [
+                    { "id": "if_sara", "name": "Sara", "lang": "it", "gender": "女" },
+                    { "id": "im_nicola", "name": "Nicola", "lang": "it", "gender": "男" },
+                    { "id": "af_heart", "name": "Heart", "lang": "en", "gender": "女" },
+                    { "id": "am_michael", "name": "Michael", "lang": "en", "gender": "男" },
+                    { "id": "ef_dora", "name": "Dora", "lang": "es", "gender": "女" },
+                    { "id": "em_alex", "name": "Alex", "lang": "es", "gender": "男" },
+                    { "id": "ff_siwis", "name": "Siwis", "lang": "fr", "gender": "女" },
+                    { "id": "jf_alpha", "name": "Alpha", "lang": "ja", "gender": "女" },
+                    { "id": "jm_kumo", "name": "Kumo", "lang": "ja", "gender": "男" },
+                    { "id": "pf_dora", "name": "Dora", "lang": "pt", "gender": "女" },
+                    { "id": "pm_alex", "name": "Alex", "lang": "pt", "gender": "男" },
+                    { "id": "zf_xiaobei", "name": "Xiaobei", "lang": "zh", "gender": "女" },
+                    { "id": "zm_yunjian", "name": "Yunjian", "lang": "zh", "gender": "男" }
+                ]
+            }),
+        ),
         (Method::Get, "/v1/katydid/download/progress") => {
             (200, serde_json::to_value(state.download.lock().unwrap().clone()).unwrap())
         }
@@ -288,7 +337,13 @@ fn start_profile_download(state: Arc<AppState>, profile_id: String) -> (u16, Val
                 .model(&profile.llm_model)
                 .map(|m| w.model_installed(m))
                 .unwrap_or(false);
-            (stt_ok, llm_ok)
+            let tts_ok = profile.tts_model.is_empty()
+                || st
+                    .manifest
+                    .model(&profile.tts_model)
+                    .map(|m| w.model_installed(m))
+                    .unwrap_or(false);
+            (stt_ok, llm_ok, tts_ok)
         };
 
         if let Some(stt) = st.manifest.model(&profile.stt_model) {
@@ -323,6 +378,30 @@ fn start_profile_download(state: Arc<AppState>, profile_id: String) -> (u16, Val
                     size: llm.size_bytes,
                     extract_to: None,
                 });
+            }
+        }
+        if !profile.tts_model.is_empty() {
+            if let Some(tts) = st.manifest.model(&profile.tts_model) {
+                let shares_sherpa = tts.engine == "kokoro" && needed_engines.iter().any(|e| e == "parakeet");
+                if !shares_sherpa && !needed_engines.iter().any(|e| e == &tts.engine) {
+                    needed_engines.push(tts.engine.clone());
+                }
+                if !already_installed.2 {
+                    let extract_to = if tts.extract_dir.is_empty() {
+                        None
+                    } else {
+                        Some(models_dir.join(&tts.extract_dir))
+                    };
+                    tasks.push(DownloadJob::Direct {
+                        label: tts.display_name.clone(),
+                        url: tts.url.clone(),
+                        dest: models_dir.join(&tts.filename),
+                        sha: tts.sha256.clone(),
+                        verify_etag: tts.verify_hf_etag,
+                        size: tts.size_bytes,
+                        extract_to,
+                    });
+                }
             }
         }
         for engine in &needed_engines {

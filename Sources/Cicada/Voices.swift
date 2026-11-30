@@ -80,8 +80,25 @@ enum VoiceCatalog {
         switch service {
         case .ming: return ming(for: language)
         case .cloud(let label, let voices):
-            return voices.map { VoiceOption(id: "cloud:\($0.id)", name: $0.id, tags: [$0.gender, label].filter { !$0.isEmpty },
-                                            kind: .cloud($0.id)) }
+            let k = key(for: language)
+            let prefixMap: [String: [String]] = [
+                "it": ["if_", "im_"], "en": ["af_", "am_", "bf_", "bm_"], "es": ["ef_", "em_"],
+                "fr": ["ff_"], "ja": ["jf_", "jm_"], "pt": ["pf_", "pm_"], "zh": ["zf_", "zm_"],
+            ]
+            let isKokoro = voices.contains { $0.id.hasPrefix("if_") || $0.id.hasPrefix("af_") }
+            let filtered: [CloudVoice]
+            if isKokoro {
+                let prefixes = prefixMap[k] ?? ["af_", "am_"]
+                let matched = voices.filter { v in prefixes.contains { v.id.hasPrefix($0) } }
+                filtered = matched.isEmpty ? voices.filter { $0.id.hasPrefix("af_") || $0.id.hasPrefix("am_") } : matched
+            } else {
+                filtered = voices
+            }
+            return filtered.map {
+                let pretty = isKokoro ? ($0.id.split(separator: "_").last.map { $0.capitalized } ?? $0.id) : $0.id
+                return VoiceOption(id: "cloud:\($0.id)", name: pretty, tags: [$0.gender, isKokoro ? "Kokoro" : label].filter { !$0.isEmpty },
+                                   kind: .cloud($0.id))
+            }
         case .none: return []
         }
     }

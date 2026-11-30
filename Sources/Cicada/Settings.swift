@@ -142,7 +142,7 @@ final class AppSettings: ObservableObject {
             let models = KatydidSidecar.profileModels(localProfile)
             let base = KatydidSidecar.baseURL(port: sidecarPort)
             return AIConfig(provider: p, base: base, textModel: aiModels[p.id.rawValue] ?? models.llm,
-                            voiceModel: nil, voiceBase: nil, hearModel: models.stt, hearBase: base)
+                            voiceModel: p.voiceModels.first?.id, voiceBase: base, hearModel: models.stt, hearBase: base)
         case .ling:
             return AIConfig(provider: p, base: p.base, textModel: aiModel, voiceModel: p.voiceModels.first?.id, voiceBase: p.base)
         case .custom:
