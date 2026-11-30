@@ -37,9 +37,9 @@ enum CicadaLogo {
     static func drawBubbles(_ c: CGContext, color: CGColor, arrowColor: CGColor) {
         c.setFillColor(color)
         c.addPath(CGPath(roundedRect: CGRect(x: 37.5, y: 42.8, width: 13, height: 8.8), cornerWidth: 2.2, cornerHeight: 2.2, transform: nil))
-        c.move(to: CGPoint(x: 43, y: 51.6)); c.addLine(to: CGPoint(x: 39.3, y: 54.6)); c.addLine(to: CGPoint(x: 39.3, y: 51.6)); c.closeSubpath()
+        c.move(to: CGPoint(x: 43, y: 51.6)); c.addLine(to: CGPoint(x: 39.3, y: 54.6)); c.addLine(to: CGPoint(x: 39.3, y: 51.6)); c.closePath()
         c.addPath(CGPath(roundedRect: CGRect(x: 44, y: 49.4, width: 13, height: 8.8), cornerWidth: 2.2, cornerHeight: 2.2, transform: nil))
-        c.move(to: CGPoint(x: 50.7, y: 58.2)); c.addLine(to: CGPoint(x: 54.4, y: 61.2)); c.addLine(to: CGPoint(x: 54.4, y: 58.2)); c.closeSubpath()
+        c.move(to: CGPoint(x: 50.7, y: 58.2)); c.addLine(to: CGPoint(x: 54.4, y: 61.2)); c.addLine(to: CGPoint(x: 54.4, y: 58.2)); c.closePath()
         c.fillPath()
         c.setStrokeColor(arrowColor); c.setLineWidth(1.8); c.setLineCap(.round); c.setLineJoin(.round)
         c.move(to: CGPoint(x: 47.8, y: 47.2)); c.addLine(to: CGPoint(x: 42.2, y: 47.2))
