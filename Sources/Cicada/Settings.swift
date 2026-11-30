@@ -135,6 +135,12 @@ final class AppSettings: ObservableObject {
 
     var provider: AIProvider { AIProvider.named(aiProvider) }
 
+    var googleOff: Bool { Self.googleOff(provider: provider.id, customOnly: aiCustomOnly, localOnly: aiLocalOnly) }
+
+    nonisolated static func googleOff(provider: AIProvider.Kind, customOnly: Bool, localOnly: Bool) -> Bool {
+        (provider == .custom && customOnly) || (provider == .local && localOnly)
+    }
+
     var aiConfig: AIConfig {
         let p = provider
         switch p.id {

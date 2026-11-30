@@ -22,6 +22,9 @@ def profile_models(profile: str | None) -> tuple[str, str]:
     return ("whisper-large-v3-turbo-q5_0", "qwen3.5-4b-q4_k_m")
 
 
+_DIRECT = urllib.request.build_opener(urllib.request.ProxyHandler({}))
+
+
 class SidecarClient:
     def __init__(self, port: int = DEFAULT_PORT):
         self.port = port or DEFAULT_PORT
@@ -32,14 +35,14 @@ class SidecarClient:
 
     def ping(self, timeout: float = 1.5) -> bool:
         try:
-            with urllib.request.urlopen(self._url("/v1/katydid/health"), timeout=timeout) as r:
+            with _DIRECT.open(self._url("/v1/katydid/health"), timeout=timeout) as r:
                 return r.status == 200
         except (OSError, urllib.error.URLError):
             return False
 
     def status(self, timeout: float = 3.0) -> dict | None:
         try:
-            with urllib.request.urlopen(self._url("/v1/katydid/status"), timeout=timeout) as r:
+            with _DIRECT.open(self._url("/v1/katydid/status"), timeout=timeout) as r:
                 return json.loads(r.read().decode("utf-8"))
         except (OSError, urllib.error.URLError, ValueError):
             return None
@@ -48,7 +51,7 @@ class SidecarClient:
         data = json.dumps(payload).encode("utf-8")
         req = urllib.request.Request(self._url(path), data=data, headers={"Content-Type": "application/json"}, method="POST")
         try:
-            with urllib.request.urlopen(req, timeout=timeout) as r:
+            with _DIRECT.open(req, timeout=timeout) as r:
                 return json.loads(r.read().decode("utf-8"))
         except (OSError, urllib.error.URLError, ValueError):
             return None
@@ -79,7 +82,7 @@ class SidecarClient:
 
     def download_progress(self, timeout: float = 3.0) -> dict | None:
         try:
-            with urllib.request.urlopen(self._url("/v1/katydid/download/progress"), timeout=timeout) as r:
+            with _DIRECT.open(self._url("/v1/katydid/download/progress"), timeout=timeout) as r:
                 return json.loads(r.read().decode("utf-8"))
         except (OSError, urllib.error.URLError, ValueError):
             return None

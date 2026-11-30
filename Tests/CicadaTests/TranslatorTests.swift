@@ -101,6 +101,13 @@ import Testing
 }
 
 @MainActor @Suite struct GoogleOffTests {
+    @Test func theLocalServiceKeepsGoogleOffUnlessTheUserAllowsIt() {
+        #expect(AppSettings.googleOff(provider: .local, customOnly: false, localOnly: true))
+        #expect(!AppSettings.googleOff(provider: .local, customOnly: true, localOnly: false))
+        #expect(AppSettings.googleOff(provider: .custom, customOnly: true, localOnly: false))
+        #expect(!AppSettings.googleOff(provider: .ling, customOnly: true, localOnly: true))
+    }
+
     @Test func partialLinesShowTheOriginalWithoutAskingGoogle() async {
         let t = TranslationService(ling: LingClient())
         t.googleOff = true
