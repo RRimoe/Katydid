@@ -12,14 +12,14 @@ def table(path):
     return dict(re.findall(r'^"((?:[^"\\]|\\.)*)"\s*=\s*"((?:[^"\\]|\\.)*)";', path.read_text(encoding="utf-8"), re.M))
 missing_any = False
 for lang in ["en", "ja", "ko", "it"]:
-    have = table(root / f"Resources/{lang}.lproj/Localizable.strings") | table(win / f"src/Cicada/Strings/{lang}.lproj/Windows.strings")
+    have = table(root / f"Resources/{lang}.lproj/Localizable.strings") | table(win / f"src/Katydid/Strings/{lang}.lproj/Windows.strings")
     missing = [k for k in keys if k not in have]
     if missing:
         missing_any = True
         print(f"{lang}: {len(missing)} missing")
         for k in missing: print(f"  {k}")
         if "--write" in sys.argv:
-            out = win / f"src/Cicada/Strings/{lang}.lproj/Windows.strings"
+            out = win / f"src/Katydid/Strings/{lang}.lproj/Windows.strings"
             out.parent.mkdir(parents=True, exist_ok=True)
             with out.open("a", encoding="utf-8") as f:
                 for k in missing: f.write(f'"{k}" = "{k}"; /* TODO */\n')

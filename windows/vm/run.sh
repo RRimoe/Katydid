@@ -1,7 +1,7 @@
 #!/bin/bash
 set -euo pipefail
 here="$(cd "$(dirname "$0")" && pwd)"
-VM="${VM:-$HOME/VMs/cicada-win11}"
+VM="${VM:-$HOME/VMs/katydid-win11}"
 cd "$VM"
 share=/opt/homebrew/share/qemu
 
@@ -21,10 +21,10 @@ if [ ! -f disk.qcow2 ]; then
 fi
 
 qemu-system-aarch64 \
-  -name cicada-win11 -machine virt,highmem=on -accel hvf -cpu host -smp 4 -m 8G -device qemu-xhci \
+  -name katydid-win11 -machine virt,highmem=on -accel hvf -cpu host -smp 4 -m 8G -device qemu-xhci \
   -drive if=pflash,format=raw,readonly=on,file="$share/edk2-aarch64-code.fd" \
   -drive if=pflash,format=raw,file=vars.fd \
-  -device nvme,drive=hd,serial=cicada,bootindex=1 -drive file=disk.qcow2,if=none,id=hd,discard=unmap \
+  -device nvme,drive=hd,serial=katydid,bootindex=1 -drive file=disk.qcow2,if=none,id=hd,discard=unmap \
   ${install[@]+"${install[@]}"} \
   ${virtio[@]+"${virtio[@]}"} \
   -device virtio-gpu-pci -device usb-kbd -device usb-tablet \
