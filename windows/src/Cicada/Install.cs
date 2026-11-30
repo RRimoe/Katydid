@@ -8,14 +8,15 @@ namespace Cicada.App;
 static class Install
 {
     public static string Folder => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Programs", "Cicada");
-    public static string Exe => Path.Combine(Folder, "Cicada.exe");
+    public static string Exe => Path.Combine(Folder, "Katydid.exe");
+    static string LegacyExe => Path.Combine(Folder, "Cicada.exe");
     public static string SidecarExe => Path.Combine(Folder, "katydid-sidecar.exe");
     const string UninstallKey = @"Software\Microsoft\Windows\CurrentVersion\Uninstall\Cicada";
     public const string Mutex = "com.wquguru.cicada";
 
     public static string? InstalledVersion()
     {
-        if (!File.Exists(Exe)) return null;
+        if (!File.Exists(Exe) && !File.Exists(LegacyExe)) return null;
         try { using var k = Registry.CurrentUser.OpenSubKey(UninstallKey); return k?.GetValue("DisplayVersion") as string ?? "0"; }
         catch { return "0"; }
     }
@@ -68,6 +69,7 @@ static class Install
             catch (IOException) when (i < 20) { Thread.Sleep(250); }
             catch (UnauthorizedAccessException) when (i < 20) { Thread.Sleep(250); }
         }
+        try { File.Delete(LegacyExe); } catch (Exception e) { Log.Debug($"setup: old exe not removed {e.GetType().Name}"); }
         var siblingSidecar = Path.Combine(Path.GetDirectoryName(self) ?? "", "katydid-sidecar.exe");
         if (File.Exists(siblingSidecar) && !SetupPlan.Same(siblingSidecar, SidecarExe))
         {
@@ -151,7 +153,7 @@ static class Install
         k.SetValue("InstallLocation", Folder);
         k.SetValue("UninstallString", $"\"{Exe}\" --uninstall");
         k.SetValue("QuietUninstallString", $"\"{Exe}\" --uninstall");
-        k.SetValue("URLInfoAbout", "https://cicada.indaloop.app");
+        k.SetValue("URLInfoAbout", "https://github.com/RRimoe/Katydid");
         k.SetValue("InstallDate", DateTime.Now.ToString("yyyyMMdd"));
         k.SetValue("EstimatedSize", (int)(new FileInfo(Exe).Length / 1024), RegistryValueKind.DWord);
         k.SetValue("NoModify", 1, RegistryValueKind.DWord);
