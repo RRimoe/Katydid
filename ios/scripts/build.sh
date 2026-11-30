@@ -60,6 +60,7 @@ xcrun actool "$WORK/Assets.xcassets" --compile "$APP" --platform "$SDK" --minimu
 for d in Resources/*.lproj; do
   mkdir -p "$APP/$(basename "$d")"
   cp "$d/Localizable.strings" "$APP/$(basename "$d")/" 2>/dev/null || true
+  cp "$d/Localizable.stringsdict" "$APP/$(basename "$d")/" 2>/dev/null || true
 done
 cp -R "$APP/zh-Hans.lproj" "$APP/zh-Hant.lproj"
 cp Resources/sample/sample.m4a "$APP/"

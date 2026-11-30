@@ -47,8 +47,8 @@ static class Tests
         Equal(SetupPlan.Step.Upgrade, SetupPlan.Decide(false, download, home, "1.3.9", "1.4.0"), "older installed: upgrade");
         Equal(SetupPlan.Step.Open, SetupPlan.Decide(false, download, home, "1.4.0", "1.4.0"), "same version: open it");
         Equal(SetupPlan.Step.Open, SetupPlan.Decide(false, download, home, "1.10.0", "1.9.0"), "never downgrade");
-        Equal("知了", SetupPlan.ShortcutName("zh-Hans"), "Chinese shortcut");
-        Equal("Cicada", SetupPlan.ShortcutName("ja"), "other languages");
+        Equal("Katydid", SetupPlan.ShortcutName("zh-Hans"), "Chinese shortcut");
+        Equal("Katydid", SetupPlan.ShortcutName("ja"), "other languages");
     }
 
     public static void StringsLoadFromAReader()
@@ -1084,6 +1084,17 @@ static class Tests
             Equal("Live notes", Strings.L("实时纪要"), "plain strings still load");
             Strings.Load(res, "ja");
             Equal("1文", Strings.LF("%lld 句", 1), "no stringsdict: the .strings value");
+            Strings.Load(res, "it-IT");
+            Equal("it", Strings.Language, "Italian language code");
+            Equal("it-IT", Strings.Culture.Name, "Italian culture");
+            Equal("Note in diretta", Strings.L("实时纪要"), "Italian string loads");
+            Equal("1 riga", Strings.LF("%lld 句", 1), "Italian one");
+            Equal("2 righe", Strings.LF("%lld 句", 2), "Italian other");
+            Equal("12:00 · 1 riga", Strings.LF("%@ · %lld 句", "12:00", 1), "Italian positional plural");
+            Check(Languages.Sources.Any(l => l.Code == "it" && l.Name == "Italiano"), "Italian in Sources");
+            Check(Languages.Targets.Any(l => l.Code == "it" && l.Name == "Italiano"), "Italian in Targets");
+            Check(VoiceCatalog.Sample("it").Contains("Grazie"), "Italian voice sample");
+            Check(VoiceCloneCheck.Passage("it").Contains("Ciao a tutti"), "Italian voice clone passage");
             var p = Strings.ParsePlurals("<?xml version=\"1.0\"?>\n<!DOCTYPE plist>\n<plist version=\"1.0\"><dict><key>a &amp; b</key><dict>" +
                 "<key>NSStringLocalizedFormatKey</key><string>%#@x@ &lt;</string><key>x</key><dict><key>one</key><string>%lld y</string>" +
                 "<key>other</key><string>%lld ys</string></dict></dict></dict></plist>");

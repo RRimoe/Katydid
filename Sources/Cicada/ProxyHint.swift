@@ -49,7 +49,7 @@ enum ProxyProbe {
 
     static var helpURL: URL {
         let lang = Bundle.main.preferredLocalizations.first ?? "zh"
-        let prefix = ["en", "ja", "ko"].first { lang.hasPrefix($0) }.map { "/\($0)" } ?? ""
+        let prefix = ["en", "ja", "ko"].first { lang.hasPrefix($0) }.map { "/\($0)" } ?? (lang.hasPrefix("zh") ? "" : "/en")
         return URL(string: "https://cicada.indaloop.app\(prefix)/start/#proxy")!
     }
 }

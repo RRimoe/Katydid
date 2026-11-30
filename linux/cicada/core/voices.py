@@ -60,4 +60,5 @@ def sample(code: str) -> str:
         "fr": "Merci à tous. Regardons ensemble le calendrier de lancement.",
         "de": "Danke an alle. Schauen wir uns den Zeitplan für den Start an.",
         "pt": "Obrigado a todos. Vamos ver o cronograma de lançamento.",
+        "it": "Grazie a tutti. Vediamo insieme la scaletta di lancio.",
     }.get(key(code), "Thanks everyone. Let's look at the launch timeline and decide who owns the microphone tests.")

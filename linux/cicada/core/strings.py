@@ -11,7 +11,7 @@ language = "zh-Hans"
 def load(ui: str, folders: list) -> None:
     global _table, _plurals, language
     head = ui.replace("_", "-").split("-")[0]
-    language = head if head in ("en", "ja", "ko") else "zh-Hans"
+    language = head if head in ("en", "ja", "ko", "it") else "zh-Hans"
     t: dict = {}
     for folder in folders:
         for name in ("Localizable.strings", "Linux.strings"):
@@ -34,7 +34,7 @@ def parse_plurals(data: bytes) -> dict:
 
 
 def _category(n) -> str:
-    return "one" if language == "en" and isinstance(n, (int, float)) and n == 1 else "other"
+    return "one" if language in ("en", "it") and isinstance(n, (int, float)) and n == 1 else "other"
 
 
 def L(key: str) -> str:

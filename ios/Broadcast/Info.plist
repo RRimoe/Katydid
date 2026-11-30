@@ -5,7 +5,7 @@
 	<key>CFBundleDevelopmentRegion</key>
 	<string>en</string>
 	<key>CFBundleDisplayName</key>
-	<string>Cicada</string>
+	<string>Katydid</string>
 	<key>CFBundleExecutable</key>
 	<string>CicadaBroadcast</string>
 	<key>CFBundleIdentifier</key>

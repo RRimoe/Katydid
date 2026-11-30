@@ -19,7 +19,7 @@ def table(path):
 
 
 missing_any = False
-for lang in ["en", "ja", "ko"]:
+for lang in ["en", "ja", "ko", "it"]:
     mine = here / f"strings/{lang}.lproj/Linux.strings"
     have = {**table(root / f"Resources/{lang}.lproj/Localizable.strings"), **table(mine)}
     missing = [k for k in keys if k not in have]

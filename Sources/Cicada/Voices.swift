@@ -28,7 +28,7 @@ enum VoiceCatalog {
 
     static let languages: [(key: String, title: String)] = [
         ("en", "English"), ("zh", "中文"), ("ja", "日本語"), ("ko", "한국어"),
-        ("es", "Español"), ("fr", "Français"), ("de", "Deutsch"), ("pt", "Português"),
+        ("es", "Español"), ("fr", "Français"), ("de", "Deutsch"), ("pt", "Português"), ("it", "Italiano"),
     ]
 
     static func key(for code: String) -> String {
@@ -103,6 +103,7 @@ enum VoiceCatalog {
         case "fr": "Merci à tous. Regardons ensemble le calendrier de lancement."
         case "de": "Danke an alle. Schauen wir uns den Zeitplan für den Start an."
         case "pt": "Obrigado a todos. Vamos ver o cronograma de lançamento."
+        case "it": "Grazie a tutti. Vediamo insieme la scaletta di lancio."
         default: "Thanks everyone. Let's look at the launch timeline and decide who owns the microphone tests."
         }
     }
@@ -271,6 +272,7 @@ enum VoiceReference {
         switch VoiceCatalog.key(for: locale) {
         case "zh": "大家好，我是这次会议的主持人。今天我们主要讨论新产品的上线计划，包括时间安排、测试范围和市场推广。请大家先看一下屏幕上的议程。"
         case "ja": "皆さん、こんにちは。今日の会議では、新製品の発売計画について話し合います。スケジュール、テストの範囲、そしてマーケティングについて順番に確認しましょう。"
+        case "it": "Ciao a tutti, grazie di essere qui. Oggi vediamo il piano di lancio del nuovo prodotto: la scaletta, cosa resta da testare e come presentarlo. Partiamo dall'ordine del giorno sullo schermo."
         default: "Hello everyone, thanks for joining. Today we'll walk through the launch plan for the new product: the schedule, what we still need to test, and how we'll tell people about it. Let's start with the agenda on the screen."
         }
     }

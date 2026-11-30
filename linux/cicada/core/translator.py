@@ -338,6 +338,7 @@ _ZH_REMARK = ("请提供", "似乎", "看起来", "无法", "乱码", "没有附
 _INSTRUCTION_ECHOES = frozenset((
     "翻译", "翻譯", "translate", "翻訳", "翻訳して", "翻訳する", "翻訳してください", "번역", "번역해", "번역하세요", "번역해주세요",
     "traducir", "traduce", "traduzca", "traduire", "traduisez", "traduis", "übersetzen", "übersetze", "traduzir", "traduza",
+    "traduci", "tradurre", "traduca",
 ))
 
 

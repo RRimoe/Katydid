@@ -285,6 +285,7 @@ public sealed class Translator(LingClient ling, HttpMessageHandler? google = nul
     static readonly HashSet<string> InstructionEchoes = [
         "翻译", "翻譯", "translate", "翻訳", "翻訳して", "翻訳する", "翻訳してください", "번역", "번역해", "번역하세요", "번역해주세요",
         "traducir", "traduce", "traduzca", "traduire", "traduisez", "traduis", "übersetzen", "übersetze", "traduzir", "traduza",
+        "traduci", "tradurre", "traduca",
     ];
 
     public static string? CleanTranslation(string reply, string target)

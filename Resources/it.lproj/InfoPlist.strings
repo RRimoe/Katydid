@@ -1,0 +1,11 @@
+CFBundleName = "Katydid";
+CFBundleDisplayName = "Katydid";
+NSAudioCaptureUsageDescription = "Katydid acquisisce l'audio riprodotto dal Mac per creare sottotitoli in diretta.";
+NSMicrophoneUsageDescription = "Mentre tieni premuto il tasto per parlare, Katydid usa il microfono per tradurre ciò che dici nella lingua dell'interlocutore. Quando ascolta una riunione in sala, il microfono rileva le persone presenti.";
+NSSpeechRecognitionUsageDescription = "Katydid usa il riconoscimento vocale per trasformare l'audio in testo.";
+NSLocalNetworkUsageDescription = "Solo per raggiungere il server AI configurato sulla tua rete locale. Katydid non cerca né si connette ad altri dispositivi.";
+NSDocumentsFolderUsageDescription = "Per salvare note e trascrizione di ogni riunione nella cartella scelta.";
+NSDesktopFolderUsageDescription = "Per salvare note e trascrizione di ogni riunione nella cartella scelta.";
+NSDownloadsFolderUsageDescription = "Per salvare note e trascrizione di ogni riunione nella cartella scelta.";
+NSRemovableVolumesUsageDescription = "Per salvare note e trascrizione di ogni riunione nella cartella scelta.";
+NSNetworkVolumesUsageDescription = "Per salvare note e trascrizione di ogni riunione nella cartella scelta.";

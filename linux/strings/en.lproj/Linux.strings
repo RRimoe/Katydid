@@ -41,29 +41,29 @@
 "已删除“%@”" = "Deleted \"%@\"";
 "更换…" = "Change…";
 "获取 Ling key" = "Get Ling key";
-"重启知了后生效" = "Takes effect after restarting Cicada";
-"Linux 下共享屏幕时对方能看到纪要窗。共享前点它右上角的 × 隐藏，知了会继续听。" = "On Linux, the notes window is visible when sharing your screen. Click × at its top right to hide it before sharing; Cicada will keep listening.";
+"重启知了后生效" = "Takes effect after restarting Katydid";
+"Linux 下共享屏幕时对方能看到纪要窗。共享前点它右上角的 × 隐藏，知了会继续听。" = "On Linux, the notes window is visible when sharing your screen. Click × at its top right to hide it before sharing; Katydid will keep listening.";
 "正在听时" = "While listening";
 "悬浮窗" = "Floating window";
 "登录后在顶栏待命" = "Stand by in top bar after login";
 "打开记录文件夹" = "Open meetings folder";
 "打开会议记录" = "Open meetings";
 "没能开始听" = "Couldn't start listening";
-"知了 · 系统声音" = "Cicada · System audio";
+"知了 · 系统声音" = "Katydid · System audio";
 "开始 / 结束听的快捷键" = "Start / stop listening shortcut";
 "在系统的键盘设置里，把命令 %@ 绑到一个按键" = "In your system keyboard settings, bind the command %@ to a key";
 "添加" = "Add";
 "在任何窗口里都能用" = "Works from any window";
 /* 同声传译 */
-"没能建好知了麦克风" = "Couldn't set up the Cicada microphone";
+"没能建好知了麦克风" = "Couldn't set up the Katydid microphone";
 "停止说" = "Stop speaking";
 "开始说" = "Start speaking";
-"知了 · 给会议的声音" = "Cicada · Voice for the meeting";
-"知了 麦克风" = "Cicada Microphone";
+"知了 · 给会议的声音" = "Katydid · Voice for the meeting";
+"知了 麦克风" = "Katydid Microphone";
 "开始 / 停止说的快捷键" = "Start / stop speaking shortcut";
-"你说的话翻译后，用“知了 麦克风”传给线上的人" = "What you say is translated and sent to people online through “Cicada Microphone”";
+"你说的话翻译后，用“知了 麦克风”传给线上的人" = "What you say is translated and sent to people online through “Katydid Microphone”";
 "和字幕一样（%@）" = "Same as subtitles (%@)";
-"在会议软件里把麦克风选成“知了 麦克风”（或“默认”），并戴上耳机：外放时对方的声音会被当成你说的。" = "In your meeting app, choose “Cicada Microphone” (or “Default”) as the microphone, and wear headphones: on speakers, their voice is taken for yours.";
+"在会议软件里把麦克风选成“知了 麦克风”（或“默认”），并戴上耳机：外放时对方的声音会被当成你说的。" = "In your meeting app, choose “Katydid Microphone” (or “Default”) as the microphone, and wear headphones: on speakers, their voice is taken for yours.";
 "这种语言还没有可用的声音" = "No voice is available for this language yet";
 "对方在说话时说的，没有说出去" = "Said while they were talking, so not sent";
 "你说：%@" = "You said: %@";
@@ -76,24 +76,24 @@
 /* Onboarding and 结束会议 (canvas 知了 Linux · 补齐 Mac); the last two override the Mac's, which say Mac. */
 "接上 Ling" = "Connect Ling";
 "点一下“开始说”或按快捷键说%@，线上的人听到翻译后的语音。" = "Click “Start speaking” or press the shortcut and speak %@; people online hear it translated.";
-"约 1 分钟，会建一个“知了 麦克风”，不用装驱动" = "About a minute; adds a “Cicada Microphone”, no driver to install";
+"约 1 分钟，会建一个“知了 麦克风”，不用装驱动" = "About a minute; adds a “Katydid Microphone”, no driver to install";
 "已建好" = "Ready";
 "已添加" = "Added";
 "在系统的键盘设置里绑定" = "Bind it in the system keyboard settings";
 "添加这个快捷键" = "Add this shortcut";
 "译文从这里传给会议软件，不用安装驱动" = "The translation reaches your meeting app through it; no driver needed";
-"好了，知了在顶栏" = "All set. Cicada lives in the top bar";
+"好了，知了在顶栏" = "All set. Katydid lives in the top bar";
 "好了，可以开始了" = "All set";
 "接下来会打开会议记录窗口；开会时在这里点“开始听”。" = "Your meetings window opens next; click “Start listening” there in a meeting.";
 "开会时点“开始听”" = "Click “Start listening” in a meeting";
 "按 %@ 说话" = "Press %@ to speak";
 "点纪要窗的麦克风说话" = "Click the mic in the notes window to speak";
-"顶栏没有知了的图标？装上 AppIndicator 扩展，就能从顶栏打开知了。" = "No Cicada icon in the top bar? Install the AppIndicator extension to open Cicada from there.";
+"顶栏没有知了的图标？装上 AppIndicator 扩展，就能从顶栏打开知了。" = "No Katydid icon in the top bar? Install the AppIndicator extension to open Katydid from there.";
 "活动" = "Activities";
-"让知了听到电脑里的声音" = "Let Cicada hear your computer";
+"让知了听到电脑里的声音" = "Let Katydid hear your computer";
 "同声传译的声音" = "Interpreting voice";
 "连不上 Ling，检查网络或代理" = "Can't reach Ling; check your network or proxy";
-"请先用 install.sh 安装知了" = "Install Cicada with install.sh first";
+"请先用 install.sh 安装知了" = "Install Katydid with install.sh first";
 "已更新到 %@" = "Updated to %@";
 "安装没有完成" = "The install didn’t finish";
 "没能更新到 %@，还是原来的版本" = "Couldn’t update to %@; still on the previous version";
@@ -101,7 +101,7 @@
 "会议结束后安装" = "installs when the meeting ends";
 
 /* First run: 还差几步, the test sound, the two sounds */
-"知了还在顶栏" = "Cicada is still in the top bar";
+"知了还在顶栏" = "Katydid is still in the top bar";
 "从右上角的知了图标打开会议记录，或开始听。" = "Open records or start listening from the icon at the top right.";
 "会议里对方说的话从电脑放出来，字幕和纪要都从这里来。不用麦克风，也不用授权。" = "What others say in a meeting plays from the computer; the subtitles and notes come from there. No microphone and no permission needed.";
 "电脑播放的声音" = "What your computer plays";
@@ -112,18 +112,18 @@
 "这一步" = "This step";
 "会议软件" = "Meeting app";
 "扬声器" = "Speakers";
-"知了：字幕和纪要" = "Cicada: subtitles and notes";
+"知了：字幕和纪要" = "Katydid: subtitles and notes";
 "你的声音 · 麦克风" = "Your voice · microphone";
 "第 4 步再用" = "Used in step 4";
 "线上的人听到译文" = "People online hear the translation";
 "%@ · 只听声音，不录屏幕画面" = "%@ · Sound only, never the screen";
-"测试声音放了，但知了没听到" = "The test sound played, but Cicada didn't hear it";
+"测试声音放了，但知了没听到" = "The test sound played, but Katydid didn't hear it";
 "看看声音是不是从别的设备出来（比如 HDMI 显示器），或被静音了。" = "Check whether the sound is going to another device (an HDMI monitor, say) or is muted.";
 "打开声音设置" = "Open Sound Settings";
 "还差 %@ 步" = "%@ to go";
 "继续设置" = "Continue setup";
 "还差 %@ 步就能用" = "Almost ready: %@ to go";
-"知了把电脑里放出来的会议声音变成字幕和纪要。" = "Cicada turns the meeting audio your computer plays into subtitles and notes.";
+"知了把电脑里放出来的会议声音变成字幕和纪要。" = "Katydid turns the meeting audio your computer plays into subtitles and notes.";
 "按 %@ 说话，线上的人听到翻译后的声音" = "Press %@ to speak; people online hear you translated";
 "点纪要窗的麦克风说话，线上的人听到翻译后的声音" = "Click the mic in the notes window to speak; people online hear you translated";
 "只存在这台电脑上（只有你的账户能读）" = "Kept only on this computer (only your account can read it)";
@@ -134,7 +134,7 @@
 "一段 9 秒的英文会议，字幕和纪要一句句出来" = "A 9-second English meeting, with subtitles and notes as they come";
 "可选" = "Optional";
 "以后再说" = "Not now";
-"关掉窗口后，知了在顶栏右上角" = "After you close this, Cicada stays in the top bar";
+"关掉窗口后，知了在顶栏右上角" = "After you close this, Katydid stays in the top bar";
 
 /* AI 服务: other services than Ling */
 "连不上 %@" = "Can't connect to %@";
@@ -176,15 +176,15 @@
 "%lld 天前开会时用过" = "used in a meeting %lld days ago";
 "文字 %@ 秒" = "text %@ s";
 "听 %@ 秒" = "hearing %@ s";
-"知了 · 会议室" = "Cicada · Room";
+"知了 · 会议室" = "Katydid · Room";
 "正在用麦克风听会议室，有人说话后约 3 秒出字幕" = "Listening to the room through the microphone. Subtitles appear about 3 s after someone speaks";
 "戴着蓝牙耳机时，自动用电脑自带的麦克风" = "With a Bluetooth headset on, Auto uses the computer's own mic";
-"知了 · 防回声" = "Cicada · Echo Cancellation";
+"知了 · 防回声" = "Katydid · Echo Cancellation";
 "电脑和会议室" = "Computer + Room";
 "电脑里放出来的" = "Played by the computer";
 /* The proxy hint for GNOME's proxy (proxy.py). */
 "代理 %@ 没有回应。打开代理软件，或在 设置 › 网络 › 网络代理 里改正。" = "The proxy %@ doesn’t answer. Open your proxy app, or fix it in Settings › Network › Network Proxy.";
-"系统代理设成了“自动”，知了用不了。在 设置 › 网络 › 网络代理 里改成“手动”。" = "The system proxy is set to Automatic, which Cicada can’t use. Set it to Manual in Settings › Network › Network Proxy.";
+"系统代理设成了“自动”，知了用不了。在 设置 › 网络 › 网络代理 里改成“手动”。" = "The system proxy is set to Automatic, which Katydid can’t use. Set it to Manual in Settings › Network › Network Proxy.";
 /* An update that failed and couldn't open the browser either (updater.py): the address to open. */
 "没能自动更新：%@。请在浏览器里打开 %@ 下载" = "Couldn’t update automatically: %@. Open %@ in a browser to download it";
 /* The Mac's 改用%@重新整理 with spaces around the language (notes_window.py); same translations. */

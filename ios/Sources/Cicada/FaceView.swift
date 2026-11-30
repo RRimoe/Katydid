@@ -153,7 +153,7 @@ private struct FaceHalf: View {
         let folder = switch code {
         case "zh-CN": "zh-Hans"
         case "zh-TW": "zh-Hant"
-        case "ja", "ko", "en": code
+        case "ja", "ko", "en", "it": code
         default: "en"
         }
         return Bundle.main.path(forResource: folder, ofType: "lproj").flatMap(Bundle.init(path:)) ?? .main

@@ -107,7 +107,7 @@ object AiCheckViews {
     fun topUp(p: cicada.Provider) = if (p.id == "openrouter") "https://openrouter.ai/settings/credits" else p.site ?: "https://zenmux.ai"
 
     fun helpUrl(): String {
-        val prefix = when (Strings.language) { "en" -> "/en"; "ja" -> "/ja"; "ko" -> "/ko"; else -> "" }
+        val prefix = when (Strings.language) { "en" -> "/en"; "ja" -> "/ja"; "ko" -> "/ko"; "zh-Hans" -> ""; else -> "/en" }
         return "https://cicada.indaloop.app$prefix/start/#proxy"
     }
 

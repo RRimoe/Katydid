@@ -1,17 +1,10 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- The mark in one colour for Android 13+ themed icons (the system tints it): antennae, eye rings and
-     pupils, and the tilted card with its two lines cut out, lowered a little so it clears the eyes. -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     android:width="108dp" android:height="108dp" android:viewportWidth="108" android:viewportHeight="108">
     <group android:translateX="18" android:translateY="18" android:scaleX="0.72" android:scaleY="0.72">
-        <path android:strokeColor="#FF000000" android:strokeWidth="5.5" android:strokeLineCap="round"
-            android:pathData="M21,42Q26,17 44,27M78,39Q73,14 55,25" />
-        <path android:strokeColor="#FF000000" android:strokeWidth="5"
-            android:pathData="M23.5,51a12.5,12.5 0 1,1 25,0a12.5,12.5 0 1,1 -25,0zM50.5,49a12.5,12.5 0 1,1 25,0a12.5,12.5 0 1,1 -25,0z" />
-        <path android:fillColor="#FF000000" android:pathData="M33.3,53.2a4.7,4.7 0 1,1 9.4,0a4.7,4.7 0 1,1 -9.4,0zM60.3,51.2a4.7,4.7 0 1,1 9.4,0a4.7,4.7 0 1,1 -9.4,0z" />
-        <group android:rotation="-5" android:pivotX="50" android:pivotY="70">
-            <path android:fillColor="#FF000000" android:fillType="evenOdd"
-                android:pathData="M21,66H101A12,12 0 0,1 113,78V104A12,12 0 0,1 101,116H21A12,12 0 0,1 9,104V78A12,12 0 0,1 21,66ZM22,75.3H72A2.7,2.7 0 0,1 72,80.7H22A2.7,2.7 0 0,1 22,75.3ZM22,86.3H49A2.7,2.7 0 0,1 49,91.7H22A2.7,2.7 0 0,1 22,86.3Z" />
-        </group>
+        <path android:fillColor="#FF000000"
+            android:pathData="M34,21H46V40L62,21H74L57,44H65L55,55L74,78H61L49,60L33,80L42,59H34Z" />
+        <path android:strokeColor="#FF000000" android:strokeWidth="2.4" android:strokeLineCap="round"
+            android:pathData="M13,48V52M17,44.5V55.5M21,40.5V59.5M25,36.5V63.5M29.5,34.5V65.5M67.5,44.5V55.5M71.5,40V60M75.5,35V65M79.5,42V58M83.5,38.5V61.5M87.5,45V55" />
     </group>
 </vector>

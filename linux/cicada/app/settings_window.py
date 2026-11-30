@@ -64,7 +64,7 @@ def set_autostart(on: bool, launcher: str) -> None:
         return
     os.makedirs(os.path.dirname(path), exist_ok=True)
     with open(path, "w", encoding="utf-8") as f:
-        f.write("[Desktop Entry]\nType=Application\nName=Cicada\nName[zh_CN]=知了\n"
+        f.write("[Desktop Entry]\nType=Application\nName=Katydid\nName[it]=Katydid\nName[zh_CN]=Katydid\n"
                 "Exec=%s%s --background\nIcon=cicada\nTerminal=false\nNoDisplay=true\nX-GNOME-Autostart-enabled=true\n"
                 % (launcher, " --dev" if Paths.dev else ""))
 
@@ -84,7 +84,7 @@ PREVIEW = {
     "en": "This is the voice the room will hear.", "zh": "这是对方会听到的声音。",
     "ja": "これは相手に聞こえる声です。", "ko": "상대방에게 들리는 목소리입니다.",
     "es": "Esta es la voz que oirán los demás.", "fr": "Voici la voix que les autres entendront.",
-    "de": "So klingt die Stimme, die die anderen hören.",
+    "de": "So klingt die Stimme, die die anderen hören.", "it": "Questa è la voce che sentiranno gli altri.",
 }
 SHORTCUTS = {"toggle": ("cicada", "<Super><Shift>c", "Super + Shift + C"),
              "speak": ("cicada-speak", "<Super><Shift>s", "Super + Shift + S")}
@@ -117,7 +117,7 @@ def set_gnome_shortcut(which: str, command: str) -> None:
     if _custom_path(which) not in paths:
         keys.set_strv("custom-keybindings", paths + [_custom_path(which)])
     one = Gio.Settings.new_with_path(CUSTOM, _custom_path(which))
-    one.set_string("name", "Cicada" if which == "toggle" else "Cicada · 同声传译")
+    one.set_string("name", "Katydid" if which == "toggle" else "Katydid · Interpretariato")
     one.set_string("command", command)
     one.set_string("binding", SHORTCUTS[which][1])
 
@@ -169,7 +169,7 @@ class SettingsWindow(Gtk.Window):
                          ("source", LF("会议原文 · %@", names.get(heard, heard)) if heard else L("会议原文"))]
         combos = [choice(target_options(), s.target, set_target),
                   ui.segmented(notes_options, s.notesLanguage, set_notes),
-                  choice([("system", L("跟随系统")), ("zh-Hans", "简体中文"), ("en", "English"), ("ja", "日本語"), ("ko", "한국어")],
+                  choice([("system", L("跟随系统")), ("zh-Hans", "简体中文"), ("en", "English"), ("ja", "日本語"), ("ko", "한국어"), ("it", "Italiano")],
                          s.uiLanguage, set_ui)]
         ui_row = ui.prow(L("界面语言"), combos[2], L("重启知了后生效"))
         page.pack_start(self._group(L("语言"), ui.boxed([ui.prow(L("翻译成"), combos[0]), ui.prow(L("纪要语言"), combos[1], L("实时纪要和完整版同一种语言")), ui_row])),

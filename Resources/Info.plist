@@ -21,7 +21,7 @@
 		</dict>
 	</array>
 	<key>CFBundleDisplayName</key>
-	<string>Cicada</string>
+	<string>Katydid</string>
 	<key>CFBundleExecutable</key>
 	<string>Cicada</string>
 	<key>CFBundleIconFile</key>
@@ -37,9 +37,10 @@
 		<string>en</string>
 		<string>ja</string>
 		<string>ko</string>
+		<string>it</string>
 	</array>
 	<key>CFBundleName</key>
-	<string>Cicada</string>
+	<string>Katydid</string>
 	<key>CFBundlePackageType</key>
 	<string>APPL</string>
 	<key>CFBundleShortVersionString</key>
@@ -55,7 +56,7 @@
 	<key>LSUIElement</key>
 	<false/>
 	<key>NSAudioCaptureUsageDescription</key>
-	<string>Cicada reads the sound your Mac is playing to make live subtitles.</string>
+	<string>Katydid reads the sound your Mac is playing to make live subtitles.</string>
 	<key>NSDocumentsFolderUsageDescription</key>
 	<string>To save each meeting's notes and transcript into the folder you chose.</string>
 	<key>NSDesktopFolderUsageDescription</key>
@@ -69,12 +70,12 @@
 	<key>NSHighResolutionCapable</key>
 	<true/>
 	<key>NSHumanReadableCopyright</key>
-	<string>Copyright © 2026 知了 Cicada</string>
+	<string>Copyright © 2026 Katydid</string>
 	<key>NSLocalNetworkUsageDescription</key>
-	<string>Only to reach the AI server you set up on your local network. Cicada doesn't look for or connect to other devices.</string>
+	<string>Only to reach the AI server you set up on your local network. Katydid doesn't look for or connect to other devices.</string>
 	<key>NSMicrophoneUsageDescription</key>
-	<string>While you hold the talk key, Cicada uses the microphone to translate what you say into the other side's language. When it listens to a meeting in the room, the microphone hears the people there.</string>
+	<string>While you hold the talk key, Katydid uses the microphone to translate what you say into the other side's language. When it listens to a meeting in the room, the microphone hears the people there.</string>
 	<key>NSSpeechRecognitionUsageDescription</key>
-	<string>Cicada uses speech recognition to turn audio into text.</string>
+	<string>Katydid uses speech recognition to turn audio into text.</string>
 </dict>
 </plist>
