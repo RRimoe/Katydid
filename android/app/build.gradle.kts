@@ -3,14 +3,14 @@ plugins { id("com.android.application") }
 val appVersion = rootProject.file("../VERSION").readText().trim()
 val appVersionCode = appVersion.split(".").map { it.toInt() }.let { (a, b, c) -> a * 10000 + b * 100 + c }
 
-val releaseKeystore = System.getenv("CICADA_KEYSTORE")?.let { file(it) }?.takeIf { it.isFile }
+val releaseKeystore = System.getenv("KATYDID_KEYSTORE")?.let { file(it) }?.takeIf { it.isFile }
 
 android {
-    namespace = "com.wquguru.cicada"
+    namespace = "com.rrimoe.katydid"
     compileSdk = 36
     ndkVersion = "29.0.14206865"
     defaultConfig {
-        applicationId = "com.wquguru.cicada"
+        applicationId = "com.rrimoe.katydid"
         minSdk = 29
         targetSdk = 36
         versionCode = appVersionCode
@@ -22,9 +22,9 @@ android {
     signingConfigs {
         if (releaseKeystore != null) create("release") {
             storeFile = releaseKeystore
-            storePassword = System.getenv("CICADA_KEYSTORE_PASSWORD")
-            keyPassword = System.getenv("CICADA_KEYSTORE_PASSWORD")
-            keyAlias = System.getenv("CICADA_KEY_ALIAS") ?: "cicada"
+            storePassword = System.getenv("KATYDID_KEYSTORE_PASSWORD")
+            keyPassword = System.getenv("KATYDID_KEYSTORE_PASSWORD")
+            keyAlias = System.getenv("KATYDID_KEY_ALIAS") ?: "katydid"
         }
     }
     buildTypes {

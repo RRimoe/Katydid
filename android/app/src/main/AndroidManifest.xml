@@ -27,7 +27,7 @@
     </queries>
 
     <application
-        android:name=".CicadaApp"
+        android:name=".KatydidApp"
         android:label="@string/app_name"
         android:icon="@mipmap/ic_launcher"
         android:allowBackup="false"
@@ -36,7 +36,7 @@
         android:localeConfig="@xml/locales_config"
         android:allowAudioPlaybackCapture="false"
         android:supportsRtl="false"
-        android:theme="@style/Cicada">
+        android:theme="@style/Katydid">
         <activity android:name=".MainActivity" android:exported="true" android:launchMode="singleTask">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
@@ -52,7 +52,7 @@
         <activity android:name=".VoiceRecordActivity" android:exported="false" android:parentActivityName=".VoicesActivity" />
         <activity android:name=".WordListActivity" android:exported="false" android:parentActivityName=".SettingsActivity" android:windowSoftInputMode="adjustResize" />
         <activity android:name=".OnboardingActivity" android:exported="false" />
-        <!-- 导入录音或视频: from 首页, or another app's share sheet (分享到知了). -->
+        <!-- 导入录音或视频: from 首页, or another app's share sheet (分享到Katydid). -->
         <activity android:name=".ImportActivity" android:exported="true" android:parentActivityName=".MainActivity"
             android:label="@string/app_name">
             <intent-filter>
@@ -66,7 +66,7 @@
         <activity android:name=".FaceActivity" android:exported="false" android:parentActivityName=".ListeningActivity" />
         <activity android:name=".OverlayGuideActivity" android:exported="false" />
         <activity android:name=".ProjectionActivity" android:exported="false"
-            android:theme="@style/Cicada.Translucent" android:excludeFromRecents="true" />
+            android:theme="@style/Katydid.Translucent" android:excludeFromRecents="true" />
         <service android:name=".ListenTile" android:exported="true" android:label="@string/app_name"
             android:icon="@drawable/ic_notification" android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">
             <intent-filter><action android:name="android.service.quicksettings.action.QS_TILE" /></intent-filter>

@@ -1,6 +1,6 @@
 #!/bin/bash
 set -euo pipefail
-D="$HOME/.cicada-android"; mkdir -p "$D"; cd "$D"
+D="$HOME/.katydid-android"; mkdir -p "$D"; cd "$D"
 JDK=21.0.13_9; JDK_TAG="jdk-21.0.13%2B9"
 JDK_SHA_ARM=bf036b35b071bfb2f54f2c0af8ee8d88afa95ee6eb3dce02c0f94cfc2524d04a
 JDK_SHA_X64=9aa1d1c17ae5467a022679e7e0af5c00797d94ac462ed1a46f4db07a8a34a6dd
@@ -38,8 +38,8 @@ yes | "$sm" --licenses >/dev/null || true
 images=("system-images;android-$API;google_apis;arm64-v8a")
 [ "${1:-}" = --old ] && images+=("system-images;android-29;google_apis;arm64-v8a")
 "$sm" "platform-tools" "platforms;android-$API" "build-tools;$BUILD_TOOLS" "ndk;$NDK" "emulator" "${images[@]}" >/dev/null
-"$avd" list avd -c | grep -qx cicada || echo no | "$avd" create avd -n cicada -k "${images[0]}" -d pixel_7 >/dev/null
-if [ "${1:-}" = --old ] && ! "$avd" list avd -c | grep -qx cicada29; then
-  echo no | "$avd" create avd -n cicada29 -k "${images[1]}" -d pixel_4 >/dev/null
+"$avd" list avd -c | grep -qx katydid || echo no | "$avd" create avd -n katydid -k "${images[0]}" -d pixel_7 >/dev/null
+if [ "${1:-}" = --old ] && ! "$avd" list avd -c | grep -qx katydid29; then
+  echo no | "$avd" create avd -n katydid29 -k "${images[1]}" -d pixel_4 >/dev/null
 fi
 echo "ok: $D"

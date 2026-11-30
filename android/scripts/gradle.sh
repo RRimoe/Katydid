@@ -1,6 +1,6 @@
 #!/bin/bash
 set -euo pipefail
-D="$HOME/.cicada-android"
+D="$HOME/.katydid-android"
 export JAVA_HOME="$D/jdk/Contents/Home" ANDROID_HOME="$D/sdk"
 cd "$(dirname "$0")/.."
 props=()
