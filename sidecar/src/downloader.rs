@@ -222,22 +222,43 @@ pub fn pick_github_asset(
     match_tokens: &[String],
     fallback_tokens: &[String],
 ) -> Option<(String, String)> {
+    pick_github_asset_excluding(assets, match_tokens, fallback_tokens, &[])
+}
+
+const REJECTED_ASSET_SUFFIXES: [&str; 3] = [".sha256", ".sig", ".asc"];
+const REJECTED_ASSET_TOKENS: [&str; 2] = ["debug", "-lib"];
+
+fn asset_rejected(lower: &str, exclude_tokens: &[String]) -> bool {
+    REJECTED_ASSET_SUFFIXES.iter().any(|s| lower.ends_with(s))
+        || REJECTED_ASSET_TOKENS.iter().any(|t| lower.contains(t))
+        || exclude_tokens
+            .iter()
+            .any(|t| !t.is_empty() && lower.contains(&t.to_lowercase()))
+}
+
+pub fn pick_github_asset_excluding(
+    assets: &[Value],
+    match_tokens: &[String],
+    fallback_tokens: &[String],
+    exclude_tokens: &[String],
+) -> Option<(String, String)> {
     let find_with = |tokens: &[String]| -> Option<(String, String)> {
         if tokens.is_empty() {
             return None;
         }
-        for a in assets {
-            let name = a.get("name").and_then(|v| v.as_str())?;
-            let dl = a.get("browser_download_url").and_then(|v| v.as_str())?;
-            let lower = name.to_lowercase();
-            if lower.ends_with(".sha256") || lower.ends_with(".sig") || lower.ends_with(".asc") {
-                continue;
-            }
-            if tokens.iter().all(|t| lower.contains(&t.to_lowercase())) {
-                return Some((name.to_string(), dl.to_string()));
-            }
-        }
-        None
+        let tokens: Vec<String> = tokens.iter().map(|t| t.to_lowercase()).collect();
+        assets
+            .iter()
+            .filter_map(|a| {
+                let name = a.get("name").and_then(|v| v.as_str())?;
+                let dl = a.get("browser_download_url").and_then(|v| v.as_str())?;
+                let lower = name.to_lowercase();
+                if asset_rejected(&lower, exclude_tokens) || !tokens.iter().all(|t| lower.contains(t)) {
+                    return None;
+                }
+                Some((name.to_string(), dl.to_string()))
+            })
+            .min_by(|a, b| a.0.len().cmp(&b.0.len()).then_with(|| a.0.cmp(&b.0)))
     };
     find_with(match_tokens).or_else(|| find_with(fallback_tokens))
 }
@@ -344,5 +365,136 @@ mod tests {
             fallback,
             Some(("llama-b5400-bin-win-cpu-x64.zip".into(), "https://x/cpu.zip".into()))
         );
+    }
+
+    fn sherpa_v1_13_8_assets() -> Vec<Value> {
+        let v = "v1.13.8";
+        let mut names = Vec::new();
+        for build in ["Debug", "Release", "MinSizeRel", "RelWithDebInfo"] {
+            for link in ["static", "shared"] {
+                for crt in ["MD", "MT"] {
+                    for tts in ["-no-tts", ""] {
+                        for lib in ["-lib", ""] {
+                            names.push(format!("sherpa-onnx-{v}-win-x64-{link}-{crt}-{build}{tts}{lib}.tar.bz2"));
+                        }
+                    }
+                }
+            }
+        }
+        for os in ["osx-universal2", "osx-arm64", "osx-x64", "linux-x64"] {
+            for link in ["shared", "static"] {
+                for tts in ["-no-tts", ""] {
+                    for lib in ["-lib", ""] {
+                        names.push(format!("sherpa-onnx-{v}-{os}-{link}{tts}{lib}.tar.bz2"));
+                    }
+                }
+            }
+        }
+        for extra in [
+            "linux-aarch64-static-lib",
+            "linux-aarch64-static",
+            "linux-aarch64-shared-cpu-lib",
+            "linux-aarch64-shared-cpu",
+            "win-x64-cuda",
+            "linux-x64-gpu",
+        ] {
+            names.push(format!("sherpa-onnx-{v}-{extra}.tar.bz2"));
+        }
+        names.push(format!("sherpa-onnx-{v}-win-x64-jni.tar.bz2.sha256"));
+        names
+            .into_iter()
+            .map(|n| serde_json::json!({ "name": n, "browser_download_url": format!("https://x/{n}") }))
+            .collect()
+    }
+
+    fn picked(assets: &[Value], m: &[&str], f: &[&str], x: &[&str]) -> Option<String> {
+        let own = |v: &[&str]| v.iter().map(|s| s.to_string()).collect::<Vec<_>>();
+        pick_github_asset_excluding(assets, &own(m), &own(f), &own(x)).map(|(name, _)| name)
+    }
+
+    #[test]
+    fn rejects_debug_and_lib_packages_with_loose_tokens() {
+        let assets = sherpa_v1_13_8_assets();
+        assert_eq!(
+            assets[0]["name"],
+            "sherpa-onnx-v1.13.8-win-x64-static-MD-Debug-no-tts-lib.tar.bz2"
+        );
+        assert_eq!(
+            picked(&assets, &["win-x64", "static", ".tar.bz2"], &[], &[]).as_deref(),
+            Some("sherpa-onnx-v1.13.8-win-x64-static-MD-Release.tar.bz2")
+        );
+        assert_eq!(
+            picked(&assets, &["osx-universal2", ".tar.bz2"], &[], &[]).as_deref(),
+            Some("sherpa-onnx-v1.13.8-osx-universal2-shared.tar.bz2")
+        );
+        assert_eq!(
+            picked(&assets, &["linux-x64", "static", ".tar.bz2"], &[], &[]).as_deref(),
+            Some("sherpa-onnx-v1.13.8-linux-x64-static.tar.bz2")
+        );
+        assert_eq!(picked(&assets, &["win-x64", "debug"], &[], &[]), None);
+    }
+
+    #[test]
+    fn exclude_tokens_and_fallback_apply() {
+        let assets = sherpa_v1_13_8_assets();
+        assert_eq!(
+            picked(&assets, &["win-x64-static-MT-Release"], &[], &[".tar.bz2"]),
+            None
+        );
+        assert_eq!(
+            picked(&assets, &["win-arm64"], &["linux-aarch64-static"], &["no-tts"]).as_deref(),
+            Some("sherpa-onnx-v1.13.8-linux-aarch64-static.tar.bz2")
+        );
+        let reversed: Vec<Value> = assets.iter().rev().cloned().collect();
+        assert_eq!(
+            picked(&reversed, &["win-x64", "static", ".tar.bz2"], &[], &[]),
+            picked(&assets, &["win-x64", "static", ".tar.bz2"], &[], &[])
+        );
+    }
+
+    #[test]
+    fn bundled_sherpa_targets_pick_their_pinned_asset() {
+        let manifest = crate::manifest::Manifest::bundled();
+        let assets = sherpa_v1_13_8_assets();
+        for engine in ["parakeet", "kokoro"] {
+            let rt = &manifest.runtimes[engine];
+            assert_eq!(rt.version, "v1.13.8");
+            for (key, target) in &rt.targets {
+                let (name, url) = pick_github_asset_excluding(
+                    &assets,
+                    &target.asset_match,
+                    &target.asset_fallback,
+                    &target.asset_exclude,
+                )
+                .unwrap_or_else(|| panic!("{engine} {key}: no asset"));
+                assert!(!name.contains("-lib") && !name.contains("Debug") && !name.contains("no-tts"), "{name}");
+                assert!(url.ends_with(&name));
+                let expected = match key.split('-').take(2).collect::<Vec<_>>().join("-").as_str() {
+                    "windows-x64" => "sherpa-onnx-v1.13.8-win-x64-shared-MT-Release.tar.bz2",
+                    "macos-arm64" | "macos-x64" => "sherpa-onnx-v1.13.8-osx-universal2-shared.tar.bz2",
+                    "linux-x64" => "sherpa-onnx-v1.13.8-linux-x64-shared.tar.bz2",
+                    other => panic!("unexpected target {other}"),
+                };
+                assert_eq!(name, expected, "{engine} {key}");
+                assert_eq!(target.url, format!("https://github.com/k2-fsa/sherpa-onnx/releases/download/v1.13.8/{expected}"));
+                assert!(is_sha256_hex(&target.sha256), "{engine} {key}");
+            }
+        }
+    }
+
+    #[test]
+    fn llama_cuda_skips_cudart_archive() {
+        let assets: Vec<Value> = [
+            "cudart-llama-bin-win-cuda-12.4-x64.zip",
+            "llama-b9000-bin-win-cuda-12.4-x64.zip",
+            "llama-b9000-bin-win-vulkan-x64.zip",
+        ]
+        .iter()
+        .map(|n| serde_json::json!({ "name": n, "browser_download_url": format!("https://x/{n}") }))
+        .collect();
+        let manifest = crate::manifest::Manifest::bundled();
+        let target = &manifest.runtimes["llama.cpp"].targets["windows-x64-cuda"];
+        let hit = pick_github_asset_excluding(&assets, &target.asset_match, &target.asset_fallback, &target.asset_exclude);
+        assert_eq!(hit.map(|(n, _)| n).as_deref(), Some("llama-b9000-bin-win-cuda-12.4-x64.zip"));
     }
 }

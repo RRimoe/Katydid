@@ -110,6 +110,8 @@ pub struct DownloadTarget {
     #[serde(default)]
     pub asset_fallback: Vec<String>,
     #[serde(default)]
+    pub asset_exclude: Vec<String>,
+    #[serde(default)]
     pub sha256: String,
 }
 
