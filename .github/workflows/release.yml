@@ -118,8 +118,8 @@ jobs:
           dotnet-version: "10.0.x"
       - name: Unit tests
         run: |
-          dotnet build windows/tests/Cicada.Tests -o windows/build/tests
-          windows/build/tests/Cicada.Tests.exe
+          dotnet build windows/tests/Katydid.Tests -o windows/build/tests
+          windows/build/tests/Katydid.Tests.exe
       - name: Translations
         run: python windows/scripts/strings.py
       - name: Build
@@ -128,8 +128,8 @@ jobs:
           $v = "$env:TAG".TrimStart("v")
           New-Item -ItemType Directory -Force dist | Out-Null
           foreach ($pair in @(@("win-x64", "x64"), @("win-arm64", "ARM64"))) {
-            $out = "windows/build/Cicada-$($pair[0])"
-            dotnet publish windows/src/Cicada -c Release -r $pair[0] -o $out -p:DebugType=embedded
+            $out = "windows/build/Katydid-$($pair[0])"
+            dotnet publish windows/src/Katydid -c Release -r $pair[0] -o $out -p:DebugType=embedded
             if ($LASTEXITCODE -ne 0) { exit 1 }
             # The download: the app's exe, which installs itself (Install.cs) and is what updates fetch.
             Copy-Item "$out/Katydid.exe" "dist/Katydid-$v-Windows-$($pair[1]).exe"
@@ -155,7 +155,7 @@ jobs:
       - uses: actions/upload-artifact@v4
         with:
           name: voice-${{ matrix.runner }}
-          path: linux/native/out/libcicada-voice-*.so
+          path: linux/native/out/libkatydid-voice-*.so
 
   linux:
     needs: [plan, linux-native]
@@ -175,7 +175,7 @@ jobs:
         run: |
           sudo apt-get update -q && sudo apt-get install -y -q ffmpeg
           linux/scripts/build.sh
-          mkdir -p dist && cp linux/build/cicada-linux-*.tar.gz "dist/Katydid-${TAG#v}-Linux.tar.gz"
+          mkdir -p dist && cp linux/build/katydid-linux-*.tar.gz "dist/Katydid-${TAG#v}-Linux.tar.gz"
       # What a user gets, as the linux workflow checks it on every push: the tarball installed by its
       # install.sh, unit tests against the shipped voiceprint library, then the GTK app under Xvfb.
       - name: Desktop libraries
@@ -183,21 +183,21 @@ jobs:
       - name: Install
         run: |
           mkdir -p "$RUNNER_TEMP/install" && tar -xzf dist/*.tar.gz -C "$RUNNER_TEMP/install"
-          sh "$RUNNER_TEMP/install/cicada-linux/install.sh"
-          test -x ~/.local/lib/cicada/bin/cicada
+          sh "$RUNNER_TEMP/install/katydid-linux/install.sh"
+          test -x ~/.local/lib/katydid/bin/katydid
       - name: Unit tests against the shipped voiceprint library
         working-directory: linux
         run: |
-          lib="$HOME/.local/lib/cicada/lib/libcicada-voice-$(uname -m).so"
+          lib="$HOME/.local/lib/katydid/lib/libkatydid-voice-$(uname -m).so"
           test -f "$lib"
-          CICADA_VOICE_LIB="$lib" scripts/test.sh
+          KATYDID_VOICE_LIB="$lib" scripts/test.sh
       - name: Smoke test of the installed app
         run: |
-          cp linux/scripts/smoke.sh linux/scripts/cicadactl ~/.local/lib/cicada/bin/
+          cp linux/scripts/smoke.sh linux/scripts/katydidctl ~/.local/lib/katydid/bin/
           pulseaudio --start --exit-idle-time=-1
           pactl load-module module-null-sink sink_name=speakers
           pactl set-default-sink speakers
-          SMOKE_VOICES=1 xvfb-run -a ~/.local/lib/cicada/bin/smoke.sh
+          SMOKE_VOICES=1 xvfb-run -a ~/.local/lib/katydid/bin/smoke.sh
       - uses: actions/upload-artifact@v4
         with:
           name: linux
@@ -225,7 +225,7 @@ jobs:
       - name: Unit tests
         run: |
           gradle --console=plain -q :cli:installDist
-          JAVA_OPTS="-Dcicada.resources=$PWD/../Resources -Dcicada.androidStrings=$PWD/app/src/main/strings" cli/build/install/cicada-cli/bin/cicada-cli test
+          JAVA_OPTS="-Dkatydid.resources=$PWD/../Resources -Dkatydid.androidStrings=$PWD/app/src/main/strings" cli/build/install/katydid-cli/bin/katydid-cli test
           python3 scripts/strings.py
       # 说话人识别's voiceprint library: the NDK app/build.gradle.kts pins (sdkmanager checks it).
       - name: NDK
@@ -233,14 +233,14 @@ jobs:
       - name: Build and sign
         env:
           ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
-          CICADA_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          KATYDID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
         run: |
-          export CICADA_KEYSTORE="$RUNNER_TEMP/release.jks"
-          base64 -d <<< "$ANDROID_KEYSTORE_BASE64" > "$CICADA_KEYSTORE"
+          export KATYDID_KEYSTORE="$RUNNER_TEMP/release.jks"
+          base64 -d <<< "$ANDROID_KEYSTORE_BASE64" > "$KATYDID_KEYSTORE"
           gradle --console=plain -q :app:assembleRelease
           mkdir -p ../dist && cp app/build/outputs/apk/release/app-release.apk "../dist/Katydid-${TAG#v}-Android.apk"
           scripts/check-release.sh "../dist/Katydid-${TAG#v}-Android.apk"
-          rm -f "$CICADA_KEYSTORE"
+          rm -f "$KATYDID_KEYSTORE"
       - uses: actions/upload-artifact@v4
         with:
           name: android
@@ -265,7 +265,7 @@ jobs:
         # again (history rewritten, tag moved) must not fail on the existing release: replace its files
         # and notes instead, leaving it a draft or public as it was.
         run: |
-          rm -f dist/libcicada-voice-*.so  # the voiceprint libraries are inside the Linux tarball, not files of their own
+          rm -f dist/libkatydid-voice-*.so  # the voiceprint libraries are inside the Linux tarball, not files of their own
           (cd dist && sha256sum -- * > checksums.txt)
           cat dist/checksums.txt
           scripts/release_notes.sh "${TAG#v}" > notes.md

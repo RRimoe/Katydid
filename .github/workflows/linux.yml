@@ -30,7 +30,7 @@ jobs:
       - uses: actions/upload-artifact@v4
         with:
           name: voice-${{ matrix.runner }}
-          path: linux/native/out/libcicada-voice-*.so
+          path: linux/native/out/libkatydid-voice-*.so
 
   package:
     needs: native
@@ -47,12 +47,12 @@ jobs:
         run: sudo apt-get update -q && sudo apt-get install -y -q ffmpeg && linux/scripts/build.sh
       - name: Both architectures are in it
         run: |
-          tar -tzf linux/build/cicada-linux-*.tar.gz | grep -q 'lib/libcicada-voice-x86_64.so$'
-          tar -tzf linux/build/cicada-linux-*.tar.gz | grep -q 'lib/libcicada-voice-aarch64.so$'
+          tar -tzf linux/build/katydid-linux-*.tar.gz | grep -q 'lib/libkatydid-voice-x86_64.so$'
+          tar -tzf linux/build/katydid-linux-*.tar.gz | grep -q 'lib/libkatydid-voice-aarch64.so$'
       - uses: actions/upload-artifact@v4
         with:
-          name: Cicada-linux
-          path: linux/build/cicada-linux-*.tar.gz
+          name: Katydid-linux
+          path: linux/build/katydid-linux-*.tar.gz
 
   # What a user gets: the tarball, installed by install.sh, on each supported Ubuntu and architecture.
   check:
@@ -66,26 +66,26 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
         with:
-          name: Cicada-linux
+          name: Katydid-linux
       # What Ubuntu desktop ships (a CI runner is a server image), plus Xvfb and a sound server.
       - name: Desktop libraries
         run: sudo apt-get update -q && sudo apt-get install -y -q python3-gi gir1.2-gtk-3.0 gir1.2-ayatanaappindicator3-0.1 libpulse0 pulseaudio pulseaudio-utils xvfb
       - name: Install
         run: |
-          tar -xzf cicada-linux-*.tar.gz
-          sh cicada-linux/install.sh
-          test -x ~/.local/lib/cicada/bin/cicada
+          tar -xzf katydid-linux-*.tar.gz
+          sh katydid-linux/install.sh
+          test -x ~/.local/lib/katydid/bin/katydid
       - name: Unit tests against the shipped voiceprint library
         working-directory: linux
         # A missing library would only skip the voiceprint test, so check it's there first.
         run: |
-          lib="$HOME/.local/lib/cicada/lib/libcicada-voice-$(uname -m).so"
+          lib="$HOME/.local/lib/katydid/lib/libkatydid-voice-$(uname -m).so"
           test -f "$lib"
-          CICADA_VOICE_LIB="$lib" scripts/test.sh
+          KATYDID_VOICE_LIB="$lib" scripts/test.sh
       - name: Smoke test of the installed app
         run: |
-          cp linux/scripts/smoke.sh linux/scripts/cicadactl ~/.local/lib/cicada/bin/
+          cp linux/scripts/smoke.sh linux/scripts/katydidctl ~/.local/lib/katydid/bin/
           pulseaudio --start --exit-idle-time=-1
           pactl load-module module-null-sink sink_name=speakers
           pactl set-default-sink speakers
-          SMOKE_VOICES=1 xvfb-run -a ~/.local/lib/cicada/bin/smoke.sh
+          SMOKE_VOICES=1 xvfb-run -a ~/.local/lib/katydid/bin/smoke.sh
