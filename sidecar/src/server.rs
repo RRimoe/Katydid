@@ -47,7 +47,32 @@ impl AppState {
         hardware::detect(&self.manifest)
     }
 
+    pub fn readiness(&self) -> (bool, Option<String>) {
+        let selected = self.selected_profile.lock().unwrap().clone();
+        let Some(profile) = self.manifest.profile(&selected) else {
+            return (false, Some(format!("Unknown profile {selected}")));
+        };
+        let download = self.download.lock().unwrap().clone();
+        let workers = self.workers.lock().unwrap();
+        if workers.profile_ready(profile, &self.manifest) && workers.runtime_binary("llama.cpp", &self.manifest).is_some() {
+            return (true, None);
+        }
+        let problem = match download.stage.as_str() {
+            "failed" => format!(
+                "The models for {} could not be downloaded: {}",
+                profile.name_en,
+                download.error.unwrap_or_default()
+            ),
+            "downloading" | "resolving" | "verifying" | "extracting" => {
+                format!("The models for {} are still downloading ({:.0}%)", profile.name_en, download.percent)
+            }
+            _ => format!("The models for {} are not downloaded yet", profile.name_en),
+        };
+        (false, Some(problem))
+    }
+
     pub fn status_json(&self) -> Value {
+        let (ready, problem) = self.readiness();
         let hw = self.hardware_now();
         let selected = self.selected_profile.lock().unwrap().clone();
         let workers = self.workers.lock().unwrap();
@@ -90,6 +115,8 @@ impl AppState {
             "loaded_tts": workers.tts.as_ref().map(|w| w.model_id.as_str()),
             "tts_ready": workers.tts_ready(&self.manifest),
             "workers_running": workers.llm.is_some() && workers.stt.is_some(),
+            "ready": ready,
+            "problem": problem,
             "anti_swap": workers.last_guard.as_ref().unwrap_or(&guard),
             "download": download,
             "profiles": profiles,
@@ -155,20 +182,29 @@ pub fn handle_request(mut req: Request, state: Arc<AppState>) {
     }
 
     let result: (u16, Value) = match (method, url.as_str()) {
-        (Method::Get, "/v1/katydid/health") | (Method::Get, "/health") => (
-            200,
-            json!({
-                "ok": true,
-                "service": "katydid-sidecar",
-                "version": env!("CARGO_PKG_VERSION"),
-            }),
-        ),
+        (Method::Get, "/v1/katydid/health") | (Method::Get, "/health") => {
+            let (ready, problem) = state.readiness();
+            (
+                200,
+                json!({
+                    "ok": true,
+                    "ready": ready,
+                    "problem": problem,
+                    "service": "katydid-sidecar",
+                    "version": env!("CARGO_PKG_VERSION"),
+                }),
+            )
+        }
         (Method::Get, "/v1/katydid/hardware") => (200, serde_json::to_value(state.hardware_now()).unwrap()),
         (Method::Get, "/v1/katydid/status") => (200, state.status_json()),
         (Method::Get, "/v1/katydid/profiles") => (200, state.status_json()["profiles"].clone()),
         (Method::Get, "/v1/katydid/voices") => (200, crate::worker::voices_catalog()),
         (Method::Get, "/v1/katydid/download/progress") => {
             (200, serde_json::to_value(state.download.lock().unwrap().clone()).unwrap())
+        }
+        (Method::Get, "/v1/models") if state.readiness().1.is_some() => {
+            let (_, problem) = state.readiness();
+            (503, json!({ "error": { "message": problem, "code": "models_not_installed" } }))
         }
         (Method::Get, "/v1/models") => {
             let data: Vec<Value> = state
@@ -773,6 +809,25 @@ mod tests {
         let b = AppState::new(dir.clone(), false);
         assert_ne!(a.token, b.token);
         assert_eq!(std::fs::read_to_string(&path).unwrap(), b.token);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn reports_missing_models_instead_of_ok() {
+        let dir = std::env::temp_dir().join(format!("katydid-ready-{}", std::process::id()));
+        let state = AppState::new(dir.clone(), false);
+        let (ready, problem) = state.readiness();
+        assert!(!ready);
+        assert!(problem.unwrap().contains("not downloaded"));
+        {
+            let mut d = state.download.lock().unwrap();
+            d.stage = "failed".into();
+            d.error = Some("no TLS".into());
+        }
+        assert!(state.readiness().1.unwrap().contains("no TLS"));
+        let st = state.status_json();
+        assert_eq!(st["ready"], false);
+        assert!(st["problem"].as_str().is_some());
         let _ = std::fs::remove_dir_all(&dir);
     }
 
