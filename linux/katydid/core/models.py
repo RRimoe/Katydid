@@ -65,6 +65,11 @@ class TranscriptLine:
                               fixes=[LineFix.from_json(f) for f in arr(o.get("fixes")) if isinstance(f, dict)] or None)
 
 
+def signature(lines: list) -> tuple:
+    return tuple((l.id, l.t, l.speaker, l.src, l.dst, l.voice, l.via,
+                  tuple((f.from_, f.to, f.ask, f.off, f.user) for f in l.fixes or ())) for l in lines)
+
+
 @dataclass
 class LineFix:
     from_: str = ""

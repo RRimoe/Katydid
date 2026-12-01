@@ -6,7 +6,7 @@ from gi.repository import Gdk, GLib, Gtk, Pango
 
 from ..core import notes as notesmod
 from ..core import problem
-from ..core import live_fixes, roommic, speakers, transcript_search
+from ..core import live_fixes, models, roommic, speakers, transcript_search
 from ..core.strings import L, LF
 from ..core.support import Log, clock
 from . import ui, x11
@@ -434,9 +434,8 @@ class NotesWindow(Gtk.Window):
         pending = self.app.listen.listening and self.app.listen.pending > 0
         topics = [(t.start, t.title) for t in self.app.notes.notes.topics]
         self._places = roommic.heard_both(lines)
-        key = (self._places, len(lines), lines[-1].id if lines else None, (lines[-1].dst or "") if lines else "", tuple(terms), current,
-               tuple(sorted(nums.items())), tuple(sorted(names.items())), pending, tuple(topics),
-               tuple((l.id, tuple((f.from_, f.to, f.ask, f.off, f.user) for f in l.fixes)) for l in lines if l.fixes))
+        key = (self._places, models.signature(lines), tuple(terms), current,
+               tuple(sorted(nums.items())), tuple(sorted(names.items())), pending, tuple(topics))
         self._newest = lines[-1].id if lines and self.app.listen.listening else None
         self._fill_search_tools()
         if key == self._transcript_key and not scroll:

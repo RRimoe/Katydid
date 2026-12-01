@@ -21,7 +21,7 @@ from katydid.core import jsonfmt, strings, support  # noqa: E402
 from katydid.core.audio import PcmAudioSource, Wav  # noqa: E402
 from katydid.core.ling import AUDIO_MODEL, INVALID, NOTES, TRANSLATE, AIKey, LingClient, LingError, Response  # noqa: E402
 from katydid.core.listen import ListenEngine, continues, join  # noqa: E402
-from katydid.core.models import Fishbone, FishboneBranch, LineFix, MeetingNotes, NoteItem, NoteTerm, NoteTopic, Session, TranscriptLine  # noqa: E402
+from katydid.core.models import Fishbone, FishboneBranch, LineFix, MeetingNotes, NoteItem, NoteTerm, NoteTopic, Session, TranscriptLine, signature  # noqa: E402
 from katydid.core import notes as notesmod  # noqa: E402
 from katydid.core.notes import NotesEngine  # noqa: E402
 from katydid.core.segmenter import Segmenter  # noqa: E402
@@ -226,6 +226,29 @@ class Records(Base):
         self.assertNotIn("notes", j)
         self.assertIn("2.7636849899291995", j)
         self.assertTrue(j.startswith('{\n  "hasAudio" : false,\n  "id" : '))
+
+    def test_transcript_signature_sees_every_line(self):
+        def make():
+            return [TranscriptLine(id="a", t=1, src="你好"), TranscriptLine(id="b", t=2, src="再见", dst="Bye")]
+        before = signature(make())
+        self.assertEqual(before, signature(make()))
+        changes = [
+            lambda l: setattr(l[0], "dst", "Hello"),
+            lambda l: setattr(l[0], "src", "你好啊"),
+            lambda l: setattr(l[0], "speaker", "me"),
+            lambda l: setattr(l[0], "voice", 2),
+            lambda l: setattr(l[0], "via", "room"),
+            lambda l: setattr(l[0], "fixes", [LineFix("你好", "您好", ask=True)]),
+            lambda l: l.append(TranscriptLine(id="c", t=3, src="嗯")),
+        ]
+        for change in changes:
+            lines = make()
+            change(lines)
+            self.assertNotEqual(before, signature(lines))
+        asked, applied = make(), make()
+        asked[0].fixes = [LineFix("你好", "您好", ask=True)]
+        applied[0].fixes = [LineFix("你好", "您好")]
+        self.assertNotEqual(signature(asked), signature(applied))
 
     def test_reads_a_mac_record_and_writes_it_back_byte_for_byte(self):
         s = Session.read(MAC)
