@@ -352,8 +352,8 @@ http.server.HTTPServer(('127.0.0.1', port), H).serve_forever()
         assert_eq!(arg_after(&la, "-m"), llm_model.display().to_string());
         assert_eq!(arg_after(&la, "--host"), "127.0.0.1");
         assert_eq!(arg_after(&la, "--port"), llm_port.to_string());
-        assert_eq!(arg_after(&la, "-c"), "2048");
-        assert_eq!(arg_after(&la, "-t"), "6");
+        assert_eq!(arg_after(&la, "-c"), "8192");
+        assert_eq!(arg_after(&la, "-t"), "3");
         assert_eq!(arg_after(&la, "-ngl"), "0");
         assert!(la.contains(&"-fa".to_string()), "{la:?}");
 
