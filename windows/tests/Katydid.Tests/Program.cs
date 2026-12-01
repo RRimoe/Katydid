@@ -916,6 +916,28 @@ static class Tests
         Equal(192000, local.Sum(x => x.Samples.Length), "no sound lost");
     }
 
+    public static async Task LocalTranslationKnowsWhatItIsAbout()
+    {
+        string Text(string t) => new JsonObject { ["choices"] = new JsonArray(new JsonObject { ["finish_reason"] = "stop", ["message"] = new JsonObject { ["content"] = t } }) }.ToJsonString();
+        int asked = 0;
+        var fake = new Service((_, body) => body.Contains("12 English words") ? Status(200, Text("{\"subject\":\"review of **motorcycles**\"}"))
+            : Status(200, Text(Interlocked.Increment(ref asked) == 1 ? "va \uad1c\ucc2e bene" : "**va** bene")));
+        var (ling, _) = Using(fake, AIProvider.Local.Id, key: null);
+        var tr = new Translator(ling) { GoogleOff = true };
+        tr.Subject = await tr.AskSubject(["the tank is big", "the bike is fast"]);
+        Equal("review of motorcycles", tr.Subject, "subject");
+        Equal("va bene", await tr.Translate("it's fine", "en", "it", Translator.Kind.Sentence, before: "the tank"), "asked again, marks gone");
+        var last = JsonNode.Parse(fake.Sent[^1].body)!["messages"]![0]!["content"]!.GetValue<string>();
+        Check(last.Contains("Subject: review of motorcycles") && last.Contains("the tank") && last.EndsWith("Subtitle: it's fine"), "told the subject and the line before");
+        Equal(2, asked, "once more, not forever");
+        Check(!Translator.Strays("caff\u00e8", "coffee", "it") && !Translator.Strays("\u4f60\u597d", "hi", "zh-CN"), "its own letters are fine");
+        Check(!Translator.Strays("Il nome \u00e8 \u5317\u4eac", "\u5317\u4eac", "it"), "a name kept from the source too");
+        var online = new Service((_, _) => Status(200, Text("va bene")));
+        var other = new Translator(Using(online).ling) { Subject = "motorcycles", GoogleOff = true };
+        await other.Translate("it's fine", "en", "it", Translator.Kind.Sentence, before: "the tank");
+        Check(!online.Sent[^1].body.Contains("motorcycles"), "online services keep their prompt");
+    }
+
     public static void LocalNotesSplitByLength()
     {
         Equal(0, NotesEngine.Parts([], 100).Count, "no lines");
@@ -936,7 +958,7 @@ static class Tests
         Equal(true, new AppSettings { AiProvider = AIProvider.Local.Id }.NotesAfter, "local: after the meeting");
         Equal(false, new AppSettings { AiProvider = AIProvider.Local.Id, LocalLiveNotes = true }.NotesAfter, "unless asked");
         Equal(false, new AppSettings { AiProvider = "ling", LocalLiveNotes = false }.NotesAfter, "online services stay live");
-        var reply = new JsonObject { ["choices"] = new JsonArray(new JsonObject { ["finish_reason"] = "stop", ["message"] = new JsonObject { ["content"] = "{\"title\":\"Budget\",\"summary\":\"We talked about the budget.\",\"topics\":[]}" } }) }.ToJsonString();
+        var reply = new JsonObject { ["choices"] = new JsonArray(new JsonObject { ["finish_reason"] = "stop", ["message"] = new JsonObject { ["content"] = "{\"title\":\"Budget\",\"summary\":\"We talked about the **budget** (L2).\",\"topics\":[{\"title\":\"Budget\",\"summary\":\"It is fine\",\"points\":[\"fine\"],\"evidence\":[\"L3\"]}]}" } }) }.ToJsonString();
         var fake = new Service((_, _) => Status(200, reply));
         var (ling, settings) = Using(fake, AIProvider.Local.Id, key: null);
         var store = new SessionStore();
@@ -954,6 +976,9 @@ static class Tests
         Equal("Budget", store.Get(s.Id)!.Notes!.Title, "written at the end");
         Check(store.Get(s.Id)!.Notes!.Final, "final");
         Check(fake.Sent[0].body.Contains($"\"max_tokens\":{NotesEngine.LocalTokens}"), "a reply the local model has room for");
+        Check(fake.Sent[0].body.Contains("json_schema") && fake.Sent[0].body.Contains("minItems"), "with topics it can't leave out");
+        Equal("We talked about the budget.", store.Get(s.Id)!.Notes!.Summary, "no marks, no line ids");
+        Equal(2.0, store.Get(s.Id)!.Notes!.Topics[0].Start, "a topic starts at its line");
     }
 
     public static async Task LocalWordsShowWhileSomeoneSpeaks()

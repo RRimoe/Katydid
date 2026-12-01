@@ -26,7 +26,7 @@ public sealed class NotesEngine
     public Func<bool> Live { get; set; } = () => true;
     public Func<Task> Prepare { get; set; } = () => Task.CompletedTask;
     public const double LocalTimeout = 900;
-    public const int LocalTokens = 1800, LocalPart = 2600;
+    public const int LocalTokens = 2000, LocalPart = 3400;
     bool Local => ling.Config.IsLocalEngine;
     double ReplyTimeout => Local ? LocalTimeout : 90;
     int ReplyTokens => Local ? LocalTokens : 6000;
@@ -137,8 +137,8 @@ public sealed class NotesEngine
             var startedAt = lines.FirstOrDefault()?.T ?? 0;
             int frozen = final || fresh ? 0 : Math.Max(0, baseNotes.Topics.Count - EditableTopics);
             var prompt = Prompt(baseNotes, lines, from, lang, final, names, frozen);
-            var next = final ? await LongFinal(lines, names, lang, startedAt) : null;
-            for (int attempt = 1; next is null && attempt <= (final || fresh ? 2 : 1); attempt++)
+            var next = !final ? null : Local ? await LocalFinal(lines, names, lang, startedAt) : await LongFinal(lines, names, lang, startedAt);
+            for (int attempt = 1; next is null && !(final && Local) && attempt <= (final || fresh ? 2 : 1); attempt++)
             {
                 var raw = await ling.Chat(prompt, $"Update the notes. Write them in {lang}.", Priority.Notes, json: true, maxTokens: ReplyTokens, timeout: ReplyTimeout, patient: final);
                 var parsed = Parse(raw, lines.Select(l => l.T).ToList(), startedAt);
@@ -217,7 +217,7 @@ public sealed class NotesEngine
 
     async Task<MeetingNotes?> LongFinal(List<TranscriptLine> lines, IReadOnlyDictionary<int, string>? names, string lang, double startedAt)
     {
-        var parts = Local ? Parts(lines, LocalPart) : Parts(lines);
+        var parts = Parts(lines);
         if (parts.Count <= 1) return null;
         var started = DateTime.UtcNow;
         var times = lines.Select(l => l.T).ToList();
@@ -229,14 +229,7 @@ public sealed class NotesEngine
         Task<string?> Part(Range r, int i) =>
             Ask(Prompt(new MeetingNotes(), lines.Take(r.End.Value).ToList(), r.Start.Value, lang, final: true, names, part: (i + 1, parts.Count)),
                 $"Write the notes for this part. Write them in {lang}.");
-        string?[] replies;
-        if (Local)
-        {
-            replies = new string?[parts.Count];
-            for (int i = 0; i < parts.Count; i++) replies[i] = await Part(parts[i], i);
-        }
-        else replies = await Task.WhenAll(parts.Select(Part));
-        MeetingNotes? rough = null;
+        var replies = await Task.WhenAll(parts.Select(Part));
         var notes = new List<string>();
         var topics = new List<NoteTopic>();
         for (int i = 0; i < replies.Length; i++)
@@ -245,22 +238,15 @@ public sealed class NotesEngine
             var parsed = raw is null ? null : Parse(raw, times, startedAt);
             if (raw is null || parsed is null || parsed.Topics.Count == 0)
             {
-                Log.Debug($"notes: final part {i + 1}/{parts.Count} failed, {(Local ? "left out" : "one pass instead")}");
-                if (Local) continue;
+                Log.Debug($"notes: final part {i + 1}/{parts.Count} failed, one pass instead");
                 return null;
             }
-            rough ??= new MeetingNotes { Title = parsed.Title };
-            rough.Summary = rough.Summary.Length == 0 ? parsed.Summary : rough.Summary + " " + parsed.Summary;
-            rough.Conclusions.AddRange(parsed.Conclusions);
-            rough.Todos.AddRange(parsed.Todos);
-            rough.Terms.AddRange(parsed.Terms);
             int a = raw.IndexOf('{'), b = raw.LastIndexOf('}');
             if (JsonNode.Parse(raw[a..(b + 1)]) is not JsonObject part) return null;
             part.Remove("topics");
             notes.Add(part.ToJsonString(Json.Compact));
             topics.AddRange(Thinned(parsed.Topics, PartTopics(parts.Count), lines[parts[i].End.Value - 1].T));
         }
-        if (notes.Count == 0) return null;
         bool voices = SpeakerLabels.Voices && SpeakerLabels.Numbers(lines).Count > 0;
         var prompt = MergePrompt(notes, lines, lang, voices);
         for (int attempt = 1; attempt <= 2; attempt++)
@@ -276,14 +262,94 @@ public sealed class NotesEngine
             }
             Log.Debug($"notes: merged reply not in {lang} (attempt {attempt}), dropped");
         }
-        if (Local && rough is not null && Written(rough, lang))
-        {
-            Log.Debug($"notes: merging {parts.Count} parts failed, kept them side by side");
-            rough.Topics = topics;
-            return rough;
-        }
         Log.Debug($"notes: merging {parts.Count} parts failed, one pass instead");
         return null;
+    }
+
+    // MARK: Final notes by a local model
+
+    async Task<MeetingNotes?> LocalFinal(List<TranscriptLine> lines, IReadOnlyDictionary<int, string>? names, string lang, double startedAt)
+    {
+        var parts = Parts(lines, LocalPart);
+        var started = DateTime.UtcNow;
+        var times = lines.Select(l => l.T).ToList();
+        var most = parts.Count == 1 ? 5 : PartTopics(parts.Count);
+        var done = new List<MeetingNotes>();
+        foreach (var (range, i) in parts.Select((r, i) => (r, i)))
+        {
+            var prompt = LocalNotesPrompt(lines, range, lang, names, most, i + 1, parts.Count);
+            MeetingNotes? part = null;
+            for (int attempt = 1; part is null && attempt <= 2; attempt++)
+            {
+                string raw;
+                try { raw = await ling.Chat(prompt, $"Write the notes in {lang}.", Priority.Notes, json: true, maxTokens: LocalTokens, timeout: LocalTimeout, schema: LocalShape(most)); }
+                catch (LingException e) when (e.Failure is LingException.Kind.Http or LingException.Kind.Parse && parts.Count > 1) { Log.Debug($"notes: part call failed {e.Message}"); continue; }
+                part = Parse(LocalClean(raw), times, startedAt);
+                if (part is not null && !Written(part, lang)) { Log.Debug($"notes: part reply not in {lang}, dropped"); part = null; }
+            }
+            if (part is null) { Log.Debug($"notes: final part {i + 1}/{parts.Count} left out"); continue; }
+            done.Add(part);
+        }
+        if (done.Count == 0) return null;
+        var whole = new MeetingNotes
+        {
+            Title = done[0].Title, Summary = string.Join(" ", done.Select(d => d.Summary)),
+            Topics = Capped(done.SelectMany(d => d.Topics).OrderBy(t => t.Start).ToList(), LiveMaxTopics),
+            Conclusions = done.SelectMany(d => d.Conclusions).Take(6).ToList(), Todos = done.SelectMany(d => d.Todos).Take(10).ToList(),
+        };
+        if (done.Count > 1 && await LocalWhole(done, lang) is { } head) (whole.Title, whole.Summary) = (head.Title, head.Summary);
+        Log.Debug($"notes: local final in {parts.Count} parts -> {whole.Topics.Count} topics in {(int)(DateTime.UtcNow - started).TotalSeconds} s");
+        return whole;
+    }
+
+    async Task<MeetingNotes?> LocalWhole(IReadOnlyList<MeetingNotes> parts, string lang)
+    {
+        var prompt = $"Below are the notes of each part of one conversation or video, in order. Write, in {lang}, a title (a few words) and a summary (2-3 sentences) for the whole of it.\nReturn JSON: {{\"title\": \"...\", \"summary\": \"...\"}}\n\n"
+                   + string.Join("\n", parts.Select((p, i) => $"{i + 1}. {p.Title}: {p.Summary}"));
+        try
+        {
+            var raw = await ling.Chat(prompt, $"Write them in {lang}.", Priority.Notes, json: true, maxTokens: 300, timeout: LocalTimeout, schema: WholeShape);
+            return Parse(LocalClean(raw), [], 0) is { Summary.Length: > 0 } n && Written(n, lang) ? n : null;
+        }
+        catch (LingException e) { Log.Debug($"notes: whole summary failed {e.Message}"); return null; }
+    }
+
+    static readonly JsonNode WholeShape = JsonNode.Parse("""{"type":"object","properties":{"title":{"type":"string"},"summary":{"type":"string"}},"required":["title","summary"]}""")!;
+
+    public static JsonNode LocalShape(int topics) => JsonNode.Parse($$$$"""
+        {"type":"object","properties":{
+          "title":{"type":"string"},"summary":{"type":"string"},
+          "topics":{"type":"array","minItems":1,"maxItems":{{{{topics}}}},"items":{"type":"object","properties":{
+            "title":{"type":"string"},"summary":{"type":"string"},
+            "points":{"type":"array","minItems":1,"maxItems":4,"items":{"type":"string"}},
+            "evidence":{"type":"array","minItems":1,"maxItems":1,"items":{"type":"string","pattern":"^L[0-9]{1,4}$"}}},
+            "required":["title","summary","points","evidence"]}},
+          "conclusions":{"type":"array","maxItems":3,"items":{"type":"object","properties":{"text":{"type":"string"}},"required":["text"]}},
+          "todos":{"type":"array","maxItems":4,"items":{"type":"object","properties":{"text":{"type":"string"}},"required":["text"]}}},
+         "required":["title","summary","topics","conclusions","todos"]}
+        """)!;
+
+    static readonly System.Text.RegularExpressions.Regex LineIds = new(@"\s*\((?:L\d+(?:[\s,:;–-]|\d)*)+\)");
+
+    public static string LocalClean(string raw) => LineIds.Replace(raw.Replace("**", ""), "");
+
+    public static string LocalNotesPrompt(IReadOnlyList<TranscriptLine> lines, Range range, string lang, IReadOnlyDictionary<int, string>? names, int topics, int part, int of)
+    {
+        var numbers = SpeakerLabels.Voices ? SpeakerLabels.Numbers(lines) : [];
+        string Line(int i)
+        {
+            var l = lines[i];
+            var who = l.Speaker == "me" ? " me:" : numbers.TryGetValue(l.Id, out var n) ? $" {names?.GetValueOrDefault(n) ?? $"speaker {n}"}:" : "";
+            return $"[L{i + 1} {Languages.Clock(l.T)}]{who} {l.Shown}";
+        }
+        return $"You write the notes of a conversation or video that has just ended, in {lang}."
+             + (of > 1 ? $" This is part {part} of {of}: note only this part." : "")
+             + " Use only what the lines say; speech recognition makes mistakes, so correct words from context. Check who or what each fact and number belongs to.\n\n"
+             + "Lines (id, time, words):\n"
+             + string.Join("\n", Enumerable.Range(range.Start.Value, range.End.Value - range.Start.Value).Select(Line))
+             + $"\n\nReturn JSON: title (a few words), summary (2-3 sentences), topics in time order (1 to {topics}; each with title, one-sentence summary, 2-4 short points with concrete facts, names and numbers, "
+             + "and evidence: the id of the line where it starts), conclusions (what was decided or found), todos (only real tasks someone must do; usually none).\n"
+             + $"Write everything in {lang}, in plain text, without line ids in the text.";
     }
 
     // MARK: Live topics (Notes.swift › merge)
