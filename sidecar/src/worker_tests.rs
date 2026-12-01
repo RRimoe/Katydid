@@ -217,6 +217,15 @@ fn load_profile_errors_when_files_are_missing() {
     assert!(mgr.llm.is_none() && mgr.stt.is_none() && mgr.loaded_profile.is_none());
 }
 
+#[test]
+fn parakeet_uses_at_most_four_threads_on_many_cores() {
+    assert_eq!(stt_threads("parakeet", 32), 4);
+    assert_eq!(stt_threads("parakeet", 8), 4);
+    assert_eq!(stt_threads("parakeet", 2), 2);
+    assert_eq!(stt_threads("whisper", 32), 8);
+    assert_eq!(stt_threads("whisper", 4), 2);
+}
+
 #[cfg(unix)]
 mod fake_runtimes {
     use super::*;

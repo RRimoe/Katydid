@@ -756,7 +756,7 @@ impl WorkerManager {
             .runtime_binary("llama.cpp", manifest)
             .ok_or_else(|| "Motore llama-server non ancora scaricato".to_string())?;
 
-        let stt_threads = (hw.cpu_cores / 2).clamp(2, 8);
+        let stt_threads = stt_threads(&stt_model.engine, hw.cpu_cores);
         let stt_backend = if stt_model.engine == "parakeet" {
             let (bin, _) = self
                 .runtime_binary("parakeet", manifest)
@@ -998,6 +998,11 @@ impl Drop for WorkerManager {
     fn drop(&mut self) {
         self.unload();
     }
+}
+
+pub fn stt_threads(engine: &str, cpu_cores: usize) -> usize {
+    let max = if engine == "parakeet" { 4 } else { 8 };
+    (cpu_cores / 2).clamp(2, max)
 }
 
 fn allocate_port() -> Result<u16, String> {
