@@ -21,8 +21,15 @@ public sealed class NotesEngine
     public MeetingNotes Notes { get; private set; } = new();
     public State Status { get; private set; } = State.Idle;
     public void SimulateStatus(string state) { Status = Enum.TryParse<State>(state, true, out var s) ? s : State.Idle; Changed?.Invoke(); }
-    public DateTime? NextUpdate { get { lock (gate) return sessionId is null || Notes.IsEmpty || inFlight ? null : lastAttempt.AddSeconds(Interval); } }
+    public DateTime? NextUpdate { get { lock (gate) return sessionId is null || Notes.IsEmpty || inFlight || !Live() ? null : lastAttempt.AddSeconds(Interval); } }
     public string? ShownId { get; private set; }
+    public Func<bool> Live { get; set; } = () => true;
+    public Func<Task> Prepare { get; set; } = () => Task.CompletedTask;
+    public const double LocalTimeout = 900;
+    public const int LocalTokens = 1800, LocalPart = 2600;
+    bool Local => ling.Config.IsLocalEngine;
+    double ReplyTimeout => Local ? LocalTimeout : 90;
+    int ReplyTokens => Local ? LocalTokens : 6000;
     public Func<string> Language { get; set; } = () => "Simplified Chinese";
     public event Action? Changed;
 
@@ -89,7 +96,7 @@ public sealed class NotesEngine
             if (Status == State.NoKey && ling.Usable) Status = State.Idle;
             if (Status == State.Unreachable && ling.Health.Failure?.Why != AICheck.Reason.Unreachable) Status = State.Idle;
             id = sessionId;
-            if (id is null || inFlight) return;
+            if (id is null || inFlight || !Live()) return;
             var s = store.Get(id);
             if (s is null || s.Lines.Count <= Notes.Covered) return;
             var since = (DateTime.UtcNow - lastAttempt).TotalSeconds;
@@ -120,6 +127,7 @@ public sealed class NotesEngine
         Changed?.Invoke();
         try
         {
+            if (final) await Prepare();
             var lines = session.Lines.ToList();
             var lang = Language();
             bool fresh = !final && writtenIn is not null && writtenIn != lang;
@@ -132,7 +140,7 @@ public sealed class NotesEngine
             var next = final ? await LongFinal(lines, names, lang, startedAt) : null;
             for (int attempt = 1; next is null && attempt <= (final || fresh ? 2 : 1); attempt++)
             {
-                var raw = await ling.Chat(prompt, $"Update the notes. Write them in {lang}.", Priority.Notes, json: true, maxTokens: 6000, timeout: 90, patient: final);
+                var raw = await ling.Chat(prompt, $"Update the notes. Write them in {lang}.", Priority.Notes, json: true, maxTokens: ReplyTokens, timeout: ReplyTimeout, patient: final);
                 var parsed = Parse(raw, lines.Select(l => l.T).ToList(), startedAt);
                 if (parsed is null) break;
                 if (Written(parsed, lang)) { next = parsed; break; }
@@ -209,18 +217,26 @@ public sealed class NotesEngine
 
     async Task<MeetingNotes?> LongFinal(List<TranscriptLine> lines, IReadOnlyDictionary<int, string>? names, string lang, double startedAt)
     {
-        var parts = Parts(lines);
+        var parts = Local ? Parts(lines, LocalPart) : Parts(lines);
         if (parts.Count <= 1) return null;
         var started = DateTime.UtcNow;
         var times = lines.Select(l => l.T).ToList();
         async Task<string?> Ask(string prompt, string instruction)
         {
-            try { return await ling.Chat(prompt, instruction, Priority.Notes, json: true, maxTokens: 6000, timeout: 90); }
+            try { return await ling.Chat(prompt, instruction, Priority.Notes, json: true, maxTokens: ReplyTokens, timeout: ReplyTimeout); }
             catch (Exception e) { Log.Debug($"notes: long final call failed {e.Message}"); return null; }
         }
-        var replies = await Task.WhenAll(parts.Select((r, i) =>
+        Task<string?> Part(Range r, int i) =>
             Ask(Prompt(new MeetingNotes(), lines.Take(r.End.Value).ToList(), r.Start.Value, lang, final: true, names, part: (i + 1, parts.Count)),
-                $"Write the notes for this part. Write them in {lang}.")));
+                $"Write the notes for this part. Write them in {lang}.");
+        string?[] replies;
+        if (Local)
+        {
+            replies = new string?[parts.Count];
+            for (int i = 0; i < parts.Count; i++) replies[i] = await Part(parts[i], i);
+        }
+        else replies = await Task.WhenAll(parts.Select(Part));
+        MeetingNotes? rough = null;
         var notes = new List<string>();
         var topics = new List<NoteTopic>();
         for (int i = 0; i < replies.Length; i++)
@@ -229,15 +245,22 @@ public sealed class NotesEngine
             var parsed = raw is null ? null : Parse(raw, times, startedAt);
             if (raw is null || parsed is null || parsed.Topics.Count == 0)
             {
-                Log.Debug($"notes: final part {i + 1}/{parts.Count} failed, one pass instead");
+                Log.Debug($"notes: final part {i + 1}/{parts.Count} failed, {(Local ? "left out" : "one pass instead")}");
+                if (Local) continue;
                 return null;
             }
+            rough ??= new MeetingNotes { Title = parsed.Title };
+            rough.Summary = rough.Summary.Length == 0 ? parsed.Summary : rough.Summary + " " + parsed.Summary;
+            rough.Conclusions.AddRange(parsed.Conclusions);
+            rough.Todos.AddRange(parsed.Todos);
+            rough.Terms.AddRange(parsed.Terms);
             int a = raw.IndexOf('{'), b = raw.LastIndexOf('}');
             if (JsonNode.Parse(raw[a..(b + 1)]) is not JsonObject part) return null;
             part.Remove("topics");
             notes.Add(part.ToJsonString(Json.Compact));
             topics.AddRange(Thinned(parsed.Topics, PartTopics(parts.Count), lines[parts[i].End.Value - 1].T));
         }
+        if (notes.Count == 0) return null;
         bool voices = SpeakerLabels.Voices && SpeakerLabels.Numbers(lines).Count > 0;
         var prompt = MergePrompt(notes, lines, lang, voices);
         for (int attempt = 1; attempt <= 2; attempt++)
@@ -252,6 +275,12 @@ public sealed class NotesEngine
                 return merged;
             }
             Log.Debug($"notes: merged reply not in {lang} (attempt {attempt}), dropped");
+        }
+        if (Local && rough is not null && Written(rough, lang))
+        {
+            Log.Debug($"notes: merging {parts.Count} parts failed, kept them side by side");
+            rough.Topics = topics;
+            return rough;
         }
         Log.Debug($"notes: merging {parts.Count} parts failed, one pass instead");
         return null;
@@ -432,6 +461,22 @@ public sealed class NotesEngine
         }
         bounds.Add(lines.Count);
         return bounds.Zip(bounds.Skip(1), (a, b) => a..b).ToList();
+    }
+
+    public static int Weight(string text) => text.Sum(ch => ch >= 0x2E80 ? 10 : 3) / 10 + 12;
+
+    public static List<Range> Parts(IReadOnlyList<TranscriptLine> lines, int most)
+    {
+        var parts = new List<Range>();
+        int from = 0, weight = 0;
+        for (int i = 0; i < lines.Count; i++)
+        {
+            var w = Weight(lines[i].Shown);
+            if (i > from && weight + w > most) { parts.Add(from..i); from = i; weight = 0; }
+            weight += w;
+        }
+        if (from < lines.Count) parts.Add(from..lines.Count);
+        return parts;
     }
 
     public static int PartTopics(int parts) => Math.Max(2, MaxTopics / Math.Max(1, parts));

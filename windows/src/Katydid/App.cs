@@ -147,6 +147,13 @@ sealed class Controller
         };
         FolderExport.Changed += () => { Changed(); Dispatch.BeginInvoke(() => settingsWindow?.ExportChanged()); };
         Store.Saved += id => Dispatch.BeginInvoke(() => FolderExport.Saved(id));
+        Notes.Live = () => !Settings.NotesAfter;
+        Notes.Prepare = async () =>
+        {
+            if (Settings.AiProvider != AIProvider.Local.Id) return;
+            await Sidecar.RefreshStatusAsync();
+            if (Sidecar.Status?.WorkersRunning != true) await LoadSidecarForCallAsync();
+        };
         Notes.FinalDone += id => Dispatch.BeginInvoke(() =>
         {
             FolderExport.Settled(id);
@@ -798,7 +805,7 @@ sealed class Controller
 
     async Task TellWhenNotesReady(string id)
     {
-        for (int i = 0; i < 120; i++)
+        for (int i = 0; i < 120 || i < 7200 && Settings.AiProvider == AIProvider.Local.Id && Notes.Settling(id); i++)
         {
             await Task.Delay(1000);
             var s = Store.Get(id);

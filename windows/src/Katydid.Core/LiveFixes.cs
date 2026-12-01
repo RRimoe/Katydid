@@ -37,7 +37,7 @@ public sealed class LiveFixes
 
     public Translator.FixContext? Context(string id, string lineId)
     {
-        if (!settings.FixMisheard || store.Get(id) is not { } s) return null;
+        if (!settings.FixMisheard || settings.NotesAfter || store.Get(id) is not { } s) return null;
         var lines = s.Lines.ToList();
         int i = lines.FindIndex(l => l.Id == lineId);
         var recent = i < 0 ? [] : lines.Skip(Math.Max(0, i - 3)).Take(i - Math.Max(0, i - 3)).Select(l => l.Shown).ToList();
