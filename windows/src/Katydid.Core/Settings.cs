@@ -24,6 +24,7 @@ public sealed class AppSettings
     [JsonPropertyName("sidecarPort")] public int SidecarPort { get; set; } = SidecarClient.DefaultPort;
     [JsonPropertyName("aiLocalOnly")] public bool AiLocalOnly { get; set; } = true;
     [JsonIgnore] public bool NotesAfter => AiProvider == AIProvider.Local.Id && !LocalLiveNotes;
+    [JsonIgnore] public bool NotesWaitForSpeech => AiProvider == AIProvider.Local.Id;
     [JsonIgnore] public bool GoogleOff => (AiProvider == "custom" && AiCustomOnly) || (AiProvider == AIProvider.Local.Id && AiLocalOnly);
     [JsonIgnore] public string ListenSourceValue { get; set; } = ListenSource.System;
     [JsonIgnore] public string Listens => ListenSource.Parse(ListenSourceValue);

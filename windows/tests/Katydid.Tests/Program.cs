@@ -958,6 +958,8 @@ static class Tests
         Equal(true, new AppSettings { AiProvider = AIProvider.Local.Id }.NotesAfter, "local: after the meeting");
         Equal(false, new AppSettings { AiProvider = AIProvider.Local.Id, LocalLiveNotes = true }.NotesAfter, "unless asked");
         Equal(false, new AppSettings { AiProvider = "ling", LocalLiveNotes = false }.NotesAfter, "online services stay live");
+        Equal(true, new AppSettings { AiProvider = AIProvider.Local.Id, LocalLiveNotes = true }.NotesWaitForSpeech, "local live notes wait for speech to end");
+        Check(AIProvider.All.Where(svc => svc.Id != AIProvider.Local.Id).All(svc => !new AppSettings { AiProvider = svc.Id }.NotesWaitForSpeech), "online services update during speech");
         var reply = new JsonObject { ["choices"] = new JsonArray(new JsonObject { ["finish_reason"] = "stop", ["message"] = new JsonObject { ["content"] = "{\"title\":\"Budget\",\"summary\":\"We talked about the **budget** (L2).\",\"topics\":[{\"title\":\"Budget\",\"summary\":\"It is fine\",\"points\":[\"fine\"],\"evidence\":[\"L3\"]}]}" } }) }.ToJsonString();
         var fake = new Service((_, _) => Status(200, reply));
         var (ling, settings) = Using(fake, AIProvider.Local.Id, key: null);
