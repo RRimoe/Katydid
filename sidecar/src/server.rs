@@ -371,17 +371,6 @@ fn respond_json_error(req: Request, code: u16, msg: String) {
     respond_json(req, code, json!({ "error": { "message": msg } }));
 }
 
-fn sse_headers() -> Vec<Header> {
-    let mut headers = Vec::with_capacity(2);
-    if let Ok(h) = Header::from_bytes(&b"Content-Type"[..], &b"text/event-stream; charset=utf-8"[..]) {
-        headers.push(h);
-    }
-    if let Ok(h) = Header::from_bytes(&b"Cache-Control"[..], &b"no-cache"[..]) {
-        headers.push(h);
-    }
-    headers
-}
-
 fn respond_sse(req: Request, mut body: impl Read) {
     let chunked = *req.http_version() != HTTPVersion(1, 0);
     let mut out = req.into_writer();
@@ -513,8 +502,7 @@ fn stream_speech(req: Request, job: crate::tts::SpeechJob) -> Result<(), (Option
             let _ = tx.send(b"data: {\"type\":\"speech.audio.done\"}\n\n".to_vec());
         });
     }
-    let response = Response::new(StatusCode(200), sse_headers(), ChannelReader::new(rx), None, None);
-    let _ = req.respond(response);
+    respond_sse(req, ChannelReader::new(rx));
     Ok(())
 }
 
@@ -1419,6 +1407,45 @@ mod tests {
         let _client = TcpStream::connect(listener.local_addr().unwrap()).unwrap();
         let (accepted, _) = listener.accept().unwrap();
         assert!(accepted.nodelay().unwrap());
+    }
+
+    #[test]
+    fn speech_stream_sends_each_clause_when_it_is_ready() {
+        use std::io::Read;
+        use std::time::Instant;
+        let server = Server::http("127.0.0.1:0").unwrap();
+        let port = server.server_addr().to_ip().unwrap().port();
+        let serving = thread::spawn(move || {
+            let req = server.recv().unwrap();
+            let (tx, rx) = mpsc::sync_channel::<Vec<u8>>(4);
+            thread::spawn(move || {
+                let _ = tx.send(sse_audio_event(&[1u8; 3000]));
+                thread::sleep(Duration::from_millis(300));
+                let _ = tx.send(b"data: {\"type\":\"speech.audio.done\"}\n\n".to_vec());
+            });
+            respond_sse(req, ChannelReader::new(rx));
+        });
+        let started = Instant::now();
+        let resp = ureq::post(&format!("http://127.0.0.1:{port}/v1/audio/speech")).call().unwrap();
+        assert!(resp.content_type().contains("text/event-stream"));
+        let mut reader = resp.into_reader();
+        let mut text = String::new();
+        let mut buf = [0u8; 4096];
+        let mut first = None;
+        loop {
+            let n = reader.read(&mut buf).unwrap();
+            if n == 0 {
+                break;
+            }
+            text.push_str(&String::from_utf8_lossy(&buf[..n]));
+            if first.is_none() && text.contains("\n\n") {
+                first = Some(started.elapsed());
+            }
+        }
+        let first = first.unwrap();
+        assert!(first < Duration::from_millis(200), "first clause after {first:?}");
+        assert!(text.starts_with("data: {\"audio\":\"") && text.ends_with("speech.audio.done\"}\n\n"));
+        serving.join().unwrap();
     }
 
     #[test]
