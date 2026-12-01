@@ -29,7 +29,7 @@ from katydid.core import session_store  # noqa: E402
 from katydid.core.session_store import SessionStore  # noqa: E402
 from katydid.core.settings import AppSettings  # noqa: E402
 from katydid.core.support import Paths  # noqa: E402
-from katydid.core.translator import Heard, Translator, clean_translation, hear_tokens, is_noise, parse_heard, parse_interpretation  # noqa: E402
+from katydid.core.translator import Heard, Translator, clean_translation, drop_echo, echoing, hear_tokens, is_noise, parse_heard, parse_interpretation  # noqa: E402
 from katydid.core.ling import StreamResponse  # noqa: E402
 from katydid.core.speak import SpeakEngine  # noqa: E402
 from katydid.core import speakers  # noqa: E402
@@ -489,6 +489,19 @@ class Hearing(Base):
         self.assertTrue(confirms_sentence_end("We can stop.", "We can stop. Then we meet."))
         self.assertTrue(confirms_sentence_end("Is that right?", "Is that right? Yes it is"))
         self.assertFalse(confirms_sentence_end("We can stop", "We can stop. Then"))
+
+    def test_drops_the_line_before_when_the_model_repeats_it(self):
+        before = "Buongiorno a tutti e grazie per esservi uniti."
+        today = "Oggi parliamo del bilancio."
+        self.assertEqual(today, drop_echo(before + " " + today, before))
+        self.assertEqual(today, drop_echo("buongiorno a tutti, e grazie per esservi uniti — " + today, before))
+        self.assertEqual(today, drop_echo(today + " " + before, before))
+        self.assertEqual(before, drop_echo(before, before), "only the line before: left alone")
+        self.assertEqual(today, drop_echo(today, before))
+        self.assertEqual("Buongiorno a tutti.", drop_echo("Buongiorno a tutti. Buongiorno a tutti.", None, "Good morning everyone."))
+        self.assertEqual("Grazie, grazie.", drop_echo("Grazie, grazie.", None, "Thanks, thanks."))
+        self.assertTrue(echoing("Buongiorno a tu", before))
+        self.assertFalse(echoing("Oggi", before))
 
 
 class FirstRun(Base):

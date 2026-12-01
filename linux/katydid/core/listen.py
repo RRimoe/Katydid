@@ -108,6 +108,7 @@ class _Lane:
         self.last = None
         self.last_end = 0.0
         self.last_forced = False
+        self.said_dst: dict = {}
         self.sentence_draft = None
         self.hint = None
         self.candidate = None
@@ -489,7 +490,7 @@ class ListenEngine:
             except LingError as e:
                 Log.d("listen: draft failed %s" % e)
             do_translate = False
-            before = None
+            before = before_dst = None
             epoch = 0
             with self._gate:
                 if sid == self.session_id:
@@ -514,8 +515,7 @@ class ListenEngine:
                             self._draft_translated_at = spoken
                             self._draft_epoch += 1
                             epoch = self._draft_epoch
-                            prev = [lane.said[k] for k in sorted(lane.said) if k < idx]
-                            before = prev[-1] if prev else None
+                            before, before_dst = _before(lane, idx)
                             do_translate = True
             if text:
                 self._changed()
@@ -528,7 +528,8 @@ class ListenEngine:
                         if idx >= lane.next and idx not in lane.segments and idx not in lane.done:
                             lane.draft_translations[idx] = partial
                     self._changed()
-                dst = self.translator.translate(text, lang or "auto", target, Translator.DRAFT, before=before, on_delta=on_delta)
+                dst = self.translator.translate(text, lang or "auto", target, Translator.DRAFT, before=before,
+                                                on_delta=on_delta, before_dst=before_dst)
                 updated = False
                 with self._gate:
                     if epoch == self._draft_epoch and sid == self.session_id and dst is not None:
@@ -579,8 +580,11 @@ class ListenEngine:
 
         def before_cb():
             with self._gate:
-                prev = [lane.said[k] for k in sorted(lane.said) if k < seg.index]
-                return prev[-1] if prev else None
+                return _before(lane, seg.index)[0]
+
+        def before_dst_cb():
+            with self._gate:
+                return _before(lane, seg.index)[1]
 
         def streamed_cb(partial):
             if lane is not self._main:
@@ -603,7 +607,8 @@ class ListenEngine:
             try:
                 if getattr(self.ling, "transcribes", False):
                     heard = self.translator.hear(wav, seg.asked, lang, said=said_cb, before=before_cb,
-                                                 streamed=streamed_cb, cached=cached_cb, skip_vad=skip_vad)
+                                                 streamed=streamed_cb, cached=cached_cb, skip_vad=skip_vad,
+                                                 before_dst=before_dst_cb)
                 else:
                     heard = self.translator.hear(wav, seg.asked, lang)
                 with self._gate:
@@ -622,6 +627,10 @@ class ListenEngine:
                                                               (time.monotonic() - started) * 1000))
             with self._gate:
                 lane.done[seg.index] = heard
+                if heard and heard.translation and heard.original:
+                    lane.said_dst[seg.index] = heard.translation
+                    while len(lane.said_dst) > 14:
+                        lane.said_dst.pop(min(lane.said_dst))
                 if lane is self._main and heard and heard.translation and seg.index >= lane.next:
                     lane.draft_translations[seg.index] = heard.translation
             self._deliver(lane)
@@ -779,6 +788,13 @@ class ListenEngine:
                 self.store.replace(sid, updated)
                 self._changed()
             self._pool.submit(retranslate)
+
+
+def _before(lane, index: int):
+    keys = [k for k in sorted(lane.said) if k < index]
+    if not keys:
+        return None, None
+    return lane.said[keys[-1]], lane.said_dst.get(keys[-1])
 
 
 def ends_sentence(text: str) -> bool:

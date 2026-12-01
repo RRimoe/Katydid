@@ -140,6 +140,39 @@ class Token(unittest.TestCase):
         self.assertEqual("Ciao tutti", out)
         self.assertEqual(["Ciao", "Ciao tutti"], seen_deltas)
 
+    def test_local_translation_does_not_repeat_the_line_before(self):
+        self.write(TOKEN)
+        shown = []
+
+        class EchoFake:
+            def __init__(self):
+                self.bodies = []
+
+            def send(self, url, method, body, headers, timeout):
+                return Response(200, '{"text":"","language":"en"}')
+
+            def stream(self, url, body, headers, timeout):
+                self.bodies.append(body)
+                lines = iter([
+                    'data: {"choices":[{"delta":{"content":"Buongiorno a tutti."}}]}',
+                    'data: {"choices":[{"delta":{"content":" Oggi parliamo"}}]}',
+                    'data: {"choices":[{"delta":{"content":" del bilancio."},"finish_reason":"stop"}]}',
+                    'data: [DONE]',
+                ])
+                return StreamResponse(200, lines, "text/event-stream", iter(()))
+
+        s = AppSettings(aiProvider="katydid-local")
+        fake = EchoFake()
+        ling = LingClient(AIKey(service=lambda: s.aiProvider), fake, config=s.ai_config)
+        tr = Translator(ling, transport=fake)
+        tr.google_off = True
+        out = tr.translate("Today we talk about the budget.", "en", "it", Translator.SENTENCE,
+                           before="Good morning everyone.", before_dst="Buongiorno a tutti.", on_delta=shown.append)
+        self.assertEqual("Oggi parliamo del bilancio.", out)
+        self.assertTrue(shown and all(not p.startswith("Buongiorno") for p in shown), shown)
+        body = fake.bodies[-1] if isinstance(fake.bodies[-1], str) else fake.bodies[-1].decode()
+        self.assertIn("already shown as: Buongiorno a tutti.", body)
+
 
 if __name__ == "__main__":
     unittest.main()
