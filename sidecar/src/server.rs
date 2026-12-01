@@ -744,9 +744,10 @@ pub fn extract_audio_payload(content_type: &str, body: &[u8]) -> (Vec<u8>, Optio
         if let Some(sep) = find_subslice(part, b"\r\n\r\n") {
             let headers = String::from_utf8_lossy(&part[..sep]);
             let data = &part[sep + 4..];
-            if headers.contains("name=\"file\"") {
+            let field = form_field_name(&headers);
+            if field.as_deref() == Some("file") {
                 wav = data.to_vec();
-            } else if headers.contains("name=\"language\"") {
+            } else if field.as_deref() == Some("language") {
                 let lang = String::from_utf8_lossy(data).trim().to_string();
                 if !lang.is_empty() {
                     language = Some(lang);
@@ -757,6 +758,18 @@ pub fn extract_audio_payload(content_type: &str, body: &[u8]) -> (Vec<u8>, Optio
     }
 
     (wav, language)
+}
+
+fn form_field_name(headers: &str) -> Option<String> {
+    let line = headers
+        .lines()
+        .find(|l| l.to_ascii_lowercase().starts_with("content-disposition:"))?;
+    line.split(';').map(str::trim).find_map(|p| {
+        let (key, value) = p.split_once('=')?;
+        key.trim()
+            .eq_ignore_ascii_case("name")
+            .then(|| value.trim().trim_matches('"').to_string())
+    })
 }
 
 fn find_subslice(haystack: &[u8], needle: &[u8]) -> Option<usize> {
@@ -785,6 +798,24 @@ mod tests {
         let (wav, lang) = extract_audio_payload("multipart/form-data; boundary=TESTB", body.as_bytes());
         assert_eq!(wav, b"RIFFDATA");
         assert_eq!(lang.as_deref(), Some("it"));
+    }
+
+    #[test]
+    fn parses_multipart_from_dotnet_without_quotes() {
+        let body = concat!(
+            "--b1\r\n",
+            "Content-Type: audio/wav\r\n",
+            "Content-Disposition: form-data; name=file; filename=audio.wav; filename*=utf-8''audio.wav\r\n\r\n",
+            "RIFFDATA\r\n",
+            "--b1\r\n",
+            "Content-Type: text/plain; charset=utf-8\r\n",
+            "Content-Disposition: form-data; name=language\r\n\r\n",
+            "en\r\n",
+            "--b1--\r\n"
+        );
+        let (wav, lang) = extract_audio_payload("multipart/form-data; boundary=\"b1\"", body.as_bytes());
+        assert_eq!(wav, b"RIFFDATA");
+        assert_eq!(lang.as_deref(), Some("en"));
     }
 
     #[test]
