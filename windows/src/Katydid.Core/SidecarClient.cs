@@ -139,7 +139,7 @@ public sealed class SidecarClient
     {
         this.port = port > 0 ? port : DefaultPort;
         http = handler is null ? new HttpClient(new HttpClientHandler { UseProxy = false }) : new HttpClient(handler);
-        http.Timeout = TimeSpan.FromSeconds(35);
+        http.Timeout = TimeSpan.FromSeconds(180);
     }
 
     string Endpoint(string path) => $"http://127.0.0.1:{port}{path}";
@@ -312,6 +312,21 @@ public sealed class SidecarClient
         JsonValueKind.Null => null,
         _ => error.GetRawText(),
     };
+
+    public async Task<bool> KeepAliveAsync(CancellationToken ct = default)
+    {
+        try
+        {
+            using var cts = CancellationTokenSource.CreateLinkedTokenSource(ct);
+            cts.CancelAfter(TimeSpan.FromSeconds(5));
+            using var req = Request(HttpMethod.Post, Endpoint("/v1/katydid/keepalive"), "{}");
+            using var resp = await http.SendAsync(req, cts.Token);
+            if (!resp.IsSuccessStatusCode) return true;
+            using var doc = JsonDocument.Parse(await resp.Content.ReadAsStringAsync(cts.Token));
+            return !doc.RootElement.TryGetProperty("loaded", out var l) || l.ValueKind != JsonValueKind.False;
+        }
+        catch { return true; }
+    }
 
     public async Task<bool> UnloadAfterMeetingAsync(CancellationToken ct = default)
     {

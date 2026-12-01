@@ -41,11 +41,14 @@ public sealed class ListenEngine
     public const double DraftEvery = 1.25, DraftTranslateEvery = 2.0, DraftSlow = 2.5;
     public const double LocalPause = 0.4, LocalLongest = 4.5;
     public static double LocalLength(int pending) => pending >= 2 ? Segmenter.MaxLength : LocalLongest;
+    public static bool VideoDrafts { get; set; }
     public const int SlowDrafts = 3, DraftBacklog = 3;
     int nextToDeliver = 1, lineCount;
     TranscriptLine? last;
     double lastEnd;
     bool lastForced;
+    bool video;
+    public bool Video => video;
     string? hint, candidate;
     int candidateVotes;
 
@@ -184,6 +187,7 @@ public sealed class ListenEngine
             hint = null; candidate = null; candidateVotes = 0; Problem = null; serverErrors = 0;
         }
         offset = at;
+        video = settings.ForVideo && !RoomSide;
         segmenter = ling.Transcribes
             ? new Segmenter(room ? new VoiceGate() : null) { PauseAfter = LocalPause, Longest = LocalLongest }
             : new Segmenter(room ? new VoiceGate() : null);
@@ -265,7 +269,7 @@ public sealed class ListenEngine
 
     void DraftNow()
     {
-        if (RoomSide || !ling.Transcribes || segmenter is not { } s) return;
+        if (RoomSide || video && !VideoDrafts || !ling.Transcribes || segmenter is not { } s) return;
         short[]? pcm;
         int index = s.Next, spoken = s.SpokenSamples;
         string? lang;
@@ -394,7 +398,7 @@ public sealed class ListenEngine
         {
             said[index] = text;
             while (said.Count > SubjectLines) said.Remove(said.Keys.First());
-            if (!RoomSide && index >= nextToDeliver) drafts[index] = text;
+            if (!RoomSide && !video && index >= nextToDeliver) drafts[index] = text;
         }
         AskSubject();
         Changed?.Invoke();
@@ -515,7 +519,7 @@ public sealed class ListenEngine
         store.End(id, endedAt);
         Log.Debug($"listen: stopped {id}, {lineCount} lines");
         Changed?.Invoke();
-        _ = notes.Finish();
+        if (video) notes.Leave(); else _ = notes.Finish();
     }
 
     void Send(Segment seg)
@@ -528,7 +532,7 @@ public sealed class ListenEngine
             CancelDraftTranslateLocked();
             segments[seg.Index] = seg; lang = hint;
             if (Echo is { } echo) emitted[seg.Index] = echo.Gate.Clock();
-            if (settings.SpeakerVoices && Voiceprint is { } vp) prints[seg.Index] = Task.Run(() => vp.Embed(seg.Samples));
+            if (settings.SpeakerVoices && !video && Voiceprint is { } vp) prints[seg.Index] = Task.Run(() => vp.Embed(seg.Samples));
         }
         Changed?.Invoke();
         var task = Task.Run(async () =>
@@ -632,7 +636,7 @@ public sealed class ListenEngine
         bool joined = false;
         lock (gate)
         {
-            if (last is not null && Continues(last, seg.Start - lastEnd, heard, lastForced) && (voice is null || last.Voice is null || voice == last.Voice))
+            if (!video && last is not null && Continues(last, seg.Start - lastEnd, heard, lastForced) && (voice is null || last.Voice is null || voice == last.Voice))
             {
                 last.Src = Join(last.Src, heard.Original, heard.Lang);
                 last.Dst = last.Dst is null || heard.Translation is null ? null : Join(last.Dst, heard.Translation, target);

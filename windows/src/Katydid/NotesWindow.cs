@@ -184,10 +184,11 @@ sealed class NotesWindow : Window
         var sid = app.Listen.SessionId;
         var session = sid is not null ? app.Store.Get(sid) : null;
         var count = session?.Lines.Count ?? 0;
-        if ($"{tab}|{count}" != tabsKey) { tabsKey = $"{tab}|{count}"; tabs.Content = TabRow(); }
+        if ($"{tab}|{count}|{app.Listen.Listening && app.Listen.Video}" is var tabsNow && tabsNow != tabsKey) { tabsKey = tabsNow; tabs.Content = TabRow(); }
         var fk = $"{app.Settings.ShowInCapture}|{hiddenFromCapture}";
         if (fk != footerKey) { footerKey = fk; footer.Content = Footer(); }
-        var sk = tab == "transcript"
+        var transcript = tab == "transcript" || app.Listen.Listening && app.Listen.Video;
+        var sk = transcript
             ? $"t|{sid}|{count}|{(session is null ? 0 : TranscriptLine.Signature(session.Lines))}|{app.Listen.Listening}|{app.Settings.SpeakerVoices}|{tk}"
             : $"n|{sid}|{count}|{app.Notes.Status}|{app.Notes.Notes.IsEmpty}|{app.Notes.Notes.Summary.Length}|{app.Notes.Notes.UpdatedAt?.Ticks ?? 0}|{app.Notes.Notes.Covered}|{app.Notes.Notes.Final}|{app.Listen.Listening}|{app.Settings.NotesAfter}";
         if (sk != scrollKey)
@@ -196,8 +197,8 @@ sealed class NotesWindow : Window
             var atBottom = scroll.VerticalOffset >= scroll.ScrollableHeight - 4;
             var offset = scroll.VerticalOffset;
             soundBars.Clear();
-            scroll.Content = tab == "transcript" ? Transcript() : NotesBody();
-            if (tab == "transcript" && atBottom) scroll.ScrollToEnd(); else scroll.ScrollToVerticalOffset(offset);
+            scroll.Content = transcript ? Transcript() : NotesBody();
+            if (transcript && atBottom) scroll.ScrollToEnd(); else scroll.ScrollToVerticalOffset(offset);
         }
     }
 
@@ -363,7 +364,19 @@ sealed class NotesWindow : Window
         var stack = new StackPanel();
         var draft = DraftText();
         var draftTr = DraftTranslationText();
-        if (line is null && draft is null)
+        if (!listen.Listening)
+        {
+            var mode = Ui.Segmented([("meeting", L("会议")), ("video", L("视频"))], app.Settings.ListenFor, app.SetListenFor, fill: true, height: 32);
+            mode.Margin = new Thickness(0, 0, 0, 12);
+            stack.Children.Add(mode);
+        }
+        if (EngineText() is { } engine) stack.Children.Add(Below(Ui.Text(engine, 12, NightAccent)));
+        if (listen.Video && listen.Listening && (line is not null || draftTr is not null))
+        {
+            VideoLines(stack, line, draftTr, 18);
+            return Card();
+        }
+        if (line is null && draft is null && draftTr is null)
         {
             stack.Children.Add(Ui.Text(listen.Listening ? L("等有人说话") : L("点“开始听”，电脑里播放的声音会变成双语字幕和纪要"), 14, Brushes.White, listen.Listening ? FontWeights.Bold : FontWeights.Normal));
             if (listen.Listening) stack.Children.Add(Gap(Ui.Text(L("电脑里一有人声，字幕就出来"), 12, Palette.NightText), 4, top: true));
@@ -381,7 +394,22 @@ sealed class NotesWindow : Window
         }
         if (draft is not null) stack.Children.Add(Gap(Ui.Text(draft, 14, NightBody), line is null ? 0 : 10, top: true));
         if (draftTr is not null) stack.Children.Add(Gap(Ui.Text(draftTr, 15, Brushes.White, FontWeights.SemiBold), draft is null && line is null ? 0 : 4, top: true));
-        return new Border { Background = Palette.Night, CornerRadius = new CornerRadius(14), Padding = new Thickness(16, 14, 16, 14), Child = stack, MinHeight = 96 };
+        return Card();
+
+        Border Card() => new() { Background = Palette.Night, CornerRadius = new CornerRadius(14), Padding = new Thickness(16, 14, 16, 14), Child = stack, MinHeight = 96 };
+        static FrameworkElement Below(FrameworkElement e) { e.Margin = new Thickness(0, 0, 0, 6); return e; }
+    }
+
+    string? EngineText() => app.Settings.AiProvider != AIProvider.Local.Id ? null
+        : app.LocalLoading ? L("正在加载模型，最多约一分钟…")
+        : !app.Listen.Listening && app.LocalReady ? L("模型已就绪") : null;
+
+    void VideoLines(StackPanel stack, TranscriptLine? line, string? coming, double size)
+    {
+        var done = line is null ? null : line.Dst ?? line.Shown;
+        if (coming is null) { if (done is not null) stack.Children.Add(Ui.Text(done, size, Brushes.White, FontWeights.Bold)); return; }
+        if (done is not null) stack.Children.Add(Ui.Text(done, Math.Max(13, size - 4), NightBody));
+        stack.Children.Add(Gap(Ui.Text(coming, size, Brushes.White, FontWeights.Bold), done is null ? 0 : 6, top: true));
     }
 
     static readonly SolidColorBrush NightAccent = new(Color.FromRgb(0xFF, 0x8A, 0x5C)), NightBody = new(Color.FromRgb(0xD9, 0xDC, 0xE1));
@@ -389,6 +417,7 @@ sealed class NotesWindow : Window
     FrameworkElement TabRow()
     {
         var count = app.Listen.SessionId is { } id ? app.Store.Get(id)?.Lines.Count ?? 0 : 0;
+        if (app.Listen.Listening && app.Listen.Video) return new Border();
         return Ui.Segmented([("notes", L("纪要")), ("transcript", count > 0 ? $"{L("文字记录")} {count}" : L("文字记录"))], tab, t => { tab = t; Render(); }, fill: true, height: 30);
     }
 
@@ -708,7 +737,13 @@ sealed class NotesWindow : Window
         }
         var draft = DraftText();
         var draftTr = DraftTranslationText();
-        if (line is null && draft is null)
+        if (EngineText() is { } engine) text.Children.Add(Ui.Text(engine, 12, NightAccent));
+        if (listen.Video && listen.Listening && (line is not null || draftTr is not null))
+        {
+            VideoLines(text, line, draftTr, app.Settings.SubtitleSize);
+            return text;
+        }
+        if (line is null && draft is null && draftTr is null)
             text.Children.Add(Ui.Text(listen.Listening ? L("等有人说话") : L("点“开始听”，电脑里播放的声音会变成双语字幕和纪要"), 15, Palette.NightText));
         else if (line is not null)
         {

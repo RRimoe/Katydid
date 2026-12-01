@@ -53,6 +53,15 @@ public sealed class NotesEngine
         Changed?.Invoke();
     }
 
+    public void Leave()
+    {
+        timer?.Dispose(); timer = null;
+        string? id;
+        lock (gate) { id = sessionId; sessionId = null; }
+        Changed?.Invoke();
+        if (id is not null) FinalDone?.Invoke(id);
+    }
+
     public Task Finish()
     {
         timer?.Dispose(); timer = null;

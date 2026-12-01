@@ -20,9 +20,12 @@ public sealed class AppSettings
     [JsonPropertyName("aiCustomNotesOwn")] public bool AiCustomNotesOwn { get; set; }
     [JsonPropertyName("aiCustomNotesBase")] public string AiCustomNotesBase { get; set; } = "";
     [JsonPropertyName("localProfile")] public string LocalProfile { get; set; } = "auto";
+    [JsonPropertyName("listenFor")] public string ListenFor { get; set; } = "meeting";
+    [JsonPropertyName("localPreload")] public bool LocalPreload { get; set; } = true;
     [JsonPropertyName("localLiveNotes")] public bool LocalLiveNotes { get; set; }
     [JsonPropertyName("sidecarPort")] public int SidecarPort { get; set; } = SidecarClient.DefaultPort;
     [JsonPropertyName("aiLocalOnly")] public bool AiLocalOnly { get; set; } = true;
+    [JsonIgnore] public bool ForVideo => ListenFor == "video";
     [JsonIgnore] public bool NotesAfter => AiProvider == AIProvider.Local.Id && !LocalLiveNotes;
     [JsonIgnore] public bool NotesWaitForSpeech => AiProvider == AIProvider.Local.Id;
     [JsonIgnore] public bool GoogleOff => (AiProvider == "custom" && AiCustomOnly) || (AiProvider == AIProvider.Local.Id && AiLocalOnly);

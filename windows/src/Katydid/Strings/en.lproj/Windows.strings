@@ -407,3 +407,11 @@
 "会中整理纪要" = "Notes during the meeting";
 "占用算力，字幕会变慢；关闭时会后再整理纪要，也不改听错的词" = "Slows subtitles down. When off, notes come after the meeting and misheard words are not fixed";
 "会议结束后整理纪要" = "Notes come after the meeting";
+"视频" = "Video";
+"用来听" = "Listen for";
+"视频：只显示译文，不分说话人，不做纪要" = "Video: translation only, no speakers, no notes";
+"提前加载模型" = "Load models ahead";
+"开始听时不用等；一直占用约 4.5 GB 内存" = "No wait when you start; keeps about 4.5 GB of RAM in use";
+"打开 Katydid 时就加载模型，一直占用内存，随时能开始。" = "Models load when Katydid opens and stay in memory, ready to start.";
+"正在加载模型，最多约一分钟…" = "Loading the models, up to a minute…";
+"模型已就绪" = "Models ready";

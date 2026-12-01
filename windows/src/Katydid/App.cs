@@ -147,7 +147,7 @@ sealed class Controller
         };
         FolderExport.Changed += () => { Changed(); Dispatch.BeginInvoke(() => settingsWindow?.ExportChanged()); };
         Store.Saved += id => Dispatch.BeginInvoke(() => FolderExport.Saved(id));
-        Notes.Live = () => !Settings.NotesAfter;
+        Notes.Live = () => !Settings.NotesAfter && !Settings.ForVideo;
         Notes.Busy = () => Settings.NotesWaitForSpeech && (Listen.ActiveSpeech || RoomListen.ActiveSpeech);
         Notes.Prepare = async () =>
         {
@@ -158,7 +158,7 @@ sealed class Controller
         Notes.FinalDone += id => Dispatch.BeginInvoke(() =>
         {
             FolderExport.Settled(id);
-            if (!Listen.Listening && Settings.AiProvider == AIProvider.Local.Id) _ = UnloadSidecarAsync();
+            if (!Listen.Listening) _ = ReleaseAfterCallAsync();
         });
         Updates = new UpdateChecker(Settings.UpdateLastChecked, at => Dispatch.BeginInvoke(() => { Settings.UpdateLastChecked = at; Settings.Save(); })) { Current = Version };
         Updates.Changed += UpdatesChanged;
@@ -192,6 +192,9 @@ sealed class Controller
         var watch = new DispatcherTimer { Interval = TimeSpan.FromSeconds(2) };
         watch.Tick += (_, _) => _ = WatchEnd();
         watch.Start();
+        var keep = new DispatcherTimer { Interval = TimeSpan.FromMinutes(2) };
+        keep.Tick += (_, _) => _ = KeepLocalReady();
+        keep.Start();
         if (AutoStart.Enabled) AutoStart.Refresh();
         if (!Background || !Settings.Onboarded) ShowRecords();
         if (Settings.AiProvider == AIProvider.Local.Id) _ = EnsureSidecarAsync();
@@ -591,7 +594,7 @@ sealed class Controller
         problemNotified = false;
         endWatch = new MeetingEndWatch(EndConfig(), DateTimeOffset.Now);
         Listen.Start(source, room: source is GatedSource);
-        if (Settings.HearsBoth && source is SystemAudioTap) StartRoomSide();
+        if (Settings.HearsBoth && !Settings.ForVideo && source is SystemAudioTap) StartRoomSide();
         ShowNotes();
     }
 
@@ -618,8 +621,8 @@ sealed class Controller
         if (id is not null) FolderExport.Ended(id);
         Changed();
         NotifyUpdate();
-        if (id is not null) _ = TellWhenNotesReady(id);
-        if (Settings.AiProvider == AIProvider.Local.Id && (id is null || !Notes.Settling(id))) _ = UnloadSidecarAsync();
+        if (id is not null && !Listen.Video) _ = TellWhenNotesReady(id);
+        if (id is null || !Notes.Settling(id)) _ = ReleaseAfterCallAsync();
     }
 
     public async Task CaptureDevShotsAsync(string outDir)
@@ -680,7 +683,58 @@ sealed class Controller
     public async Task EnsureSidecarAsync()
     {
         if (SidecarClient.FindBinary() is null) Bundled.ExtractSidecar(Paths.Root);
-        if (await Sidecar.EnsureRunningAsync()) await Ling.Check();
+        if (!await Sidecar.EnsureRunningAsync()) return;
+        await Ling.Check();
+        await PreloadAsync();
+    }
+
+    public bool LocalLoading { get; private set; }
+    public bool LocalReady => Sidecar.Status?.WorkersRunning == true;
+    bool released;
+
+    public async Task PreloadAsync()
+    {
+        if (!Settings.LocalPreload || !Settings.Onboarded || released || LocalLoading || Settings.AiProvider != AIProvider.Local.Id) return;
+        await Sidecar.RefreshStatusAsync();
+        if (LocalReady || Sidecar.Status?.Profiles.Any(p => p.Installed) != true) return;
+        await LoadSidecarForCallAsync();
+    }
+
+    async Task KeepLocalReady()
+    {
+        if (!Settings.LocalPreload || released || LocalLoading || Settings.AiProvider != AIProvider.Local.Id || !LocalReady) return;
+        if (await Sidecar.KeepAliveAsync()) return;
+        await Sidecar.RefreshStatusAsync();
+        await PreloadAsync();
+    }
+
+    public async Task ReleaseAfterCallAsync()
+    {
+        if (Settings.AiProvider != AIProvider.Local.Id || Settings.LocalPreload && !released) return;
+        await UnloadSidecarAsync();
+    }
+
+    public async Task ReleaseNowAsync()
+    {
+        released = true;
+        await UnloadSidecarAsync();
+        Changed();
+    }
+
+    public void SetLocalPreload(bool on)
+    {
+        Settings.LocalPreload = on; Settings.Save();
+        released = false;
+        if (on) _ = PreloadAsync();
+        else if (!Listen.Listening) _ = UnloadSidecarAsync();
+        Changed();
+    }
+
+    public void SetListenFor(string mode)
+    {
+        if (Listen.Listening || Settings.ListenFor == mode) return;
+        Settings.ListenFor = mode; Settings.Save();
+        Changed();
     }
 
     public async Task SelectLocalProfileAsync(string profile)
@@ -699,19 +753,36 @@ sealed class Controller
         Settings.Save();
         if (!await Sidecar.EnsureRunningAsync()) return;
         await Sidecar.StartDownloadAsync(profile);
-        while (Sidecar.Status?.Download.Stage is "downloading" or "verifying" or "extracting")
+        while (Sidecar.Status?.Download.Stage is "downloading" or "resolving" or "verifying" or "extracting")
         {
             await Task.Delay(600);
             await Sidecar.RefreshStatusAsync();
         }
         Ling.KeyChanged();
         await Ling.Check();
+        await PreloadAsync();
     }
 
     public async Task LoadSidecarForCallAsync()
     {
-        if (!await Sidecar.EnsureRunningAsync()) return;
-        var (ok, guard, err) = await Sidecar.LoadForMeetingAsync(Settings.LocalProfile);
+        released = false;
+        LocalLoading = true;
+        Changed();
+        bool ok;
+        SidecarGuard? guard;
+        string? err;
+        try
+        {
+            if (!await Sidecar.EnsureRunningAsync()) return;
+            var since = DateTime.UtcNow;
+            (ok, guard, err) = await Sidecar.LoadForMeetingAsync(Settings.LocalProfile);
+            Log.Debug($"sidecar: load {(ok ? "ready" : "failed")} in {(DateTime.UtcNow - since).TotalSeconds:F1} s");
+        }
+        finally
+        {
+            LocalLoading = false;
+            Changed();
+        }
         if (ok && guard is { Downgraded: true, Reason: { Length: > 0 } reason })
             _ = Dispatch.BeginInvoke(() => Toast(L("防交换内存保护"), reason));
         else if (!ok && err is { Length: > 0 })

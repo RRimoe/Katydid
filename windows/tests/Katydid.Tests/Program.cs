@@ -1032,6 +1032,51 @@ static class Tests
         Check(!online.Sent[^1].body.Contains("motorcycles"), "online services keep their prompt");
     }
 
+    public static async Task VideoShowsOnlyTheTranslation()
+    {
+        int chats = 0, heard = 0;
+        var fake = new Service((url, _) =>
+        {
+            if (url.EndsWith("audio/transcriptions")) { Interlocked.Increment(ref heard); return Status(200, "{\"text\":\"hello everyone\",\"language\":\"en\"}"); }
+            Interlocked.Increment(ref chats);
+            return Status(200, "{\"choices\":[{\"finish_reason\":\"stop\",\"message\":{\"content\":\"ciao a tutti\"}}]}");
+        });
+        var (ling, settings) = Using(fake, AIProvider.Local.Id, key: null);
+        settings.Target = "it"; settings.RecordAudio = false; settings.ListenFor = "video";
+        Check(settings.ForVideo && settings.SpeakerVoices, "video, with the speakers setting left on");
+        var store = new SessionStore();
+        var notes = new NotesEngine(ling, store) { Live = () => !settings.NotesAfter && !settings.ForVideo };
+        var print = new CountingVoiceprint();
+        var engine = new ListenEngine(ling, new Translator(ling), store, notes, settings) { Voiceprint = print };
+        var path = Path.Combine(Path.GetTempPath(), $"katydid-video-{Environment.ProcessId}.wav");
+        File.WriteAllBytes(path, Wav.Bytes([.. Tone(4), .. Silence(1), .. Tone(3), .. Silence(1)]));
+        var drafts = 0; var done = 0;
+        engine.Changed += () => { if (engine.Draft is not null) Interlocked.Increment(ref drafts); };
+        notes.FinalDone += _ => Interlocked.Increment(ref done);
+        var source = new FileAudioSource(path, speed: 1);
+        var ended = new TaskCompletionSource();
+        source.Ended += _ => ended.TrySetResult();
+        engine.Start(source);
+        await ended.Task;
+        await Task.Delay(1200);
+        var id = engine.SessionId!;
+        await engine.Stop();
+        Equal(2, heard, "each sentence heard once, no drafts");
+        Equal(0, drafts, "no words in the original language");
+        Equal(0, print.Calls, "no voiceprints");
+        Equal(2, store.Get(id)!.Lines.Count, "each sentence its own line");
+        Equal(2, chats, "one translation each, no notes");
+        Equal(1, done, "the engine may be released");
+        Check(!notes.Settling(id) && store.Get(id)!.Notes is null, "no notes under way");
+        File.Delete(path);
+    }
+
+    sealed class CountingVoiceprint : IVoiceprint
+    {
+        public int Calls;
+        public float[]? Embed(short[] samples) { Interlocked.Increment(ref Calls); return null; }
+    }
+
     public static void LocalNotesSplitByLength()
     {
         Equal(0, NotesEngine.Parts([], 100).Count, "no lines");

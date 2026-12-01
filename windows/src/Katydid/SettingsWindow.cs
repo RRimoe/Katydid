@@ -67,6 +67,7 @@ sealed partial class SettingsWindow : Window
         System.Windows.Automation.AutomationProperties.SetName(size, L("字幕文字大小"));
         size.ValueChanged += (_, e) => { app.Settings.SubtitleSize = (int)e.NewValue; Save(); };
         Section(page, "listen", L("听的时候"), Group(
+            Card(Icons.Wave, L("用来听"), L("视频：只显示译文，不分说话人，不做纪要"), Ui.Segmented([("meeting", L("会议")), ("video", L("视频"))], app.Settings.ListenFor, app.SetListenFor)),
             Card(Icons.Subtitles, L("听的时候显示"), null, Ui.Segmented([("notes", L("纪要")), ("subtitles", L("字幕条"))], app.Settings.View, app.SetView)),
             Card(null, L("字幕文字大小"), null, size),
             Card(Icons.Keyboard, L("开始或结束"), app.HotkeyRegistered ? L("在任何程序里都能按") : L("这个快捷键被别的程序占用了"), Keys(Hotkey.Label))));
@@ -606,13 +607,15 @@ sealed partial class SettingsWindow : Window
 
             yield return Label(L("内存与隐私"));
             var memAction = st.WorkersRunning
-                ? Ui.Button(L("立即释放内存"), () => _ = app.UnloadSidecarAsync(), height: 32)
+                ? Ui.Button(L("立即释放内存"), () => _ = app.ReleaseNowAsync(), height: 32)
                 : Ui.Button(L("预热加载"), () => _ = app.LoadSidecarForCallAsync(), height: 32);
             var memDetail = st.AntiSwap is { Downgraded: true, Reason: { Length: > 0 } reason }
                 ? reason
-                : L("开会时自动加载模型，结束后立即释放全部 RAM 和 VRAM。");
+                : app.Settings.LocalPreload ? L("打开 Katydid 时就加载模型，一直占用内存，随时能开始。") : L("开会时自动加载模型，结束后立即释放全部 RAM 和 VRAM。");
             yield return Group(
                 Card(null, L("动态内存管理（防交换）"), memDetail, memAction),
+                Card(null, L("提前加载模型"), L("开始听时不用等；一直占用约 4.5 GB 内存"),
+                    Ui.Switch(app.Settings.LocalPreload, v => { app.SetLocalPreload(v); Render(); }, L("提前加载模型"))),
                 Card(null, L("会中整理纪要"), L("占用算力，字幕会变慢；关闭时会后再整理纪要，也不改听错的词"),
                     Ui.Switch(app.Settings.LocalLiveNotes, v => { app.Settings.LocalLiveNotes = v; Save(); Render(); }, L("会中整理纪要"))),
                 Card(null, L("100% 本机离线运行"), L("不经过 Google 或外部云端，所有声音和字幕只留在这台电脑上"),
