@@ -20,7 +20,7 @@ REPO = os.path.dirname(os.path.dirname(HERE))
 from katydid.core import jsonfmt, strings, support  # noqa: E402
 from katydid.core.audio import PcmAudioSource, Wav  # noqa: E402
 from katydid.core.ling import AUDIO_MODEL, INVALID, NOTES, TRANSLATE, AIKey, LingClient, LingError, Response  # noqa: E402
-from katydid.core.listen import ListenEngine, continues, join  # noqa: E402
+from katydid.core.listen import LOCAL_LONGEST, LOCAL_PAUSE, ListenEngine, confirms_sentence_end, continues, join  # noqa: E402
 from katydid.core.models import Fishbone, FishboneBranch, LineFix, MeetingNotes, NoteItem, NoteTerm, NoteTopic, Session, TranscriptLine, signature  # noqa: E402
 from katydid.core import notes as notesmod  # noqa: E402
 from katydid.core.notes import NotesEngine  # noqa: E402
@@ -463,6 +463,32 @@ class Hearing(Base):
         self.assertFalse(continues(last, 0.1, Heard("ja", "はい", None)))
         self.assertEqual("我们完成了迁移", join("我们完成了", "迁移", "zh-CN"))
         self.assertEqual("a b", join("a ", " b", "en"))
+
+    def test_distrusts_a_full_stop_at_a_short_pause(self):
+        cut = TranscriptLine(src="we can stop.", srcLang="en")
+        self.assertTrue(continues(cut, 0.1, Heard("en", "here and meet again.", None)))
+        self.assertEqual("we can stop here and meet again.", join(cut.src, "here and meet again.", "en"))
+        self.assertFalse(continues(cut, 0.1, Heard("en", "Here and meet again.", None)), "a capital after a pause")
+        self.assertTrue(continues(cut, 0.1, Heard("en", "Here and meet again.", None), forced=True), "after a length cut")
+        self.assertFalse(continues(TranscriptLine(src="Really?", srcLang="en"), 0.1, Heard("en", "yes", None), forced=True))
+        self.assertFalse(continues(TranscriptLine(src="and so...", srcLang="en"), 0.1, Heard("en", "well", None)))
+        self.assertEqual("and so... well", join("and so...", "well", "en"))
+        self.assertEqual("我们完成了迁移", join("我们完成了。", "迁移", "zh-CN"))
+        segs = []
+        s = Segmenter(pause=LOCAL_PAUSE, max_length=LOCAL_LONGEST)
+        s.on_segment = segs.append
+        s.feed(tone(6))
+        s.feed(array("h", bytes(2 * 16000)))
+        s.flush()
+        self.assertEqual([True, False], [x.forced for x in segs], "a length cut is marked, a pause isn't")
+
+    def test_cuts_only_at_a_sentence_end_a_later_draft_keeps(self):
+        self.assertFalse(confirms_sentence_end("We can stop.", "We can stop."))
+        self.assertFalse(confirms_sentence_end("We can stop.", "We can stop here and meet again."))
+        self.assertFalse(confirms_sentence_end("We can stop.", "We can stop. here and"))
+        self.assertTrue(confirms_sentence_end("We can stop.", "We can stop. Then we meet."))
+        self.assertTrue(confirms_sentence_end("Is that right?", "Is that right? Yes it is"))
+        self.assertFalse(confirms_sentence_end("We can stop", "We can stop. Then"))
 
 
 class FirstRun(Base):

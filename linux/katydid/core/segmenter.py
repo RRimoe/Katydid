@@ -16,10 +16,11 @@ HIGH_PASS = 1.0 / (1.0 + 2.0 * math.pi * 100.0 / RATE)
 
 
 class Segment:
-    def __init__(self, index: int, start: float, samples: array):
+    def __init__(self, index: int, start: float, samples: array, forced: bool = False):
         self.index = index
         self.start = start
         self.samples = samples
+        self.forced = forced
 
     @property
     def seconds(self) -> float:
@@ -161,7 +162,7 @@ class Segmenter:
             for i in range(frm, len(self.levels)):
                 if self.levels[i] < self.levels[cut]:
                     cut = i
-            self._close(cut * FRAME)
+            self._close(cut * FRAME, forced=True)
 
     def _steady(self, levels) -> bool:
         loud = [i for i, l in enumerate(levels) if l >= self.threshold]
@@ -218,7 +219,7 @@ class Segmenter:
                 above += h * h
         return above < self.above * full
 
-    def _close(self, end_at: int) -> None:
+    def _close(self, end_at: int, forced: bool = False) -> None:
         end = max(0, min(end_at, len(self.current)))
         samples = self.current[:end]
         rest = self.current[end:]
@@ -240,7 +241,7 @@ class Segmenter:
         self.quiet = self.loud = 0
         if speech and self.on_segment:
             self.index += 1
-            self.on_segment(Segment(self.index, round(start * 1000) / 1000.0, samples))
+            self.on_segment(Segment(self.index, round(start * 1000) / 1000.0, samples, forced))
         elif speech:
             self.index += 1
         if any(rest_speech):

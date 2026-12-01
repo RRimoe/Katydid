@@ -107,6 +107,8 @@ class _Lane:
         self.next = first + 1
         self.last = None
         self.last_end = 0.0
+        self.last_forced = False
+        self.sentence_draft = None
         self.hint = None
         self.candidate = None
         self.votes = 0
@@ -495,12 +497,16 @@ class ListenEngine:
                     self._slow_drafts = self._slow_drafts + 1 if (time.monotonic() - started) > DRAFT_SLOW else 0
                     if text and self.listening and idx >= lane.next and idx not in lane.segments and idx not in lane.done:
                         lane.drafts[idx] = text
-                        t = text.rstrip()
-                        if (not lane.segments and spoken >= 1.5 * RATE and t and t[-1] in ".!?。！？"
-                                and sum(1 for c in text if c.isalpha()) >= 12
+                        held = lane.sentence_draft
+                        if held is not None and held[0] != idx:
+                            held = lane.sentence_draft = None
+                        if (held is not None and not lane.segments and confirms_sentence_end(held[1], text)
                                 and (time.monotonic() - self._last_cut_at) >= 1.5):
                             self._last_cut_at = time.monotonic()
-                            segmenter.request_cut(idx, spoken)
+                            lane.sentence_draft = None
+                            segmenter.request_cut(idx, held[2])
+                        elif spoken >= 1.5 * RATE and ends_sentence(text) and sum(1 for c in text if c.isalpha()) >= 12:
+                            lane.sentence_draft = (idx, text, spoken)
                         gap = spoken if self._draft_translated_at == 0 or self._drafted_index != idx else (spoken - self._draft_translated_at)
                         if (self.ling.config().is_local_engine and self.ling.usable and not lane.segments
                                 and text != self._last_draft_src and len(text) >= 8 and gap >= DRAFT_TRANSLATE_EVERY * RATE
@@ -727,7 +733,7 @@ class ListenEngine:
                 lane.candidate, lane.votes = None, 0
             prev = lane.last
             joined = False
-            if prev is not None and continues(prev, seg.start - lane.last_end, heard) and (
+            if prev is not None and continues(prev, seg.start - lane.last_end, heard, lane.last_forced) and (
                     voice is None or prev.voice is None or voice == prev.voice):
                 prev.src = join(prev.src, heard.original, heard.lang)
                 prev.dst = None if prev.dst is None or translation is None else join(prev.dst, translation, target)
@@ -740,6 +746,7 @@ class ListenEngine:
                                       voice=voice, via=lane.via)
                 lane.last = line
             lane.last_end = seg.start + seg.seconds
+            lane.last_forced = getattr(seg, "forced", False)
             copy = line.copy()
         if joined:
             self.store.replace(sid, copy)
@@ -774,11 +781,30 @@ class ListenEngine:
             self._pool.submit(retranslate)
 
 
-def continues(last, gap: float, nxt) -> bool:
+def ends_sentence(text: str) -> bool:
+    t = text.rstrip()
+    return bool(t) and t[-1] in ".!?。！？"
+
+
+def confirms_sentence_end(earlier: str, later: str) -> bool:
+    e, l = earlier.rstrip(), later.strip()
+    if not ends_sentence(e) or len(l) <= len(e) + 1:
+        return False
+    head = l[:len(e) + 2]
+    stop = max(head.rfind(c) for c in ".!?。！？")
+    if stop < max(0, len(head) - 5):
+        return False
+    nxt = next((c for c in l[stop + 1:] if c.isalpha()), "")
+    return bool(nxt) and not nxt.islower()
+
+
+def continues(last, gap: float, nxt, forced: bool = False) -> bool:
     if gap > 0.8 or last.srcLang != nxt.lang:
         return False
     text = last.src.rstrip()
-    if not text or text[-1] in ".!?。！？…":
+    if not text or text[-1] in "!?！？…" or text.endswith(".."):
+        return False
+    if text[-1] in ".。" and not forced and not nxt.original.lstrip()[:1].islower():
         return False
     cjk = is_cjk_language(nxt.lang)
     size = len(text) + len(nxt.original) if cjk else len((text + " " + nxt.original).split())
@@ -787,6 +813,9 @@ def continues(last, gap: float, nxt) -> bool:
 
 def join(a: str, b: str, lang: str) -> str:
     cjk = lang.startswith(("zh", "ja"))
+    a = a.rstrip()
+    if len(a) > 1 and a[-1] in ".。" and a[-2] != ".":
+        a = a[:-1]
     return a.rstrip() + b.lstrip() if cjk else a.rstrip() + " " + b.lstrip()
 
 
