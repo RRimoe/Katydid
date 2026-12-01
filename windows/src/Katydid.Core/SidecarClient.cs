@@ -127,6 +127,7 @@ public sealed class SidecarClient
 
     readonly HttpClient http;
     readonly int port;
+    static readonly SemaphoreSlim launching = new(1, 1);
     Process? spawned;
 
     public SidecarStatus? Status { get; private set; }
@@ -181,7 +182,13 @@ public sealed class SidecarClient
 
     public async Task<bool> EnsureRunningAsync(string? binaryOverride = null, CancellationToken ct = default)
     {
-        if (await PingAsync(ct)) return true;
+        await launching.WaitAsync(ct);
+        try { return await PingAsync(ct) || await LaunchAsync(binaryOverride, ct); }
+        finally { launching.Release(); }
+    }
+
+    async Task<bool> LaunchAsync(string? binaryOverride, CancellationToken ct)
+    {
         var bin = binaryOverride ?? FindBinary();
         if (bin is null || !File.Exists(bin))
         {
@@ -199,9 +206,12 @@ public sealed class SidecarClient
                 RedirectStandardOutput = false,
                 RedirectStandardError = false,
             };
-            spawned = Process.Start(psi);
-            Log.Debug($"sidecar: launched {bin} on port {port} (pid {spawned?.Id})");
-            for (int i = 0; i < 20; i++)
+            if (spawned is not { HasExited: false })
+            {
+                spawned = Process.Start(psi);
+                Log.Debug($"sidecar: launched {bin} on port {port} (pid {spawned?.Id})");
+            }
+            for (int i = 0; i < 100; i++)
             {
                 await Task.Delay(150, ct);
                 if (await PingAsync(ct))
@@ -210,6 +220,7 @@ public sealed class SidecarClient
                     await RefreshStatusAsync(ct);
                     return true;
                 }
+                if (spawned is { HasExited: true }) break;
             }
         }
         catch (Exception e)
@@ -282,7 +293,7 @@ public sealed class SidecarClient
             var ok = doc.RootElement.TryGetProperty("ok", out var o) && o.GetBoolean();
             SidecarGuard? guard = doc.RootElement.TryGetProperty("guard", out var g)
                 ? JsonSerializer.Deserialize<SidecarGuard>(g.GetRawText()) : null;
-            var err = doc.RootElement.TryGetProperty("error", out var er) ? er.GetString() : null;
+            var err = doc.RootElement.TryGetProperty("error", out var er) ? ErrorText(er) : null;
             await RefreshStatusAsync(ct);
             return (ok, guard, err);
         }
@@ -293,6 +304,14 @@ public sealed class SidecarClient
             return (false, null, e.Message);
         }
     }
+
+    public static string? ErrorText(JsonElement error) => error.ValueKind switch
+    {
+        JsonValueKind.String => error.GetString(),
+        JsonValueKind.Object when error.TryGetProperty("message", out var m) && m.ValueKind == JsonValueKind.String => m.GetString(),
+        JsonValueKind.Null => null,
+        _ => error.GetRawText(),
+    };
 
     public async Task<bool> UnloadAfterMeetingAsync(CancellationToken ct = default)
     {
