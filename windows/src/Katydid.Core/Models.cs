@@ -18,6 +18,32 @@ public sealed class TranscriptLine
     [JsonIgnore] public string Shown => Fixes is { Count: > 0 } f ? Correction.Apply(f, Src).Text : Src;
 
     public TranscriptLine Copy() => (TranscriptLine)MemberwiseClone();
+
+    public static ulong Signature(IReadOnlyList<TranscriptLine> lines)
+    {
+        var h = 14695981039346656037UL;
+        void Mix(ulong v) { h ^= v; h *= 1099511628211UL; }
+        void Text(string? s)
+        {
+            if (s is null) { Mix(0xFFFF_FFFF); return; }
+            Mix((ulong)s.Length);
+            foreach (var c in s) Mix(c);
+        }
+        Mix((ulong)lines.Count);
+        foreach (var l in lines)
+        {
+            Text(l.Id); Text(l.Src); Text(l.Dst); Text(l.Speaker); Text(l.Via);
+            Mix((ulong)BitConverter.DoubleToInt64Bits(l.T));
+            Mix(l.Voice is { } v ? (ulong)(uint)v : 0xFFFF_FFFE);
+            Mix((ulong)(l.Fixes?.Count ?? 0));
+            foreach (var f in l.Fixes ?? [])
+            {
+                Text(f.From); Text(f.To);
+                Mix((ulong)((f.Ask == true ? 1 : 0) | (f.Off == true ? 2 : 0) | (f.User == true ? 4 : 0)));
+            }
+        }
+        return h;
+    }
 }
 
 public sealed record LineFix

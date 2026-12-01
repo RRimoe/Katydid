@@ -188,7 +188,7 @@ sealed class NotesWindow : Window
         var fk = $"{app.Settings.ShowInCapture}|{hiddenFromCapture}";
         if (fk != footerKey) { footerKey = fk; footer.Content = Footer(); }
         var sk = tab == "transcript"
-            ? $"t|{sid}|{count}|{(count > 0 ? session!.Lines[^1].Src + session.Lines[^1].Dst : "")}|{session?.Lines.Sum(l => l.Fixes?.Count ?? 0) ?? 0}|{app.Listen.Listening}|{app.Settings.SpeakerVoices}|{tk}"
+            ? $"t|{sid}|{count}|{(session is null ? 0 : TranscriptLine.Signature(session.Lines))}|{app.Listen.Listening}|{app.Settings.SpeakerVoices}|{tk}"
             : $"n|{sid}|{count}|{app.Notes.Status}|{app.Notes.Notes.IsEmpty}|{app.Notes.Notes.Summary.Length}|{app.Notes.Notes.UpdatedAt?.Ticks ?? 0}|{app.Notes.Notes.Covered}|{app.Notes.Notes.Final}|{app.Listen.Listening}|{app.Settings.NotesAfter}";
         if (sk != scrollKey)
         {

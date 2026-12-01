@@ -248,6 +248,41 @@ static class Tests
         Check(lineKeys.SequenceEqual(lineKeys.Order(StringComparer.Ordinal)), "line keys are sorted");
     }
 
+    public static void TranscriptSignatureSeesEveryLine()
+    {
+        List<TranscriptLine> Make() =>
+        [
+            new() { Id = "a", T = 1, Src = "你好", Dst = null },
+            new() { Id = "b", T = 2, Src = "再见", Dst = "Bye" },
+        ];
+        var lines = Make();
+        var before = TranscriptLine.Signature(lines);
+        Equal(before, TranscriptLine.Signature(Make()), "same lines, same signature");
+        void Changes(Action<List<TranscriptLine>> change, string what)
+        {
+            var l = Make();
+            change(l);
+            Check(TranscriptLine.Signature(l) != before, what);
+        }
+        Changes(l => l[0].Dst = "Hello", "a late translation of an earlier line");
+        Changes(l => l[0].Src = "你好啊", "a corrected earlier line");
+        Changes(l => l[0].Speaker = "me", "an earlier line's speaker");
+        Changes(l => l[0].Voice = 2, "an earlier line's voice");
+        Changes(l => l[0].Via = "room", "an earlier line's place");
+        Changes(l => l[0].Fixes = [new LineFix("你好", "您好", ask: true)], "a fix on an earlier line");
+        Changes(l => l.Add(new TranscriptLine { Id = "c", T = 3, Src = "嗯" }), "a new line");
+        var asked = Make();
+        asked[0].Fixes = [new LineFix("你好", "您好", ask: true)];
+        var applied = Make();
+        applied[0].Fixes = [new LineFix("你好", "您好")];
+        Check(TranscriptLine.Signature(asked) != TranscriptLine.Signature(applied), "a fix the user answered");
+        var moved = Make();
+        moved[0].Src = "你"; moved[0].Dst = "好啊";
+        var split = Make();
+        split[0].Src = "你好"; split[0].Dst = "啊";
+        Check(TranscriptLine.Signature(moved) != TranscriptLine.Signature(split), "text moving between source and translation");
+    }
+
     public static void ReadsAMacRecord()
     {
         const string mac = """
