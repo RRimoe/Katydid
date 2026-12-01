@@ -2,6 +2,16 @@ use crate::manifest::Manifest;
 use serde::{Deserialize, Serialize};
 use std::process::Command;
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum GpuKind {
+    #[default]
+    None,
+    Discrete,
+    Integrated,
+    Apple,
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct HardwareInfo {
     pub os: String,
@@ -11,6 +21,8 @@ pub struct HardwareInfo {
     pub total_ram_mb: u64,
     pub free_ram_mb: u64,
     pub gpu_name: Option<String>,
+    #[serde(default)]
+    pub gpu_kind: GpuKind,
     pub total_vram_mb: u64,
     pub free_vram_mb: u64,
     pub accelerator: String,
@@ -41,7 +53,7 @@ pub fn detect(manifest: &Manifest) -> HardwareInfo {
     let cpu_cores = std::thread::available_parallelism().map(|n| n.get()).unwrap_or(4);
     let avx2 = detect_avx2();
     let (total_ram_mb, free_ram_mb) = detect_ram_mb();
-    let (gpu_name, total_vram_mb, free_vram_mb, accelerator) =
+    let (gpu_name, gpu_kind, total_vram_mb, free_vram_mb, accelerator) =
         detect_gpu(&os, &arch, avx2, total_ram_mb, free_ram_mb);
 
     let mut info = HardwareInfo {
@@ -52,6 +64,7 @@ pub fn detect(manifest: &Manifest) -> HardwareInfo {
         total_ram_mb,
         free_ram_mb,
         gpu_name,
+        gpu_kind,
         total_vram_mb,
         free_vram_mb,
         accelerator,
@@ -61,12 +74,21 @@ pub fn detect(manifest: &Manifest) -> HardwareInfo {
     info
 }
 
-pub fn recommend_profile(hw: &HardwareInfo, manifest: &Manifest) -> String {
+pub fn own_vram_mb(hw: &HardwareInfo) -> u64 {
     let has_gpu = matches!(hw.accelerator.as_str(), "cuda" | "metal" | "vulkan");
-    if has_gpu && hw.total_vram_mb >= 11_000 && hw.total_ram_mb >= 14_000 && manifest.profile("high").is_some() {
+    if has_gpu && matches!(hw.gpu_kind, GpuKind::Discrete | GpuKind::Apple) {
+        hw.total_vram_mb
+    } else {
+        0
+    }
+}
+
+pub fn recommend_profile(hw: &HardwareInfo, manifest: &Manifest) -> String {
+    let vram = own_vram_mb(hw);
+    if vram >= 11_000 && hw.total_ram_mb >= 14_000 && manifest.profile("high").is_some() {
         return "high".to_string();
     }
-    if has_gpu && hw.total_vram_mb >= 6_000 && hw.total_ram_mb >= 8_000 && manifest.profile("balanced").is_some() {
+    if vram >= 6_000 && hw.total_ram_mb >= 8_000 && manifest.profile("balanced").is_some() {
         return "balanced".to_string();
     }
     "light".to_string()
@@ -195,10 +217,13 @@ fn detect_ram_mb() -> (u64, u64) {
     (total, free)
 }
 
-fn detect_gpu(os: &str, arch: &str, avx2: bool, total_ram_mb: u64, free_ram_mb: u64) -> (Option<String>, u64, u64, String) {
+type GpuDetection = (Option<String>, GpuKind, u64, u64, String);
+
+fn detect_gpu(os: &str, arch: &str, avx2: bool, total_ram_mb: u64, free_ram_mb: u64) -> GpuDetection {
     if os == "macos" && arch == "arm64" {
         return (
             Some("Apple Silicon (Metal)".to_string()),
+            GpuKind::Apple,
             (total_ram_mb * 7) / 10,
             (free_ram_mb * 7) / 10,
             "metal".to_string(),
@@ -215,21 +240,61 @@ fn detect_gpu(os: &str, arch: &str, avx2: bool, total_ram_mb: u64, free_ram_mb: 
                 let total = parts[1].parse::<u64>().unwrap_or(0);
                 let free = parts[2].parse::<u64>().unwrap_or(0);
                 if total > 0 {
-                    return (Some(parts[0].to_string()), total, free, "cuda".to_string());
+                    return (Some(parts[0].to_string()), GpuKind::Discrete, total, free, "cuda".to_string());
                 }
             }
         }
     }
 
     if has_vulkan(os) {
-        if let Some((name, total, free)) = detect_vulkan_vram(free_ram_mb) {
-            return (Some(name), total, free, "vulkan".to_string());
+        if let Some((name, kind, total, free)) = detect_vulkan_vram(free_ram_mb) {
+            return (Some(name), kind, total, free, "vulkan".to_string());
         }
-        return (Some("Vulkan GPU".to_string()), 4096, 3072, "vulkan".to_string());
+        return (Some("Vulkan GPU".to_string()), GpuKind::Integrated, 4096, 3072, "vulkan".to_string());
     }
 
     let cpu_accel = if avx2 { "cpu-avx2" } else { "cpu" }.to_string();
-    (None, 0, 0, cpu_accel)
+    (None, GpuKind::None, 0, 0, cpu_accel)
+}
+
+#[cfg_attr(not(target_os = "windows"), allow(dead_code))]
+const VENDOR_NVIDIA: u32 = 0x10de;
+#[cfg_attr(not(any(target_os = "windows", target_os = "linux")), allow(dead_code))]
+const VENDOR_AMD: u32 = 0x1002;
+#[cfg_attr(not(target_os = "windows"), allow(dead_code))]
+const VENDOR_INTEL: u32 = 0x8086;
+
+#[cfg_attr(not(target_os = "linux"), allow(dead_code))]
+const AMD_APU_DEVICES: &[u32] = &[
+    0x15dd, 0x15d8, 0x1636, 0x164c, 0x1638, 0x15e7, 0x1681, 0x163f, 0x1506, 0x164e, 0x15bf, 0x15c8, 0x150e,
+    0x1586, 0x13c0,
+];
+
+#[cfg_attr(not(target_os = "windows"), allow(dead_code))]
+pub fn amd_name_is_discrete(name: &str) -> bool {
+    let n = name.to_ascii_lowercase();
+    [" rx ", "radeon pro", " pro w", "radeon vii", "firepro", "instinct"]
+        .iter()
+        .any(|k| format!(" {n} ").contains(k))
+}
+
+#[cfg_attr(not(target_os = "windows"), allow(dead_code))]
+pub fn classify_windows_adapter(vendor_id: u32, name: &str, dedicated_mb: u64) -> GpuKind {
+    match vendor_id {
+        VENDOR_NVIDIA => GpuKind::Discrete,
+        VENDOR_INTEL if dedicated_mb >= 4096 => GpuKind::Discrete,
+        VENDOR_AMD if amd_name_is_discrete(name) => GpuKind::Discrete,
+        _ => GpuKind::Integrated,
+    }
+}
+
+#[cfg_attr(not(target_os = "linux"), allow(dead_code))]
+pub fn classify_linux_drm(vendor_id: u32, device_id: u32, reports_vram_vendor: bool) -> GpuKind {
+    if vendor_id == VENDOR_AMD && !AMD_APU_DEVICES.contains(&device_id) && reports_vram_vendor {
+        GpuKind::Discrete
+    } else {
+        GpuKind::Integrated
+    }
 }
 
 fn has_vulkan(os: &str) -> bool {
@@ -244,7 +309,7 @@ fn has_vulkan(os: &str) -> bool {
 }
 
 #[cfg(target_os = "windows")]
-fn detect_vulkan_vram(free_ram_mb: u64) -> Option<(String, u64, u64)> {
+fn detect_vulkan_vram(free_ram_mb: u64) -> Option<(String, GpuKind, u64, u64)> {
     use std::ffi::c_void;
 
     #[repr(C)]
@@ -298,7 +363,7 @@ fn detect_vulkan_vram(free_ram_mb: u64) -> Option<(String, u64, u64)> {
         return None;
     }
 
-    let mut best: Option<(u64, String, u64, u64)> = None;
+    let mut best: Option<(u64, String, GpuKind, u64, u64)> = None;
     unsafe {
         let factory_vt = *(factory as *const *const *const c_void);
         let enum_adapters1: EnumAdapters1Fn = std::mem::transmute(*factory_vt.add(12));
@@ -325,33 +390,41 @@ fn detect_vulkan_vram(free_ram_mb: u64) -> Option<(String, u64, u64)> {
             }
             let ded_mb = (desc.dedicated_video_memory as u64) / (1024 * 1024);
             let shared_mb = (desc.shared_system_memory as u64) / (1024 * 1024);
-            let (total_mb, free_mb) = if ded_mb >= 512 {
+            let end = desc.description.iter().position(|&c| c == 0).unwrap_or(desc.description.len());
+            let name = String::from_utf16_lossy(&desc.description[..end]).trim().to_string();
+            let kind = classify_windows_adapter(desc.vendor_id, &name, ded_mb);
+            let (total_mb, free_mb) = if kind == GpuKind::Discrete {
                 (ded_mb, (ded_mb * 85) / 100)
             } else {
-                let unified = shared_mb.min((free_ram_mb * 60) / 100);
+                let unified = (ded_mb + shared_mb).min((free_ram_mb * 60) / 100);
                 (unified, (unified * 85) / 100)
             };
             if total_mb == 0 {
                 continue;
             }
-            let end = desc.description.iter().position(|&c| c == 0).unwrap_or(desc.description.len());
-            let name = String::from_utf16_lossy(&desc.description[..end]).trim().to_string();
             let name = if name.is_empty() { "Vulkan GPU".to_string() } else { name };
-            let rank = ded_mb.saturating_mul(1024).saturating_add(total_mb);
+            let discrete = u64::from(kind == GpuKind::Discrete);
+            let rank = discrete.saturating_mul(1 << 40).saturating_add(total_mb);
             if best.as_ref().is_none_or(|b| rank > b.0) {
-                best = Some((rank, name, total_mb, free_mb));
+                best = Some((rank, name, kind, total_mb, free_mb));
             }
         }
         release_factory(factory);
     }
 
-    best.map(|(_, name, total, free)| (name, total, free))
+    best.map(|(_, name, kind, total, free)| (name, kind, total, free))
 }
 
 #[cfg(target_os = "linux")]
-fn detect_vulkan_vram(_free_ram_mb: u64) -> Option<(String, u64, u64)> {
+fn detect_vulkan_vram(_free_ram_mb: u64) -> Option<(String, GpuKind, u64, u64)> {
     let entries = std::fs::read_dir("/sys/class/drm").ok()?;
-    let mut best: Option<(u64, u64)> = None;
+    let read_hex = |p: std::path::PathBuf| {
+        std::fs::read_to_string(p)
+            .ok()
+            .and_then(|s| u32::from_str_radix(s.trim().trim_start_matches("0x"), 16).ok())
+            .unwrap_or(0)
+    };
+    let mut best: Option<(u64, GpuKind, u64, u64)> = None;
     for entry in entries.flatten() {
         let dev = entry.path().join("device");
         let Ok(total_str) = std::fs::read_to_string(dev.join("mem_info_vram_total")) else {
@@ -370,15 +443,21 @@ fn detect_vulkan_vram(_free_ram_mb: u64) -> Option<(String, u64, u64)> {
             .map(|u| u / (1024 * 1024))
             .unwrap_or(total_mb / 6);
         let free_mb = total_mb.saturating_sub(used_mb);
-        if best.is_none_or(|b| total_mb > b.0) {
-            best = Some((total_mb, free_mb));
+        let kind = classify_linux_drm(
+            read_hex(dev.join("vendor")),
+            read_hex(dev.join("device")),
+            dev.join("mem_info_vram_vendor").exists(),
+        );
+        let rank = u64::from(kind == GpuKind::Discrete).saturating_mul(1 << 40).saturating_add(total_mb);
+        if best.is_none_or(|b| rank > b.0) {
+            best = Some((rank, kind, total_mb, free_mb));
         }
     }
-    best.map(|(total, free)| ("Vulkan GPU".to_string(), total, free))
+    best.map(|(_, kind, total, free)| ("Vulkan GPU".to_string(), kind, total, free))
 }
 
 #[cfg(not(any(target_os = "windows", target_os = "linux")))]
-fn detect_vulkan_vram(_free_ram_mb: u64) -> Option<(String, u64, u64)> {
+fn detect_vulkan_vram(_free_ram_mb: u64) -> Option<(String, GpuKind, u64, u64)> {
     None
 }
 
@@ -411,6 +490,12 @@ mod tests {
             total_ram_mb: total_ram,
             free_ram_mb: free_ram,
             gpu_name: None,
+            gpu_kind: match accel {
+                "cuda" => GpuKind::Discrete,
+                "metal" => GpuKind::Apple,
+                "vulkan" => GpuKind::Integrated,
+                _ => GpuKind::None,
+            },
             total_vram_mb: total_vram,
             free_vram_mb: free_vram,
             accelerator: accel.into(),
@@ -425,6 +510,64 @@ mod tests {
         assert_eq!(recommend_profile(&fake_hw("cuda", 16384, 10000, 8192, 7000), &m), "balanced");
         assert_eq!(recommend_profile(&fake_hw("cuda", 32768, 24000, 16384, 14000), &m), "high");
         assert_eq!(recommend_profile(&fake_hw("metal", 16384, 11000, 11468, 7700), &m), "high");
+    }
+
+    fn with_kind(mut hw: HardwareInfo, kind: GpuKind) -> HardwareInfo {
+        hw.gpu_kind = kind;
+        hw
+    }
+
+    #[test]
+    fn shared_memory_of_integrated_graphics_is_not_vram() {
+        let m = Manifest::bundled();
+        let igpu = fake_hw("vulkan", 32768, 24000, 14745, 12533);
+        assert_eq!(recommend_profile(&igpu, &m), "light");
+        assert_eq!(recommend_profile(&fake_hw("vulkan", 65536, 50000, 16384, 13926), &m), "light");
+        assert_eq!(recommend_profile(&fake_hw("cpu-avx2", 65536, 50000, 0, 0), &m), "light");
+        assert_eq!(guard_profile("auto", &igpu, &m).effective_profile, "light");
+        assert_eq!(guard_profile("balanced", &igpu, &m).effective_profile, "balanced");
+    }
+
+    #[test]
+    fn discrete_vram_decides_the_profile() {
+        let m = Manifest::bundled();
+        let vk = |vram| with_kind(fake_hw("vulkan", 16384, 10000, vram, vram * 85 / 100), GpuKind::Discrete);
+        assert_eq!(recommend_profile(&vk(8192), &m), "balanced");
+        assert_eq!(recommend_profile(&vk(16384), &m), "high");
+        assert_eq!(recommend_profile(&vk(4096), &m), "light");
+        assert_eq!(recommend_profile(&fake_hw("cuda", 16384, 10000, 4096, 3500), &m), "light");
+        assert_eq!(recommend_profile(&with_kind(fake_hw("cpu-avx2", 16384, 10000, 8192, 7000), GpuKind::Discrete), &m), "light");
+    }
+
+    #[test]
+    fn apple_silicon_unified_memory_counts() {
+        let m = Manifest::bundled();
+        assert_eq!(recommend_profile(&fake_hw("metal", 8192, 4096, 5734, 2867), &m), "light");
+        assert_eq!(recommend_profile(&fake_hw("metal", 16384, 8192, 11468, 5734), &m), "high");
+        assert_eq!(recommend_profile(&with_kind(fake_hw("metal", 16384, 8192, 11468, 5734), GpuKind::Integrated), &m), "light");
+    }
+
+    #[test]
+    fn classifies_windows_adapters() {
+        assert_eq!(classify_windows_adapter(0x8086, "Intel(R) Iris(R) Xe Graphics", 128), GpuKind::Integrated);
+        assert_eq!(classify_windows_adapter(0x8086, "Intel(R) Arc(TM) Graphics", 128), GpuKind::Integrated);
+        assert_eq!(classify_windows_adapter(0x8086, "Intel(R) Arc(TM) A770 Graphics", 16256), GpuKind::Discrete);
+        assert_eq!(classify_windows_adapter(0x1002, "AMD Radeon(TM) Graphics", 512), GpuKind::Integrated);
+        assert_eq!(classify_windows_adapter(0x1002, "AMD Radeon 780M Graphics", 8192), GpuKind::Integrated);
+        assert_eq!(classify_windows_adapter(0x1002, "AMD Radeon(TM) 8060S Graphics", 16384), GpuKind::Integrated);
+        assert_eq!(classify_windows_adapter(0x1002, "AMD Radeon RX 7800 XT", 16368), GpuKind::Discrete);
+        assert_eq!(classify_windows_adapter(0x1002, "AMD Radeon RX 7600S", 8176), GpuKind::Discrete);
+        assert_eq!(classify_windows_adapter(0x1002, "AMD Radeon PRO W7600", 8176), GpuKind::Discrete);
+        assert_eq!(classify_windows_adapter(0x10de, "NVIDIA GeForce RTX 4060 Laptop GPU", 8188), GpuKind::Discrete);
+        assert_eq!(classify_windows_adapter(0x4d4f4351, "Qualcomm(R) Adreno(TM) X1-85 GPU", 0), GpuKind::Integrated);
+    }
+
+    #[test]
+    fn classifies_linux_amdgpu() {
+        assert_eq!(classify_linux_drm(0x1002, 0x744c, true), GpuKind::Discrete);
+        assert_eq!(classify_linux_drm(0x1002, 0x15bf, true), GpuKind::Integrated);
+        assert_eq!(classify_linux_drm(0x1002, 0x1900, false), GpuKind::Integrated);
+        assert_eq!(classify_linux_drm(0x8086, 0x56a0, true), GpuKind::Integrated);
     }
 
     #[test]

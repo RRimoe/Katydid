@@ -1,5 +1,5 @@
 use super::*;
-use crate::hardware::HardwareInfo;
+use crate::hardware::{GpuKind, HardwareInfo};
 use crate::manifest::Manifest;
 use std::sync::atomic::AtomicU64;
 
@@ -45,6 +45,7 @@ fn hw(accel: &str, cores: usize) -> HardwareInfo {
         total_ram_mb: 65_536,
         free_ram_mb: 60_000,
         gpu_name: None,
+        gpu_kind: if accel == "cuda" { GpuKind::Discrete } else { GpuKind::None },
         total_vram_mb: if accel == "cuda" { 24_576 } else { 0 },
         free_vram_mb: if accel == "cuda" { 20_000 } else { 0 },
         accelerator: accel.into(),
