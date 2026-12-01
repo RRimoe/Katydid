@@ -904,6 +904,90 @@ static class Tests
         Equal(2.0, next.Todos[0].T, "to-dos too");
     }
 
+    public static void LocalSegmentsAreShortUntilTheModelFallsBehind()
+    {
+        Equal(ListenEngine.LocalLongest, ListenEngine.LocalLength(0), "keeping up");
+        Equal(ListenEngine.LocalLongest, ListenEngine.LocalLength(1), "one under way");
+        Equal(Segmenter.MaxLength, ListenEngine.LocalLength(2), "falling behind: longer, fewer calls");
+        List<Segment> Cut(Segmenter seg) { var l = new List<Segment>(); seg.Emitted += l.Add; seg.Feed(Tone(12)); seg.Flush(); return l; }
+        var local = Cut(new Segmenter { Longest = ListenEngine.LocalLongest, PauseAfter = ListenEngine.LocalPause });
+        Check(local.Count > Cut(new Segmenter()).Count, "more, shorter segments");
+        Check(local.All(x => x.Seconds <= ListenEngine.LocalLongest + 0.1), "none longer");
+        Equal(192000, local.Sum(x => x.Samples.Length), "no sound lost");
+    }
+
+    public static void LocalNotesSplitByLength()
+    {
+        Equal(0, NotesEngine.Parts([], 100).Count, "no lines");
+        var lines = Enumerable.Range(0, 40).Select(i => new TranscriptLine { Id = "h" + i, T = i * 6, Src = string.Concat(Enumerable.Repeat("some words here ", 12)) }).ToList();
+        var parts = NotesEngine.Parts(lines, 600);
+        Check(parts.Count > 1, "split");
+        Equal(0, parts[0].Start.Value, "from the first line");
+        Equal(40, parts[^1].End.Value, "to the last");
+        for (int i = 1; i < parts.Count; i++) Equal(parts[i - 1].End.Value, parts[i].Start.Value, "no gaps");
+        Check(parts.All(r => lines.Skip(r.Start.Value).Take(r.End.Value - r.Start.Value).Sum(l => NotesEngine.Weight(l.Shown)) <= 600), "each fits");
+        Equal(1, NotesEngine.Parts(lines, 1_000_000).Count, "short enough: one part");
+        Equal(40, NotesEngine.Parts(lines, 1).Count, "a line too long is a part of its own");
+        Check(NotesEngine.Weight(new string('会', 100)) > 2 * NotesEngine.Weight(new string('a', 100)), "Chinese weighs more");
+    }
+
+    public static async Task LocalNotesWaitForTheEnd()
+    {
+        Equal(true, new AppSettings { AiProvider = AIProvider.Local.Id }.NotesAfter, "local: after the meeting");
+        Equal(false, new AppSettings { AiProvider = AIProvider.Local.Id, LocalLiveNotes = true }.NotesAfter, "unless asked");
+        Equal(false, new AppSettings { AiProvider = "ling", LocalLiveNotes = false }.NotesAfter, "online services stay live");
+        var reply = new JsonObject { ["choices"] = new JsonArray(new JsonObject { ["finish_reason"] = "stop", ["message"] = new JsonObject { ["content"] = "{\"title\":\"Budget\",\"summary\":\"We talked about the budget.\",\"topics\":[]}" } }) }.ToJsonString();
+        var fake = new Service((_, _) => Status(200, reply));
+        var (ling, settings) = Using(fake, AIProvider.Local.Id, key: null);
+        var store = new SessionStore();
+        var notes = new NotesEngine(ling, store) { Language = () => "English", Live = () => !settings.NotesAfter };
+        int prepared = 0;
+        notes.Prepare = () => { prepared++; return Task.CompletedTask; };
+        var s = store.Begin();
+        for (int i = 0; i < 5; i++) store.Append(s.Id, new TranscriptLine { Id = "h" + i, T = i, Src = "the budget is fine", SrcLang = "en", DstLang = "it" });
+        notes.Begin(s.Id);
+        await Task.Delay(6000);
+        Equal(0, fake.Sent.Count, "nothing asked during the meeting");
+        Equal(null, notes.NextUpdate, "no countdown");
+        await notes.Finish();
+        Equal(1, prepared, "the engine is loaded first");
+        Equal("Budget", store.Get(s.Id)!.Notes!.Title, "written at the end");
+        Check(store.Get(s.Id)!.Notes!.Final, "final");
+        Check(fake.Sent[0].body.Contains($"\"max_tokens\":{NotesEngine.LocalTokens}"), "a reply the local model has room for");
+    }
+
+    public static async Task LocalWordsShowWhileSomeoneSpeaks()
+    {
+        int calls = 0;
+        var fake = new Service((url, _) =>
+        {
+            if (!url.EndsWith("audio/transcriptions")) { Thread.Sleep(400); return Status(200, "{\"choices\":[{\"finish_reason\":\"stop\",\"message\":{\"content\":\"ciao a tutti amici\"}}]}"); }
+            return Status(200, $"{{\"text\":\"hello everyone number {Interlocked.Increment(ref calls)}\",\"language\":\"en\"}}");
+        });
+        var (ling, settings) = Using(fake, AIProvider.Local.Id, key: null);
+        settings.Target = "it"; settings.SpeakerVoices = false; settings.RecordAudio = false;
+        var store = new SessionStore();
+        var engine = new ListenEngine(ling, new Translator(ling), store, new NotesEngine(ling, store) { Live = () => false }, settings);
+        var path = Path.Combine(Path.GetTempPath(), $"katydid-draft-{Environment.ProcessId}.wav");
+        File.WriteAllBytes(path, Wav.Bytes([.. Tone(4), .. Silence(2)]));
+        var seen = new List<string>();
+        engine.Changed += () => { if (engine.Draft is { } d) lock (seen) seen.Add(d); };
+        var source = new FileAudioSource(path, speed: 1);
+        var ended = new TaskCompletionSource();
+        source.Ended += _ => ended.TrySetResult();
+        engine.Start(source);
+        await Task.Delay(4000);
+        Check(store.Get(engine.SessionId!)!.Lines.Count == 0, "the sentence is not over");
+        lock (seen) Check(seen.Count > 0, "words already show");
+        await ended.Task;
+        await Task.Delay(1500);
+        Equal(1, store.Get(engine.SessionId!)!.Lines.Count, "one line");
+        Equal(null, engine.Draft, "the line replaces its draft");
+        Equal(1, fake.Sent.Count(x => x.url.EndsWith("chat/completions")), "one translation, no second call for fixes");
+        await engine.Stop();
+        File.Delete(path);
+    }
+
     public static void NotesTermsKeepOnlyFormsTheRecognizerWrote()
     {
         var l = new TranscriptLine { Id = "a", Speaker = "them", Src = "我们 twoty 平台", SrcLang = "zh-CN", DstLang = "en", Fixes = [new LineFix("平台", "platform")] };

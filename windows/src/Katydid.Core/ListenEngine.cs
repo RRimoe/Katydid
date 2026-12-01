@@ -25,6 +25,13 @@ public sealed class ListenEngine
     VoiceClusterer clusterer = new();
     public IVoiceprint? Voiceprint { get; set; }
     readonly List<Task> inFlight = [];
+    readonly SortedDictionary<int, string> drafts = [];
+    bool drafting;
+    int draftedIndex, draftedAt, slowDrafts;
+    public const double DraftEvery = 2.5, DraftSlow = 3;
+    public const double LocalPause = 0.4, LocalLongest = 4.5;
+    public static double LocalLength(int pending) => pending >= 2 ? Segmenter.MaxLength : LocalLongest;
+    public const int SlowDrafts = 3, DraftBacklog = 3;
     int nextToDeliver = 1, lineCount;
     TranscriptLine? last;
     double lastEnd;
@@ -35,6 +42,7 @@ public sealed class ListenEngine
     public string? SessionId { get; private set; }
     public string? Spoken => hint;
     public int Pending { get { lock (gate) return segments.Count; } }
+    public string? Draft { get { lock (gate) return drafts.Count == 0 ? null : string.Join(" ", drafts.Values); } }
     public LingException.Kind? Problem { get; private set; }
     public int ProblemStatus { get; private set; }
     int serverErrors;
@@ -154,11 +162,14 @@ public sealed class ListenEngine
         lock (gate)
         {
             done.Clear(); segments.Clear(); inFlight.Clear(); prints.Clear(); clusterer = new(); emitted.Clear();
+            drafts.Clear(); drafting = false; draftedIndex = 0; draftedAt = 0; slowDrafts = 0;
             nextToDeliver = 1; lineCount = RoomSide ? RoomIDs : 0; last = null; lastEnd = 0;
             hint = null; candidate = null; candidateVotes = 0; Problem = null; serverErrors = 0;
         }
         offset = at;
-        segmenter = new Segmenter(room ? new VoiceGate() : null);
+        segmenter = ling.Transcribes
+            ? new Segmenter(room ? new VoiceGate() : null) { PauseAfter = LocalPause, Longest = LocalLongest }
+            : new Segmenter(room ? new VoiceGate() : null);
         segmenter.Emitted += Send;
         audio = Channel.CreateUnbounded<(short[], double)>(new UnboundedChannelOptions { SingleReader = true });
         var reader = audio.Reader;
@@ -180,7 +191,9 @@ public sealed class ListenEngine
                 Level = Rms(buf);
                 if (!RoomSide && Echo is { } echo && Level >= Segmenter.Threshold) echo.Gate.Hold();
                 if (!RoomSide) Loudness?.Add(Level >= Segmenter.Threshold);
+                if (ling.Transcribes) segmenter.Longest = LocalLength(Pending);
                 segmenter.Feed(buf);
+                DraftNow();
             }
             segmenter.Flush();
         });
@@ -204,6 +217,49 @@ public sealed class ListenEngine
             Record(seg, heard);
             Changed?.Invoke();
         }
+    }
+
+    void DraftNow()
+    {
+        if (RoomSide || !ling.Transcribes || segmenter is not { } s) return;
+        short[]? pcm;
+        int index = s.Next, spoken = s.SpokenSamples;
+        string? lang;
+        lock (gate)
+        {
+            if (drafting || slowDrafts >= SlowDrafts || segments.Count >= DraftBacklog) return;
+            var from = index == draftedIndex ? draftedAt : 0;
+            if (spoken - from < DraftEvery * Segmenter.Rate) return;
+            if ((pcm = s.Speaking()) is null) return;
+            drafting = true; draftedIndex = index; draftedAt = spoken; lang = hint;
+        }
+        var session = SessionId;
+        _ = Task.Run(async () =>
+        {
+            string? text = null;
+            var started = DateTime.UtcNow;
+            try { text = await translator.Draft(Wav.Bytes(pcm), lang); }
+            catch (LingException e) { Log.Debug($"listen: draft failed {e.Message}"); }
+            finally
+            {
+                lock (gate)
+                {
+                    if (session == SessionId)
+                    {
+                        drafting = false;
+                        slowDrafts = (DateTime.UtcNow - started).TotalSeconds > DraftSlow ? slowDrafts + 1 : 0;
+                        if (text is not null && Listening && index >= nextToDeliver && !segments.ContainsKey(index) && !done.ContainsKey(index)) drafts[index] = text;
+                    }
+                }
+            }
+            if (text is not null) Changed?.Invoke();
+        });
+    }
+
+    void Said(int index, string text)
+    {
+        lock (gate) if (index >= nextToDeliver) drafts[index] = text;
+        Changed?.Invoke();
     }
 
     void OnSamples(short[] buf) => audio?.Writer.TryWrite((buf, System.Diagnostics.Stopwatch.GetElapsedTime(began).TotalSeconds));
@@ -266,6 +322,7 @@ public sealed class ListenEngine
         roomMix = null;
         await Task.WhenAny(Task.WhenAll(waiting), Task.Delay(15_000));
         var id = SessionId!;
+        lock (gate) drafts.Clear();
         if (RoomSide)
         {
             held?.Writer.TryComplete();
@@ -299,7 +356,7 @@ public sealed class ListenEngine
             var started = DateTime.UtcNow;
             try
             {
-                heard = await translator.Hear(wav, Target, lang);
+                heard = await translator.Hear(wav, Target, lang, said: RoomSide ? null : t => Said(seg.Index, t));
                 Interlocked.Exchange(ref serverErrors, 0);
                 Problem = null;
             }
@@ -330,6 +387,7 @@ public sealed class ListenEngine
             {
                 ready.Add((segments[nextToDeliver], heard));
                 segments.Remove(nextToDeliver);
+                drafts.Remove(nextToDeliver);
                 nextToDeliver++;
             }
         }
@@ -403,7 +461,7 @@ public sealed class ListenEngine
         if (joined) store.Replace(id, line.Copy()); else store.Append(id, line.Copy());
         Fixes?.ApplyKnown(id, line.Id);
 
-        var retranslate = (joined || line.Dst is null) && line.SrcLang != target;
+        var retranslate = (joined && !settings.NotesAfter || line.Dst is null) && line.SrcLang != target;
         var context = line.SrcLang != target && ling.Usable ? Fixes?.Context(id, line.Id) : null;
         if (retranslate || context is not null)
         {

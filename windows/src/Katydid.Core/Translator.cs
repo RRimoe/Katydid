@@ -49,7 +49,7 @@ public sealed class Translator(LingClient ling, HttpMessageHandler? google = nul
 
     // MARK: Hearing
 
-    public async Task<Heard?> Hear(byte[] wav, string target, string? hint, Priority priority = Priority.Translate, CancellationToken cancel = default)
+    public async Task<Heard?> Hear(byte[] wav, string target, string? hint, Priority priority = Priority.Translate, CancellationToken cancel = default, Action<string>? said = null)
     {
         var seconds = Math.Max(0, wav.Length - 44) / 32000.0;
         var config = ling.Config;
@@ -57,6 +57,7 @@ public sealed class Translator(LingClient ling, HttpMessageHandler? google = nul
         {
             var t = await ling.Transcribe(wav, hint, cancel);
             if (t is null || IsNoise(t.Value.Text, seconds)) return null;
+            said?.Invoke(t.Value.Text);
             var lang = Languages.Normalize(t.Value.Language, hint ?? "en");
             string? translated = Languages.Same(lang, target) ? t.Value.Text : await Translate(t.Value.Text, lang, target, Kind.Sentence, priority);
             return new Heard(lang, t.Value.Text, translated);
@@ -67,7 +68,15 @@ public sealed class Translator(LingClient ling, HttpMessageHandler? google = nul
         return ParseHeard(reply, target, hint, seconds);
     }
 
+    public async Task<string?> Draft(byte[] wav, string? hint)
+    {
+        var t = await ling.Transcribe(wav, hint);
+        return t is { } d && !IsNoise(d.Text) ? d.Text : null;
+    }
+
     public static double HearTimeout(AIConfig config) => config.IsLing ? 12 : 20;
+
+    public static double TranslateTimeout(AIConfig config) => config.IsLocalEngine ? 20 : 6;
 
     public static int HearTokens(double seconds) => seconds <= 0 ? 800 : Math.Min(800, (int)(60 + 40 * seconds));
 
@@ -222,7 +231,7 @@ public sealed class Translator(LingClient ling, HttpMessageHandler? google = nul
         prompt += "\nSubtitle: " + text;
         try
         {
-            var out_ = await ling.Chat(prompt, "JSON only.", priority, maxTokens: 600, timeout: 6, notes: false);
+            var out_ = await ling.Chat(prompt, "JSON only.", priority, maxTokens: 600, timeout: TranslateTimeout(ling.Config), notes: false);
             if (out_.Length == 0) return null;
             if (Correction.Parse(out_, text) is not { } parsed)
             {
@@ -250,7 +259,7 @@ public sealed class Translator(LingClient ling, HttpMessageHandler? google = nul
                 var names = Glossary();
                 if (names.Count > 0) prompt += NamesLine(names);
                 prompt += "\nSubtitle: " + text;
-                var out_ = await ling.Chat(prompt, "Translate.", priority, maxTokens: 400, timeout: 6);
+                var out_ = await ling.Chat(prompt, "Translate.", priority, maxTokens: 400, timeout: TranslateTimeout(ling.Config));
                 if (CleanTranslation(out_, target) is { } clean)
                 {
                     if (GoogleOff) SentencesUntranslated = false;

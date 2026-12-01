@@ -42,6 +42,9 @@ public sealed class Segmenter
     volatile VoiceGate? gate;
     double line = Threshold;
 
+    public double PauseAfter { get; init; } = Pause;
+    public double Longest { get; set; } = MaxLength;
+
     public Segmenter(VoiceGate? gate = null) { this.gate = gate; }
 
     public double Line => line;
@@ -59,6 +62,12 @@ public sealed class Segmenter
         }
         pending.RemoveRange(0, whole);
     }
+
+    public short[]? Speaking() => loudFrames * Frame >= MinSpeech * Rate ? current.ToArray() : null;
+
+    public int Next => index + 1;
+
+    public int SpokenSamples => current.Count;
 
     public void Flush()
     {
@@ -111,7 +120,7 @@ public sealed class Segmenter
             if (!loud)
             {
                 idle.Enqueue(level);
-                while (idle.Count > (int)(Pause * Rate / Frame)) idle.Dequeue();
+                while (idle.Count > (int)(PauseAfter * Rate / Frame)) idle.Dequeue();
                 before.Enqueue((frame, level, high));
                 while (before.Count > PreRoll * Rate / Frame + 1) before.Dequeue();
                 return;
@@ -131,11 +140,11 @@ public sealed class Segmenter
         speech.Add(loud);
         if (loud) { quietFrames = 0; loudFrames++; } else quietFrames++;
 
-        if (quietFrames * Frame >= Pause * Rate)
+        if (quietFrames * Frame >= PauseAfter * Rate)
         {
             Close(current.Count - quietFrames * Frame + (int)(Tail * Rate));
         }
-        else if (current.Count >= MaxLength * Rate)
+        else if (current.Count >= Longest * Rate)
         {
             int from = Math.Max(1, levels.Count - (int)(CutWindow * Rate / Frame));
             int cut = from;

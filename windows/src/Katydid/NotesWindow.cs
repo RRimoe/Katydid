@@ -327,17 +327,22 @@ sealed class NotesWindow : Window
         return lines is not null && covered > 0 && covered <= lines.Count ? lines[covered - 1].T : 0;
     }
 
+    const int DraftShown = 180;
+
+    string? DraftText() => app.Listen.Listening && app.Listen.Draft is { Length: > 0 } d ? (d.Length > DraftShown ? "…" + d[^DraftShown..] : d) + " …" : null;
+
     FrameworkElement LiveCard()
     {
         var listen = app.Listen;
         var line = listen.SessionId is { } id ? app.Store.Get(id)?.Lines.LastOrDefault() : null;
         var stack = new StackPanel();
-        if (line is null)
+        var draft = DraftText();
+        if (line is null && draft is null)
         {
             stack.Children.Add(Ui.Text(listen.Listening ? L("等有人说话") : L("点“开始听”，电脑里播放的声音会变成双语字幕和纪要"), 14, Brushes.White, listen.Listening ? FontWeights.Bold : FontWeights.Normal));
             if (listen.Listening) stack.Children.Add(Gap(Ui.Text(L("电脑里一有人声，字幕就出来"), 12, Palette.NightText), 4, top: true));
         }
-        else
+        else if (line is not null)
         {
             var lines = app.Store.Get(listen.SessionId!)?.Lines ?? [];
             var number = app.Settings.SpeakerVoices && line.Speaker == "them" && SpeakerLabels.Numbers(lines).TryGetValue(line.Id, out var n) ? n : (int?)null;
@@ -348,6 +353,7 @@ sealed class NotesWindow : Window
             if (line.Dst is not null && line.Dst != line.Src) stack.Children.Add(Gap(Ui.Text(line.Shown, 13, NightBody), 6, top: true));
             stack.Children.Add(Gap(Ui.Text(line.Dst ?? line.Shown, 16, Brushes.White, FontWeights.Bold), 6, top: true));
         }
+        if (draft is not null) stack.Children.Add(Gap(Ui.Text(draft, 14, NightBody), line is null ? 0 : 10, top: true));
         return new Border { Background = Palette.Night, CornerRadius = new CornerRadius(14), Padding = new Thickness(16, 14, 16, 14), Child = stack, MinHeight = 96 };
     }
 
@@ -462,7 +468,7 @@ sealed class NotesWindow : Window
             DockPanel.SetDock(count, Dock.Right);
             status.Children.Add(count);
         }
-        var say = Ui.Text(L("有人开口后，约半分钟出第一版"), 13, Palette.Ink);
+        var say = Ui.Text(app.Settings.NotesAfter ? L("会议结束后整理纪要") : L("有人开口后，约半分钟出第一版"), 13, Palette.Ink);
         say.VerticalAlignment = VerticalAlignment.Center; say.Margin = new Thickness(12, 0, 0, 0);
         status.Children.Add(say);
         body.Children.Add(new Border { Background = ListeningRow, CornerRadius = new CornerRadius(12), Padding = new Thickness(14, 12, 14, 12), Child = status });
@@ -673,9 +679,10 @@ sealed class NotesWindow : Window
             text.Children.Add(endingNotice);
             Tick();
         }
-        if (line is null)
+        var draft = DraftText();
+        if (line is null && draft is null)
             text.Children.Add(Ui.Text(listen.Listening ? L("等有人说话") : L("点“开始听”，电脑里播放的声音会变成双语字幕和纪要"), 15, Palette.NightText));
-        else
+        else if (line is not null)
         {
             var number = app.Settings.SpeakerVoices && line.Speaker == "them" && SpeakerLabels.Numbers(session!.Lines).TryGetValue(line.Id, out var n) ? n : (int?)null;
             var who = line.Speaker == "me" ? L("你 · 同传") : number is { } k ? LF("说话人 %lld", k) : null;
@@ -684,6 +691,12 @@ sealed class NotesWindow : Window
             if (line.Dst is not null && line.Dst != line.Src) top.Inlines.Add(new System.Windows.Documents.Run(line.Shown));
             if (top.Inlines.Count > 0) text.Children.Add(top);
             text.Children.Add(Gap(Ui.Text(line.Dst ?? line.Shown, app.Settings.SubtitleSize, Brushes.White, FontWeights.Bold), 4, top: true));
+        }
+        if (draft is not null)
+        {
+            var live = Ui.Text(draft, 14, NightBody, wrap: false);
+            live.TextTrimming = TextTrimming.CharacterEllipsis;
+            text.Children.Add(Gap(live, line is null ? 0 : 4, top: true));
         }
         return text;
     }
