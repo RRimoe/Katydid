@@ -11,6 +11,7 @@ struct Segment {
     var voiceSamples: [Float]? = nil
     var start = 0.0, end = 0.0, clock = 0
     var cut = false
+    var forced = false
     var split = false
     var refining = false
 }
@@ -719,7 +720,8 @@ final class ListenEngine {
             seg.start = start
             seg.end = end
             seg.clock = gen
-            seg.cut = cutAsked
+            seg.cut = cutAsked || cloudListening
+            seg.forced = result.forced
             seg.split = splitAt != nil
             cutAsked = false
             seg.refining = refiner != nil

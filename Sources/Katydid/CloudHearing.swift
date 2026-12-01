@@ -160,6 +160,7 @@ struct CloudSegmenter {
     struct Piece {
         let start: Double
         let samples: [Int16]
+        var forced = false
         var seconds: Double { Double(samples.count) / 16000 }
     }
 
@@ -229,7 +230,7 @@ struct CloudSegmenter {
             let from = max(1, levels.count - Int(Self.cutWindow * 16000 / Double(f)))
             var cut = from
             for i in from..<levels.count where levels[i] < levels[cut] { cut = i }
-            close(cut * f, emit: emit)
+            close(cut * f, forced: true, emit: emit)
         }
     }
 
@@ -239,7 +240,7 @@ struct CloudSegmenter {
         return loud[Int(0.9 * Double(loud.count - 1))] < steady * loud[Int(0.1 * Double(loud.count - 1))]
     }
 
-    private mutating func close(_ endAt: Int, emit: (Piece) -> Void) {
+    private mutating func close(_ endAt: Int, forced: Bool = false, emit: (Piece) -> Void) {
         let f = Self.frame
         let end = max(0, min(endAt, current.count))
         let samples = Array(current[..<end])
@@ -251,7 +252,7 @@ struct CloudSegmenter {
         levels = []
         quiet = 0
         loud = 0
-        if speech { emit(Piece(start: (start * 1000).rounded() / 1000, samples: samples)) }
+        if speech { emit(Piece(start: (start * 1000).rounded() / 1000, samples: samples, forced: forced)) }
         if restLevels.contains(where: { $0 >= Self.threshold }) {
             currentStart = start + Double(end) / 16000
             current = rest
@@ -335,7 +336,7 @@ final class CloudStream: RecognitionStream, @unchecked Sendable {
         issued += 1
         let index = issued
         let wav = CloudHearing.wav(piece.samples)
-        let start = piece.start, end = piece.start + piece.seconds
+        let start = piece.start, end = piece.start + piece.seconds, forced = piece.forced
         let hear = self.hear
         calls[index] = Task { [weak self] in
             let heard = await hear(wav, end - start)
@@ -344,7 +345,7 @@ final class CloudStream: RecognitionStream, @unchecked Sendable {
                 self.calls[index] = nil
                 self.done[index] = .some(heard.map {
                     Recognition.Piece(text: $0.original, isFinal: true, start: start, end: end, confidence: nil,
-                                      language: $0.lang, translation: $0.translation)
+                                      language: $0.lang, translation: $0.translation, forced: forced)
                 })
                 self.deliver()
             }

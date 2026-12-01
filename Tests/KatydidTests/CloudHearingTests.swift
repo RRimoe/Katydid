@@ -83,6 +83,7 @@ struct CloudHearingTests {
         #expect((6.9...7.4).contains(got[0].seconds))
         #expect(got.allSatisfy { $0.seconds <= 8 })
         #expect(abs(got[1].start - (got[0].start + got[0].seconds)) < 0.001)
+        #expect(got.map(\.forced) == [true, false])
     }
 
     @Test func ignoresClicksAndHum() {

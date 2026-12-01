@@ -48,6 +48,7 @@ enum Recognition {
         var confidence: Double?
         var language: String? = nil
         var translation: String? = nil
+        var forced = false
     }
 
     struct Run: Sendable, Equatable {

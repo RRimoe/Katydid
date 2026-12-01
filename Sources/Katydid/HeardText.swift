@@ -153,7 +153,7 @@ enum HeardText {
     static let joinGap = 1.5
     static let joinWords = 40
 
-    static func continues(_ previous: String, _ next: String, gap: Double, cut: Bool) -> Bool {
+    static func continues(_ previous: String, _ next: String, gap: Double, cut: Bool, forced: Bool = false) -> Bool {
         guard gap >= -0.5, gap <= joinGap, let last = previous.last, let first = next.first else { return false }
         let cjk = previous.unicodeScalars.contains { $0.properties.isIdeographic }
         let size = cjk ? previous.count / 2 : previous.split(separator: " ").count
@@ -161,7 +161,7 @@ enum HeardText {
         if isCJK(previous + next), Self.size(previous + next) > capped("zh") { return false }
         switch last {
         case "?", "!", "？", "！": return false
-        case ".", "。": return cut && first.isLowercase
+        case ".", "。": return forced || cut && first.isLowercase
         default: return true
         }
     }

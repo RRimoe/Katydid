@@ -59,6 +59,10 @@ import Testing
         #expect(HeardText.continues(String(repeating: "word ", count: 39), "and five or six more words", gap: 0.1, cut: true))
         #expect(HeardText.continues("我们下周", "再看这个方案", gap: 0.3, cut: true))
         #expect(!HeardText.continues("我们下周再看。", "这个方案", gap: 0.3, cut: true))
+        #expect(HeardText.continues("We can stop.", "here and meet again.", gap: 0.1, cut: true))
+        #expect(!HeardText.continues("We can stop.", "Here and meet again.", gap: 0.1, cut: true))
+        #expect(HeardText.continues("We can stop.", "Here and meet again.", gap: 0.1, cut: true, forced: true))
+        #expect(!HeardText.continues("Can we stop?", "Here and meet again.", gap: 0.1, cut: true, forced: true))
     }
 
     @Test func joinedText() {

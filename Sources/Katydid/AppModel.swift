@@ -1565,7 +1565,7 @@ final class AppModel: ObservableObject {
         guard let prev = lastHeard, store.session(store.liveID ?? "")?.lines.last?.id == prev.line,
               prev.seg.clock == seg.clock, prev.seg.sourceCode == seg.sourceCode,
               !Recognition.legacy || prev.seg.cut, !prev.seg.split,
-              HeardText.continues(prev.seg.text, seg.text, gap: seg.start - prev.seg.end, cut: prev.seg.cut) else {
+              HeardText.continues(prev.seg.text, seg.text, gap: seg.start - prev.seg.end, cut: prev.seg.cut, forced: prev.seg.forced) else {
             appendHeard(seg, t: t, tag: true)
             return
         }
@@ -1616,6 +1616,7 @@ final class AppModel: ObservableObject {
         joined.text = text
         joined.end = seg.end
         joined.cut = seg.cut
+        joined.forced = seg.forced
         joined.split = seg.split
         lastHeard = (joined, prev.line)
         store.setSource(lineID: prev.line, text)
