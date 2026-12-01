@@ -463,7 +463,7 @@ fn start_profile_download(state: Arc<AppState>, profile_id: String) -> (u16, Val
                 continue;
             }
             if let Some((rt, target)) = st.manifest.runtime_target(engine, &hw.os, &hw.arch, &hw.accelerator) {
-                let extract_dir = runtimes_dir.join(engine);
+                let extract_dir = runtime_extract_dir(&runtimes_dir, engine, &rt.version);
                 if !target.url.is_empty() {
                     let archive_name = target
                         .url
@@ -694,6 +694,15 @@ fn constant_time_eq(a: &[u8], b: &[u8]) -> bool {
         return false;
     }
     a.iter().zip(b).fold(0u8, |acc, (x, y)| acc | (x ^ y)) == 0
+}
+
+pub fn runtime_extract_dir(runtimes_dir: &Path, engine: &str, version: &str) -> PathBuf {
+    let root = runtimes_dir.join(engine);
+    if version.is_empty() || version == "latest" {
+        root
+    } else {
+        root.join(version)
+    }
 }
 
 fn read_json(req: &mut Request) -> Value {

@@ -438,7 +438,7 @@ impl WorkerManager {
             .stdout(Stdio::null())
             .stderr(Stdio::null());
         if profile.llm_params.flash_attn {
-            llm_cmd.arg("-fa");
+            llm_cmd.arg("-fa").arg("on");
         }
         hide_window(&mut llm_cmd);
         let llm_child = match llm_cmd.spawn() {

@@ -67,6 +67,10 @@ fn install_model(mgr: &WorkerManager, manifest: &Manifest, id: &str) {
     }
 }
 
+fn exe(name: &str) -> String {
+    format!("{name}{}", std::env::consts::EXE_SUFFIX)
+}
+
 fn runtime_path(mgr: &WorkerManager, engine: &str, name: &str) -> PathBuf {
     let base = mgr.runtimes_dir().join(engine);
     let pkg = match Manifest::bundled().runtimes.get(engine).map(|r| r.version.clone()) {
@@ -87,7 +91,7 @@ fn install_voice(mgr: &WorkerManager, manifest: &Manifest, profile: &crate::mani
             fs::write(dir.join(f), b"x").unwrap();
         }
     }
-    let bin = runtime_path(mgr, "kokoro", "sherpa-onnx-offline-tts");
+    let bin = runtime_path(mgr, "kokoro", &exe("sherpa-onnx-offline-tts"));
     fs::create_dir_all(bin.parent().unwrap()).unwrap();
     fs::write(bin, b"x").unwrap();
 }
@@ -160,7 +164,7 @@ fn runtime_binary_finds_primary_then_fallback() {
     fs::write(&cli, b"x").unwrap();
     assert_eq!(mgr.runtime_binary("whisper.cpp", &manifest), Some((cli.clone(), true)));
 
-    let server = mgr.runtimes_dir().join("whisper.cpp").join(primary);
+    let server = runtime_path(&mgr, "whisper.cpp", primary);
     fs::write(&server, b"x").unwrap();
     assert_eq!(mgr.runtime_binary("whisper.cpp", &manifest), Some((server, false)));
 
@@ -169,6 +173,21 @@ fn runtime_binary_finds_primary_then_fallback() {
     fs::create_dir_all(llama_path.parent().unwrap()).unwrap();
     fs::write(&llama_path, b"x").unwrap();
     assert_eq!(mgr.runtime_binary("llama.cpp", &manifest), Some((llama_path, false)));
+}
+
+#[test]
+fn pinned_runtime_without_a_version_folder_is_found() {
+    let tmp = TempDir::new("flat");
+    let mgr = WorkerManager::new(tmp.0.clone());
+    let manifest = Manifest::bundled();
+    for engine in ["llama.cpp", "whisper.cpp", "parakeet", "kokoro"] {
+        let rt = &manifest.runtimes[engine];
+        let dir = crate::server::runtime_extract_dir(&mgr.runtimes_dir(), engine, &rt.version);
+        fs::create_dir_all(&dir).unwrap();
+        let bin = dir.join(if cfg!(target_os = "windows") { &rt.binary_windows } else { &rt.binary_unix });
+        fs::write(&bin, b"x").unwrap();
+        assert_eq!(mgr.runtime_binary(engine, &manifest), Some((bin, false)), "{engine}");
+    }
 }
 
 #[test]
@@ -189,7 +208,7 @@ fn load_profile_errors_when_files_are_missing() {
     let err = mgr.load_profile("light", &manifest, &hw).unwrap_err();
     assert!(err.contains("llama-server"), "{err}");
 
-    let llama = runtime_path(&mgr, "llama.cpp", "llama-server");
+    let llama = runtime_path(&mgr, "llama.cpp", &exe("llama-server"));
     fs::create_dir_all(llama.parent().unwrap()).unwrap();
     fs::write(&llama, b"x").unwrap();
     let err = mgr.load_profile("light", &manifest, &hw).unwrap_err();
@@ -495,7 +514,7 @@ http.server.HTTPServer(('127.0.0.1', port), H).serve_forever()
         let Some((_tmp, mut mgr, manifest, _, whisper_argv)) = whisper_setup("noexec") else {
             return;
         };
-        let llama = runtime_path(&mgr, "llama.cpp", "llama-server");
+        let llama = runtime_path(&mgr, "llama.cpp", &exe("llama-server"));
         fs::set_permissions(&llama, fs::Permissions::from_mode(0o644)).unwrap();
 
         let started = Instant::now();
@@ -525,7 +544,7 @@ http.server.HTTPServer(('127.0.0.1', port), H).serve_forever()
         let Some((_tmp, mut mgr, manifest, _, _)) = whisper_setup("crash") else {
             return;
         };
-        let llama = runtime_path(&mgr, "llama.cpp", "llama-server");
+        let llama = runtime_path(&mgr, "llama.cpp", &exe("llama-server"));
         write_script(&llama, "#!/bin/sh\nexit 1\n", 0o755);
 
         let started = Instant::now();

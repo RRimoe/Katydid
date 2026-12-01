@@ -250,64 +250,72 @@
   ],
   "runtimes": {
     "llama.cpp": {
-      "version": "latest",
+      "version": "b12774",
       "github_repo": "ggml-org/llama.cpp",
       "binary_windows": "llama-server.exe",
       "binary_unix": "llama-server",
       "targets": {
         "windows-x64-cuda": {
-          "url": "",
+          "url": "https://github.com/ggml-org/llama.cpp/releases/download/b12774/llama-b12774-bin-win-cuda-12.4-x64.zip",
           "asset_match": ["bin-win-cuda-12", "x64.zip"],
           "asset_fallback": ["bin-win-vulkan-x64.zip"],
           "asset_exclude": ["cudart"],
-          "sha256": ""
+          "sha256": "7c2f8e99f7ffe244e5cba92e6c2b65f1d04fbabe8d4eb304d3fa200778ccf8f3",
+          "asset_name": "llama-b12774-bin-win-cuda-12.4-x64.zip"
         },
         "windows-x64-vulkan": {
-          "url": "",
+          "url": "https://github.com/ggml-org/llama.cpp/releases/download/b12774/llama-b12774-bin-win-vulkan-x64.zip",
           "asset_match": ["bin-win-vulkan-x64.zip"],
           "asset_fallback": ["bin-win-cpu-x64.zip"],
-          "sha256": ""
+          "sha256": "d29a16265d26ef7598209caaf1a544cbfa6abe2858c24b0ce4ae6bff87a76f22",
+          "asset_name": "llama-b12774-bin-win-vulkan-x64.zip"
         },
         "windows-x64-cpu-avx2": {
-          "url": "",
+          "url": "https://github.com/ggml-org/llama.cpp/releases/download/b12774/llama-b12774-bin-win-cpu-x64.zip",
           "asset_match": ["bin-win-cpu-x64.zip"],
           "asset_fallback": ["bin-win-avx2-x64.zip"],
-          "sha256": ""
+          "sha256": "44b70b20f3374eec3d16a002beceefef33cc3565678caeb3eea5f6cacba61836",
+          "asset_name": "llama-b12774-bin-win-cpu-x64.zip"
         },
         "macos-arm64-metal": {
-          "url": "",
+          "url": "https://github.com/ggml-org/llama.cpp/releases/download/b12774/llama-b12774-bin-macos-arm64.tar.gz",
           "asset_match": ["bin-macos-arm64"],
           "asset_fallback": [],
-          "sha256": ""
+          "sha256": "70311c4751ed3221e63f47769327dd088d7400f76dcfb81c66ec843db165814d",
+          "asset_name": "llama-b12774-bin-macos-arm64.tar.gz"
         },
         "macos-x64-cpu-avx2": {
-          "url": "",
+          "url": "https://github.com/ggml-org/llama.cpp/releases/download/b12774/llama-b12774-bin-macos-x64.tar.gz",
           "asset_match": ["bin-macos-x64"],
           "asset_fallback": [],
-          "sha256": ""
+          "sha256": "0368e3dbdae70065a928c130aa235efc84090bb7817c3267998f00df4e6ed862",
+          "asset_name": "llama-b12774-bin-macos-x64.tar.gz"
         },
         "linux-x64-cuda": {
-          "url": "",
+          "url": "https://github.com/ggml-org/llama.cpp/releases/download/b12774/llama-b12774-bin-ubuntu-vulkan-x64.tar.gz",
           "asset_match": ["bin-ubuntu-vulkan-x64"],
           "asset_fallback": ["bin-ubuntu-x64"],
-          "sha256": ""
+          "sha256": "75b7044df1232bd5bc78ffc753f14a5a44d9f3b5c67228b6103705c57084d02d",
+          "asset_name": "llama-b12774-bin-ubuntu-vulkan-x64.tar.gz"
         },
         "linux-x64-vulkan": {
-          "url": "",
+          "url": "https://github.com/ggml-org/llama.cpp/releases/download/b12774/llama-b12774-bin-ubuntu-vulkan-x64.tar.gz",
           "asset_match": ["bin-ubuntu-vulkan-x64"],
           "asset_fallback": ["bin-ubuntu-x64"],
-          "sha256": ""
+          "sha256": "75b7044df1232bd5bc78ffc753f14a5a44d9f3b5c67228b6103705c57084d02d",
+          "asset_name": "llama-b12774-bin-ubuntu-vulkan-x64.tar.gz"
         },
         "linux-x64-cpu-avx2": {
-          "url": "",
+          "url": "https://github.com/ggml-org/llama.cpp/releases/download/b12774/llama-b12774-bin-ubuntu-x64.tar.gz",
           "asset_match": ["bin-ubuntu-x64"],
           "asset_fallback": [],
-          "sha256": ""
+          "sha256": "ab5837cca2317cfb7ecb5f85b550934e7355cd9df74cdde6e106581457034dbb",
+          "asset_name": "llama-b12774-bin-ubuntu-x64.tar.gz"
         }
       }
     },
     "whisper.cpp": {
-      "version": "latest",
+      "version": "b5907",
       "github_repo": "ggml-org/whisper.cpp",
       "binary_windows": "whisper-server.exe",
       "binary_unix": "whisper-server",
@@ -315,22 +323,25 @@
       "fallback_binary_unix": "whisper-cli",
       "targets": {
         "windows-x64-cuda": {
-          "url": "",
+          "url": "https://github.com/ggml-org/whisper.cpp/releases/download/b5907/whisper-bin-win-cuda-12.4.0-x64.zip",
           "asset_match": ["whisper-bin-win-cuda-12", "x64.zip"],
           "asset_fallback": ["whisper-bin-x64.zip"],
-          "sha256": ""
+          "sha256": "34f872ce724ca1ff0a4afca481853e5ee74250f8cb22153e499f953562846039",
+          "asset_name": "whisper-bin-win-cuda-12.4.0-x64.zip"
         },
         "windows-x64-vulkan": {
-          "url": "",
+          "url": "https://github.com/ggml-org/whisper.cpp/releases/download/b5907/whisper-bin-x64.zip",
           "asset_match": ["whisper-bin-x64.zip"],
           "asset_fallback": ["bin-x64.zip"],
-          "sha256": ""
+          "sha256": "ecca07b277d943e9b9f4712856a144b857271a6b333104e511e1988e80db582b",
+          "asset_name": "whisper-bin-x64.zip"
         },
         "windows-x64-cpu-avx2": {
-          "url": "",
+          "url": "https://github.com/ggml-org/whisper.cpp/releases/download/b5907/whisper-bin-x64.zip",
           "asset_match": ["whisper-bin-x64.zip"],
           "asset_fallback": ["bin-x64.zip"],
-          "sha256": ""
+          "sha256": "ecca07b277d943e9b9f4712856a144b857271a6b333104e511e1988e80db582b",
+          "asset_name": "whisper-bin-x64.zip"
         },
         "macos-arm64-metal": {
           "url": "",
@@ -339,10 +350,11 @@
           "sha256": ""
         },
         "linux-x64-cpu-avx2": {
-          "url": "",
+          "url": "https://github.com/ggml-org/whisper.cpp/releases/download/b5907/whisper-bin-ubuntu-x64.tar.gz",
           "asset_match": ["whisper-bin-ubuntu-x64.tar.gz"],
           "asset_fallback": [],
-          "sha256": ""
+          "sha256": "a6199027fe5b4239c84171d2bca4c0ff44ec86a515494d5a39b237b212d429bd",
+          "asset_name": "whisper-bin-ubuntu-x64.tar.gz"
         }
       }
     },
