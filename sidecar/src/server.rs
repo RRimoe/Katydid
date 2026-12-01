@@ -1,13 +1,17 @@
 use crate::downloader::{self, DownloadProgress};
 use crate::hardware::{self, HardwareInfo};
 use crate::manifest::Manifest;
-use crate::worker::WorkerManager;
+use crate::vad::{self, VadOutcome};
+use crate::worker::{ChatJob, SttQueue, WorkerManager};
 use serde_json::{json, Value};
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 use std::thread;
+use std::time::Duration;
 use tiny_http::{Header, Method, Request, Response, Server, StatusCode};
+
+const STT_MAX_WAIT: Duration = Duration::from_secs(15);
 
 pub struct AppState {
     pub manifest: Manifest,
@@ -19,6 +23,8 @@ pub struct AppState {
     pub downloading: AtomicBool,
     pub shutdown: AtomicBool,
     pub token: String,
+    pub stt_queue: SttQueue,
+    pub chats: AtomicUsize,
 }
 
 impl AppState {
@@ -37,6 +43,8 @@ impl AppState {
             downloading: AtomicBool::new(false),
             shutdown: AtomicBool::new(false),
             token,
+            stt_queue: SttQueue::new(),
+            chats: AtomicUsize::new(0),
         })
     }
 
@@ -281,8 +289,11 @@ pub fn handle_request(mut req: Request, state: Arc<AppState>) {
         }
         (Method::Post, "/v1/chat/completions") => {
             let body = read_json(&mut req);
-            let mut workers = state.workers.lock().unwrap();
-            match workers.proxy_chat(body, &state.manifest) {
+            let job = state.workers.lock().unwrap().prepare_chat(body, &state.manifest);
+            state.chats.fetch_add(1, Ordering::SeqCst);
+            let reply = job.and_then(ChatJob::run);
+            state.chats.fetch_sub(1, Ordering::SeqCst);
+            match reply {
                 Ok(v) => (200, v),
                 Err((code, msg)) => (code, json!({ "error": { "message": msg } })),
             }
@@ -300,8 +311,7 @@ pub fn handle_request(mut req: Request, state: Arc<AppState>) {
             if wav.is_empty() {
                 (400, json!({ "error": { "message": "Nessun file audio ricevuto" } }))
             } else {
-                let mut workers = state.workers.lock().unwrap();
-                match workers.proxy_transcribe(&wav, language.as_deref(), &state.manifest) {
+                match transcribe(&state, &wav, language.as_deref()) {
                     Ok(v) => (200, v),
                     Err((code, msg)) => (code, json!({ "error": { "message": msg } })),
                 }
@@ -316,6 +326,19 @@ pub fn handle_request(mut req: Request, state: Arc<AppState>) {
         response.add_header(h);
     }
     let _ = req.respond(response);
+}
+
+fn transcribe(state: &AppState, wav: &[u8], language: Option<&str>) -> Result<Value, (u16, String)> {
+    let speech = match vad::filter_wav(wav, &state.manifest.defaults.vad) {
+        VadOutcome::Silence => {
+            return Ok(json!({ "text": "", "language": language.unwrap_or(""), "vad_skipped": true }));
+        }
+        VadOutcome::Speech { wav, .. } => wav,
+    };
+    state.stt_queue.run(STT_MAX_WAIT, || {
+        let call = state.workers.lock().unwrap().prepare_transcribe()?;
+        call.run(&speech, language)
+    })
 }
 
 fn start_profile_download(state: Arc<AppState>, profile_id: String) -> (u16, Value) {
@@ -877,6 +900,94 @@ mod tests {
         first.shutdown.store(true, Ordering::Relaxed);
         server.join().unwrap().unwrap();
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn slow_notes_do_not_block_status_and_transcription() {
+        use std::io::{Read, Write};
+        let dir = std::env::temp_dir().join(format!("katydid-slow-{}", std::process::id()));
+        let state = AppState::new(dir.clone(), false);
+        let llm = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let llm_port = llm.local_addr().unwrap().port();
+        let (asked, got) = std::sync::mpsc::channel();
+        let (release, released) = std::sync::mpsc::channel::<()>();
+        let fake = thread::spawn(move || {
+            let (mut s, _) = llm.accept().unwrap();
+            let mut buf = [0u8; 4096];
+            let _ = s.read(&mut buf);
+            asked.send(()).unwrap();
+            let _ = released.recv_timeout(Duration::from_secs(20));
+            let _ = s.write_all(b"HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: 2\r\nConnection: close\r\n\r\n{}");
+        });
+        state.workers.lock().unwrap().llm = Some(crate::worker::WorkerProcess {
+            child: std::process::Command::new(std::env::current_exe().unwrap())
+                .arg("--list")
+                .stdout(std::process::Stdio::null())
+                .spawn()
+                .unwrap(),
+            port: llm_port,
+            model_id: "fake".into(),
+        });
+        let port = std::net::TcpListener::bind("127.0.0.1:0").unwrap().local_addr().unwrap().port();
+        let running = Arc::clone(&state);
+        let server = thread::spawn(move || run_server(port, running));
+        let base = format!("http://127.0.0.1:{port}");
+        let bearer = format!("Bearer {}", state.token);
+        let agent = ureq::AgentBuilder::new().timeout(Duration::from_secs(10)).build();
+        for _ in 0..100 {
+            if agent.get(&format!("{base}/health")).call().is_ok() {
+                break;
+            }
+            thread::sleep(Duration::from_millis(20));
+        }
+        let chat = {
+            let (agent, base, bearer) = (agent.clone(), base.clone(), bearer.clone());
+            thread::spawn(move || {
+                agent
+                    .post(&format!("{base}/v1/chat/completions"))
+                    .set("Authorization", &bearer)
+                    .send_json(json!({ "messages": [] }))
+                    .is_ok()
+            })
+        };
+        got.recv_timeout(Duration::from_secs(10)).unwrap();
+        let quick = ureq::AgentBuilder::new().timeout(Duration::from_secs(5)).build();
+        let status = quick.get(&format!("{base}/v1/katydid/status")).set("Authorization", &bearer).call();
+        assert_eq!(status.unwrap().status(), 200);
+        let samples: Vec<f32> = (0..16000).map(|i| (i as f32 * 0.17).sin() * 0.4).collect();
+        let heard = quick
+            .post(&format!("{base}/v1/audio/transcriptions"))
+            .set("Authorization", &bearer)
+            .set("Content-Type", "audio/wav")
+            .send_bytes(&crate::tts::encode_wav_i16(&samples, 16000));
+        assert!(matches!(heard, Err(ureq::Error::Status(503, _))), "answers without waiting for the notes");
+        assert!(!chat.is_finished());
+        release.send(()).unwrap();
+        assert!(chat.join().unwrap());
+        fake.join().unwrap();
+        state.shutdown.store(true, Ordering::Relaxed);
+        server.join().unwrap().unwrap();
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn late_transcriptions_are_dropped() {
+        let q = SttQueue::new();
+        assert_eq!(q.run(Duration::from_secs(5), || Ok(1)), Ok(1));
+        thread::scope(|scope| {
+            let (started, wait) = std::sync::mpsc::channel();
+            let q = &q;
+            scope.spawn(move || {
+                q.run(Duration::from_secs(5), || {
+                    started.send(()).unwrap();
+                    thread::sleep(Duration::from_millis(300));
+                    Ok(())
+                })
+            });
+            wait.recv().unwrap();
+            let late: Result<(), (u16, String)> = q.run(Duration::from_millis(50), || panic!("must not run"));
+            assert_eq!(late.unwrap_err().0, 503);
+        });
     }
 
     #[test]

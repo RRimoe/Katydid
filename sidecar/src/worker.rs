@@ -1,13 +1,13 @@
 use crate::hardware::{self, HardwareInfo, MemoryGuardResult};
 use crate::manifest::{HardwareProfile, Manifest, ModelSpec};
 use crate::tts::SpeechJob;
-use crate::vad::{self, VadOutcome};
 use serde_json::{json, Value};
 use std::fs;
 use std::net::TcpListener;
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
 use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::Mutex;
 use std::time::{Duration, Instant};
 
 static TEMP_SEQ: AtomicU64 = AtomicU64::new(1);
@@ -37,12 +37,230 @@ pub enum SttBackend {
     },
 }
 
+pub struct ChatJob {
+    port: u16,
+    body: Value,
+}
+
+impl ChatJob {
+    pub fn run(self) -> Result<Value, (u16, String)> {
+        let url = format!("http://127.0.0.1:{}/v1/chat/completions", self.port);
+        let agent = ureq::AgentBuilder::new()
+            .timeout_connect(Duration::from_secs(5))
+            .timeout_read(Duration::from_secs(900))
+            .build();
+        let resp = agent
+            .post(&url)
+            .set("Content-Type", "application/json")
+            .send_json(self.body)
+            .map_err(|e| (502, format!("Errore llama-server: {e}")))?;
+        resp.into_json::<Value>()
+            .map_err(|e| (502, format!("Risposta JSON non valida da llama-server: {e}")))
+    }
+}
+
+pub enum SttCall {
+    WhisperServer {
+        port: u16,
+    },
+    WhisperCli {
+        binary: PathBuf,
+        model: PathBuf,
+        threads: usize,
+    },
+    Parakeet {
+        binary: PathBuf,
+        encoder: PathBuf,
+        decoder: PathBuf,
+        joiner: PathBuf,
+        tokens: PathBuf,
+        threads: usize,
+    },
+}
+
+pub struct SttQueue {
+    busy: Mutex<()>,
+}
+
+impl SttQueue {
+    pub const fn new() -> Self {
+        Self { busy: Mutex::new(()) }
+    }
+
+    pub fn run<T>(&self, max_wait: Duration, work: impl FnOnce() -> Result<T, (u16, String)>) -> Result<T, (u16, String)> {
+        let asked = Instant::now();
+        let _turn = self.busy.lock().unwrap_or_else(|e| e.into_inner());
+        if asked.elapsed() > max_wait {
+            return Err((503, "Trascrizione in ritardo: segmento scartato.".into()));
+        }
+        work()
+    }
+}
+
+impl SttCall {
+    pub fn parakeet_model(&self) -> Option<crate::stt::ParakeetModel> {
+        let SttCall::Parakeet { binary, encoder, decoder, joiner, tokens, threads } = self else {
+            return None;
+        };
+        Some(crate::stt::ParakeetModel {
+            library: runtime_library_near(binary, crate::tts::C_API_LIBRARY)?,
+            encoder: encoder.clone(),
+            decoder: decoder.clone(),
+            joiner: joiner.clone(),
+            tokens: tokens.clone(),
+            threads: *threads,
+        })
+    }
+
+    pub fn run(&self, speech_wav: &[u8], language: Option<&str>) -> Result<Value, (u16, String)> {
+        match self {
+            SttCall::WhisperServer { port } => {
+                let boundary = "----KatydidAudioBoundary948271";
+                let mut payload = Vec::with_capacity(speech_wav.len() + 512);
+                payload.extend_from_slice(
+                    format!(
+                        "--{boundary}\r\nContent-Disposition: form-data; name=\"file\"; filename=\"audio.wav\"\r\nContent-Type: audio/wav\r\n\r\n"
+                    )
+                    .as_bytes(),
+                );
+                payload.extend_from_slice(speech_wav);
+                payload.extend_from_slice(b"\r\n");
+                payload.extend_from_slice(
+                    format!("--{boundary}\r\nContent-Disposition: form-data; name=\"response_format\"\r\n\r\nverbose_json\r\n")
+                        .as_bytes(),
+                );
+                if let Some(lang) = language.filter(|l| !l.is_empty() && *l != "auto") {
+                    let short = lang.split('-').next().unwrap_or(lang);
+                    payload.extend_from_slice(
+                        format!("--{boundary}\r\nContent-Disposition: form-data; name=\"language\"\r\n\r\n{short}\r\n")
+                            .as_bytes(),
+                    );
+                }
+                payload.extend_from_slice(format!("--{boundary}--\r\n").as_bytes());
+
+                let url = format!("http://127.0.0.1:{}/inference", port);
+                let agent = ureq::AgentBuilder::new()
+                    .timeout_connect(Duration::from_secs(5))
+                    .timeout_read(Duration::from_secs(30))
+                    .build();
+                let resp = agent
+                    .post(&url)
+                    .set("Content-Type", &format!("multipart/form-data; boundary={boundary}"))
+                    .send_bytes(&payload)
+                    .map_err(|e| (502, format!("Errore whisper-server: {e}")))?;
+
+                let raw: Value = resp
+                    .into_json()
+                    .map_err(|e| (502, format!("Risposta JSON non valida da whisper-server: {e}")))?;
+                let text = raw
+                    .get("text")
+                    .and_then(|v| v.as_str())
+                    .unwrap_or("")
+                    .trim()
+                    .to_string();
+                let detected = raw
+                    .get("language")
+                    .and_then(|v| v.as_str())
+                    .or(language)
+                    .unwrap_or("")
+                    .to_string();
+                Ok(json!({ "text": text, "language": detected }))
+            }
+            SttCall::WhisperCli {
+                binary,
+                model,
+                threads,
+            } => {
+                let wav_path = write_temp_wav(speech_wav).map_err(|e| (500, e))?;
+                let mut cmd = Command::new(binary);
+                cmd.arg("-m")
+                    .arg(model)
+                    .arg("-f")
+                    .arg(&wav_path)
+                    .arg("-nt")
+                    .arg("-np")
+                    .arg("-t")
+                    .arg(threads.to_string());
+                if let Some(lang) = language.filter(|l| !l.is_empty() && *l != "auto") {
+                    let short = lang.split('-').next().unwrap_or(lang);
+                    cmd.arg("-l").arg(short);
+                }
+                hide_window(&mut cmd);
+                let out = cmd.output();
+                let _ = fs::remove_file(&wav_path);
+                let out = out.map_err(|e| (502, format!("Errore whisper-cli: {e}")))?;
+                if !out.status.success() {
+                    let err = String::from_utf8_lossy(&out.stderr).trim().to_string();
+                    return Err((502, format!("whisper-cli fallito: {err}")));
+                }
+                let text = String::from_utf8_lossy(&out.stdout).trim().to_string();
+                Ok(json!({ "text": text, "language": language.unwrap_or("") }))
+            }
+            SttCall::Parakeet {
+                binary,
+                encoder,
+                decoder,
+                joiner,
+                tokens,
+                threads,
+            } => {
+                if let (Some(model), Some((rate, samples))) = (self.parakeet_model(), crate::vad::mono_samples(speech_wav)) {
+                    match crate::stt::transcribe(&model, &samples, rate) {
+                        Ok(text) => return Ok(json!({ "text": text, "language": language.unwrap_or("") })),
+                        Err(e) => eprintln!("katydid-sidecar: persistent Parakeet worker unavailable ({e}), using sherpa-onnx-offline"),
+                    }
+                }
+                let wav_path = write_temp_wav(speech_wav).map_err(|e| (500, e))?;
+                let mut cmd = Command::new(binary);
+                cmd.arg(format!("--tokens={}", tokens.display()))
+                    .arg(format!("--encoder={}", encoder.display()))
+                    .arg(format!("--decoder={}", decoder.display()))
+                    .arg(format!("--joiner={}", joiner.display()))
+                    .arg("--model-type=nemo_transducer")
+                    .arg(format!("--num-threads={threads}"))
+                    .arg(&wav_path);
+                hide_window(&mut cmd);
+                let out = cmd.output();
+                let _ = fs::remove_file(&wav_path);
+                let out = out.map_err(|e| (502, format!("Errore sherpa-onnx-offline: {e}")))?;
+                if !out.status.success() {
+                    let err = String::from_utf8_lossy(&out.stderr).trim().to_string();
+                    return Err((502, format!("sherpa-onnx-offline fallito: {err}")));
+                }
+                let stdout = String::from_utf8_lossy(&out.stdout);
+                let stderr = String::from_utf8_lossy(&out.stderr);
+                let text = parse_parakeet_output(&stdout, &stderr);
+                Ok(json!({ "text": text, "language": language.unwrap_or("") }))
+            }
+        }
+    }
+}
+
 impl SttBackend {
     pub fn model_id(&self) -> &str {
         match self {
             SttBackend::WhisperServer(w) => &w.model_id,
             SttBackend::WhisperCli { model_id, .. } => model_id,
             SttBackend::Parakeet { model_id, .. } => model_id,
+        }
+    }
+
+    pub fn call(&self) -> SttCall {
+        match self {
+            SttBackend::WhisperServer(w) => SttCall::WhisperServer { port: w.port },
+            SttBackend::WhisperCli { binary, model, threads, .. } => SttCall::WhisperCli {
+                binary: binary.clone(),
+                model: model.clone(),
+                threads: *threads,
+            },
+            SttBackend::Parakeet { binary, encoder, decoder, joiner, tokens, threads, .. } => SttCall::Parakeet {
+                binary: binary.clone(),
+                encoder: encoder.clone(),
+                decoder: decoder.clone(),
+                joiner: joiner.clone(),
+                tokens: tokens.clone(),
+                threads: *threads,
+            },
         }
     }
 
@@ -306,6 +524,7 @@ impl WorkerManager {
         }
         self.tts = None;
         crate::tts::release();
+        crate::stt::release();
         self.loaded_profile = None;
         had_any
     }
@@ -354,7 +573,7 @@ impl WorkerManager {
             .runtime_binary("llama.cpp", manifest)
             .ok_or_else(|| "Motore llama-server non ancora scaricato".to_string())?;
 
-        let stt_threads = (hw.cpu_cores / 2).max(2);
+        let stt_threads = (hw.cpu_cores / 2).clamp(2, 4);
         let stt_backend = if stt_model.engine == "parakeet" {
             let (bin, _) = self
                 .runtime_binary("parakeet", manifest)
@@ -427,7 +646,7 @@ impl WorkerManager {
             .arg("-c")
             .arg(profile.llm_params.ctx_size.to_string())
             .arg("-t")
-            .arg(hw.cpu_cores.max(2).to_string())
+            .arg((hw.cpu_cores / 2).clamp(2, 8).to_string())
             .arg("-ngl")
             .arg(if matches!(hw.accelerator.as_str(), "cuda" | "metal" | "vulkan") {
                 profile.llm_params.gpu_layers.to_string()
@@ -459,6 +678,9 @@ impl WorkerManager {
             SttBackend::WhisperServer(w) => Some(w.port),
             _ => None,
         };
+        if let Some(model) = stt_backend.call().parakeet_model() {
+            crate::stt::warm(model);
+        }
         self.stt = Some(stt_backend);
 
         if let Err(e) = wait_health(llm_port, "/health", Duration::from_secs(30)) {
@@ -479,7 +701,7 @@ impl WorkerManager {
         Ok(guard)
     }
 
-    pub fn proxy_chat(&mut self, mut body: Value, manifest: &Manifest) -> Result<Value, (u16, String)> {
+    pub fn prepare_chat(&mut self, mut body: Value, manifest: &Manifest) -> Result<ChatJob, (u16, String)> {
         self.touch();
         let Some(ref llm) = self.llm else {
             return Err((503, "Modello locale non caricato. Chiama /v1/katydid/load o scarica un profilo.".into()));
@@ -499,155 +721,17 @@ impl WorkerManager {
             }
         }
 
-        let url = format!("http://127.0.0.1:{}/v1/chat/completions", llm.port);
-        let agent = ureq::AgentBuilder::new()
-            .timeout_connect(Duration::from_secs(5))
-            .timeout_read(Duration::from_secs(60))
-            .build();
-        let resp = agent
-            .post(&url)
-            .set("Content-Type", "application/json")
-            .send_json(body)
-            .map_err(|e| (502, format!("Errore llama-server: {e}")))?;
-        resp.into_json::<Value>()
-            .map_err(|e| (502, format!("Risposta JSON non valida da llama-server: {e}")))
+        Ok(ChatJob { port: llm.port, body })
     }
 
-    pub fn proxy_transcribe(
-        &mut self,
-        wav: &[u8],
-        language: Option<&str>,
-        manifest: &Manifest,
-    ) -> Result<Value, (u16, String)> {
+    pub fn prepare_transcribe(&mut self) -> Result<SttCall, (u16, String)> {
         self.touch();
-        let speech_wav = match vad::filter_wav(wav, &manifest.defaults.vad) {
-            VadOutcome::Silence => {
-                return Ok(json!({ "text": "", "language": language.unwrap_or(""), "vad_skipped": true }));
-            }
-            VadOutcome::Speech { wav: trimmed, .. } => trimmed,
-        };
-
-        let Some(ref stt) = self.stt else {
-            return Err((503, "Motore trascrizione locale non caricato.".into()));
-        };
-
-        match stt {
-            SttBackend::WhisperServer(w) => {
-                let boundary = "----KatydidAudioBoundary948271";
-                let mut payload = Vec::with_capacity(speech_wav.len() + 512);
-                payload.extend_from_slice(
-                    format!(
-                        "--{boundary}\r\nContent-Disposition: form-data; name=\"file\"; filename=\"audio.wav\"\r\nContent-Type: audio/wav\r\n\r\n"
-                    )
-                    .as_bytes(),
-                );
-                payload.extend_from_slice(&speech_wav);
-                payload.extend_from_slice(b"\r\n");
-                payload.extend_from_slice(
-                    format!("--{boundary}\r\nContent-Disposition: form-data; name=\"response_format\"\r\n\r\nverbose_json\r\n")
-                        .as_bytes(),
-                );
-                if let Some(lang) = language.filter(|l| !l.is_empty() && *l != "auto") {
-                    let short = lang.split('-').next().unwrap_or(lang);
-                    payload.extend_from_slice(
-                        format!("--{boundary}\r\nContent-Disposition: form-data; name=\"language\"\r\n\r\n{short}\r\n")
-                            .as_bytes(),
-                    );
-                }
-                payload.extend_from_slice(format!("--{boundary}--\r\n").as_bytes());
-
-                let url = format!("http://127.0.0.1:{}/inference", w.port);
-                let agent = ureq::AgentBuilder::new()
-                    .timeout_connect(Duration::from_secs(5))
-                    .timeout_read(Duration::from_secs(30))
-                    .build();
-                let resp = agent
-                    .post(&url)
-                    .set("Content-Type", &format!("multipart/form-data; boundary={boundary}"))
-                    .send_bytes(&payload)
-                    .map_err(|e| (502, format!("Errore whisper-server: {e}")))?;
-
-                let raw: Value = resp
-                    .into_json()
-                    .map_err(|e| (502, format!("Risposta JSON non valida da whisper-server: {e}")))?;
-                let text = raw
-                    .get("text")
-                    .and_then(|v| v.as_str())
-                    .unwrap_or("")
-                    .trim()
-                    .to_string();
-                let detected = raw
-                    .get("language")
-                    .and_then(|v| v.as_str())
-                    .or(language)
-                    .unwrap_or("")
-                    .to_string();
-                Ok(json!({ "text": text, "language": detected }))
-            }
-            SttBackend::WhisperCli {
-                binary,
-                model,
-                threads,
-                ..
-            } => {
-                let wav_path = write_temp_wav(&speech_wav).map_err(|e| (500, e))?;
-                let mut cmd = Command::new(binary);
-                cmd.arg("-m")
-                    .arg(model)
-                    .arg("-f")
-                    .arg(&wav_path)
-                    .arg("-nt")
-                    .arg("-np")
-                    .arg("-t")
-                    .arg(threads.to_string());
-                if let Some(lang) = language.filter(|l| !l.is_empty() && *l != "auto") {
-                    let short = lang.split('-').next().unwrap_or(lang);
-                    cmd.arg("-l").arg(short);
-                }
-                hide_window(&mut cmd);
-                let out = cmd.output();
-                let _ = fs::remove_file(&wav_path);
-                let out = out.map_err(|e| (502, format!("Errore whisper-cli: {e}")))?;
-                if !out.status.success() {
-                    let err = String::from_utf8_lossy(&out.stderr).trim().to_string();
-                    return Err((502, format!("whisper-cli fallito: {err}")));
-                }
-                let text = String::from_utf8_lossy(&out.stdout).trim().to_string();
-                Ok(json!({ "text": text, "language": language.unwrap_or("") }))
-            }
-            SttBackend::Parakeet {
-                binary,
-                encoder,
-                decoder,
-                joiner,
-                tokens,
-                threads,
-                ..
-            } => {
-                let wav_path = write_temp_wav(&speech_wav).map_err(|e| (500, e))?;
-                let mut cmd = Command::new(binary);
-                cmd.arg(format!("--tokens={}", tokens.display()))
-                    .arg(format!("--encoder={}", encoder.display()))
-                    .arg(format!("--decoder={}", decoder.display()))
-                    .arg(format!("--joiner={}", joiner.display()))
-                    .arg("--model-type=nemo_transducer")
-                    .arg(format!("--num-threads={threads}"))
-                    .arg(&wav_path);
-                hide_window(&mut cmd);
-                let out = cmd.output();
-                let _ = fs::remove_file(&wav_path);
-                let out = out.map_err(|e| (502, format!("Errore sherpa-onnx-offline: {e}")))?;
-                if !out.status.success() {
-                    let err = String::from_utf8_lossy(&out.stderr).trim().to_string();
-                    return Err((502, format!("sherpa-onnx-offline fallito: {err}")));
-                }
-                let stdout = String::from_utf8_lossy(&out.stdout);
-                let stderr = String::from_utf8_lossy(&out.stderr);
-                let text = parse_parakeet_output(&stdout, &stderr);
-                Ok(json!({ "text": text, "language": language.unwrap_or("") }))
-            }
-        }
+        self.stt
+            .as_ref()
+            .map(SttBackend::call)
+            .ok_or_else(|| (503, "Motore trascrizione locale non caricato.".into()))
     }
+
     pub fn prepare_speech(
         &mut self,
         body: &Value,

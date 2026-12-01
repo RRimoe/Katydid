@@ -58,6 +58,15 @@ fn frame_rms(samples: &[i16]) -> f32 {
     (sum / (samples.len() as f64)).sqrt() as f32
 }
 
+pub fn mono_samples(wav: &[u8]) -> Option<(u32, Vec<f32>)> {
+    let (sample_rate, channels, start, len) = parse_pcm16_wav(wav)?;
+    let samples = decode_mono_i16(&wav[start..start + len], channels)
+        .into_iter()
+        .map(|s| s as f32 / 32768.0)
+        .collect();
+    Some((sample_rate, samples))
+}
+
 fn parse_pcm16_wav(wav: &[u8]) -> Option<(u32, u16, usize, usize)> {
     if wav.len() < 44 || &wav[0..4] != b"RIFF" || &wav[8..12] != b"WAVE" {
         return None;
