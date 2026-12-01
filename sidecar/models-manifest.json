@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "manifest_version": "2026.11.4",
+  "manifest_version": "2026.12.1",
   "remote_url": "https://raw.githubusercontent.com/RRimoe/Katydid/main/sidecar/models-manifest.json",
   "defaults": {
     "port": 18765,
@@ -34,9 +34,9 @@
       "min_free_vram_mb": 0,
       "estimated_ram_mb": 3200,
       "llm_params": {
-        "ctx_size": 2048,
+        "ctx_size": 8192,
         "flash_attn": true,
-        "gpu_layers": 0,
+        "gpu_layers": 99,
         "enable_thinking": false,
         "temperature": 0.2
       }
@@ -58,7 +58,7 @@
       "min_free_vram_mb": 4096,
       "estimated_ram_mb": 4200,
       "llm_params": {
-        "ctx_size": 4096,
+        "ctx_size": 8192,
         "flash_attn": true,
         "gpu_layers": -1,
         "enable_thinking": false,
@@ -82,7 +82,7 @@
       "min_free_vram_mb": 8192,
       "estimated_ram_mb": 7800,
       "llm_params": {
-        "ctx_size": 4096,
+        "ctx_size": 8192,
         "flash_attn": true,
         "gpu_layers": -1,
         "enable_thinking": false,

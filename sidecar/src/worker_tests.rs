@@ -421,7 +421,7 @@ http.server.HTTPServer(('127.0.0.1', port), H).serve_forever()
         assert_eq!(mgr.stt.as_ref().unwrap().model_id(), WHISPER_Q8);
 
         let la = read_argv(&llama_argv);
-        assert_eq!(arg_after(&la, "-c"), "4096");
+        assert_eq!(arg_after(&la, "-c"), "8192");
         assert_eq!(arg_after(&la, "-ngl"), "-1");
         assert_eq!(arg_after(&la, "-t"), "2", "threads are at least 2");
         assert!(la.contains(&"-fa".to_string()));

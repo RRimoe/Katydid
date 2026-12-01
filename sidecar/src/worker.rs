@@ -656,6 +656,7 @@ impl WorkerManager {
             .stdin(Stdio::null())
             .stdout(Stdio::null())
             .stderr(Stdio::null());
+        llm_cmd.arg("-np").arg("2").arg("-kvu");
         if profile.llm_params.flash_attn {
             llm_cmd.arg("-fa").arg("on");
         }
