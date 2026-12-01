@@ -463,7 +463,7 @@ pub fn run_worker(args: &[String]) -> i32 {
     0
 }
 
-mod native {
+pub(crate) mod native {
     use super::{version_supported, WorkerConfig};
     use std::ffi::{c_char, c_void, CStr, CString};
 
@@ -650,7 +650,7 @@ mod native {
         }
     }
 
-    fn cstr(s: &str) -> Result<CString, String> {
+    pub(crate) fn cstr(s: &str) -> Result<CString, String> {
         CString::new(s).map_err(|_| "stringa con byte NUL".to_string())
     }
 
@@ -665,7 +665,7 @@ mod native {
     }
 
     #[cfg(unix)]
-    mod sys {
+    pub(crate) mod sys {
         use std::ffi::{c_char, c_int, c_void, CStr, CString};
         use std::os::unix::ffi::OsStrExt;
         use std::path::Path;
@@ -720,7 +720,7 @@ mod native {
     }
 
     #[cfg(windows)]
-    mod sys {
+    pub(crate) mod sys {
         use std::ffi::{c_char, c_void, CString};
         use std::os::windows::ffi::OsStrExt;
         use std::path::Path;

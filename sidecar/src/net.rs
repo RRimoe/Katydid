@@ -2,10 +2,14 @@ use std::sync::Arc;
 use std::time::Duration;
 
 pub fn internet_agent(connect: Duration, read: Duration) -> ureq::Agent {
-    agent(connect, read, true)
+    builder(connect, read, true).build()
 }
 
-fn agent(connect: Duration, read: Duration, env_proxy: bool) -> ureq::Agent {
+pub fn no_redirect_agent(connect: Duration, read: Duration) -> ureq::Agent {
+    builder(connect, read, true).redirects(0).build()
+}
+
+fn builder(connect: Duration, read: Duration, env_proxy: bool) -> ureq::AgentBuilder {
     let mut builder = ureq::AgentBuilder::new()
         .timeout_connect(connect)
         .timeout_read(read)
@@ -14,7 +18,7 @@ fn agent(connect: Duration, read: Duration, env_proxy: bool) -> ureq::Agent {
         Ok(tls) => builder = builder.tls_connector(Arc::new(tls)),
         Err(e) => eprintln!("katydid-sidecar: TLS unavailable, HTTPS downloads will fail: {e}"),
     }
-    builder.build()
+    builder
 }
 
 #[cfg(test)]
@@ -38,7 +42,7 @@ mod tests {
                 [0u8; 5]
             }
         });
-        let agent = agent(Duration::from_secs(2), Duration::from_secs(2), false);
+        let agent = builder(Duration::from_secs(2), Duration::from_secs(2), false).build();
         let err = agent
             .get(&format!("https://127.0.0.1:{port}/x"))
             .call()

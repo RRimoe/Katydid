@@ -115,10 +115,7 @@ pub fn download_file(
         Some(h) => h,
         None => {
             let from_etag = if verify_hf_etag {
-                resp.header("X-Linked-Etag")
-                    .or_else(|| resp.header("ETag"))
-                    .map(etag_sha256)
-                    .filter(|s| is_sha256_hex(s))
+                huggingface_sha256(url)
             } else {
                 None
             };
@@ -329,6 +326,24 @@ pub fn parse_checksum_file(text: &str, name: &str) -> Option<String> {
     None
 }
 
+fn huggingface_sha256(url: &str) -> Option<String> {
+    const HOST: &str = "https://huggingface.co";
+    let agent = crate::net::no_redirect_agent(Duration::from_secs(15), Duration::from_secs(30));
+    let mut next = url.to_string();
+    for _ in 0..5 {
+        if !next.starts_with(&format!("{HOST}/")) {
+            return None;
+        }
+        let resp = agent.head(&next).set("User-Agent", "Katydid-Sidecar/0.1").call().ok()?;
+        if let Some(sha) = resp.header("X-Linked-Etag").map(etag_sha256).filter(|s| is_sha256_hex(s)) {
+            return Some(sha);
+        }
+        let location = resp.header("Location")?;
+        next = if location.starts_with('/') { format!("{HOST}{location}") } else { location.to_string() };
+    }
+    None
+}
+
 pub fn etag_sha256(raw: &str) -> String {
     raw.trim()
         .trim_start_matches("W/")
@@ -500,6 +515,20 @@ mod tests {
         assert_eq!(parse_checksum_file(&format!("{hash}\n"), "rt.zip"), Some(hash.clone()));
         assert_eq!(parse_checksum_file("not a hash rt.zip", "rt.zip"), None);
         assert_eq!(etag_sha256(&format!("W/\"{}\"", hash.to_uppercase())), hash);
+    }
+
+    #[test]
+    #[ignore]
+    fn huggingface_models_publish_a_sha256() {
+        for m in crate::manifest::Manifest::bundled().models {
+            if m.url.starts_with("https://huggingface.co/") {
+                let sha = huggingface_sha256(&m.url);
+                assert!(sha.is_some(), "{}", m.id);
+                if m.id == "ministral-3-3b-q4_k_m" {
+                    assert_eq!(sha.as_deref(), Some("fec9d28c7f8dab7c6857d54b56c8264cce57d6f6d9003bd4110f6457f071c65a"));
+                }
+            }
+        }
     }
 
     #[test]

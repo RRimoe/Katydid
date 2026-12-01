@@ -75,7 +75,7 @@ flowchart LR
 
 | Profilo | Hardware Consigliato | Trascrizione Vocale (STT) | Traduzione & Note (LLM) | RAM Stimata | Ottimizzazioni Pre-configurate |
 |---|---|---|---|---|---|
-| **Leggero** (`light`) | Solo CPU / 8 GB RAM | **NVIDIA Parakeet TDT 0.6B v3** (INT8) | **Ministral 3 3B** (`Q4_K_M`) | ~3,2 GB | `ctx 2048`, Flash Attention, VAD, `thinking: off` |
+| **Leggero** (`light`) | Solo CPU / 8 GB RAM | **NVIDIA Parakeet TDT 0.6B v3** (INT8) | **Gemma 4 E2B** (`Q4_K_M`) | ~4,5 GB | `ctx 8192`, Flash Attention, VAD, `thinking: off` |
 | **Bilanciato** (`balanced`) | GPU 8 GB / Apple Silicon | **Whisper Large v3 Turbo** (`Q5_0`) | **Qwen 3.5 4B** (`Q4_K_M`) | ~4,2 GB | `ctx 4096`, offload GPU completo, Flash Attention, VAD |
 | **Qualità Alta** (`high`) | GPU Dedicata 12 GB+ | **Whisper Large v3 Turbo** (`Q8_0`) | **Qwen 3.5 9B** (`Q4_K_M`) | ~7,8 GB | `ctx 4096`, offload GPU completo, Flash Attention, VAD |
 

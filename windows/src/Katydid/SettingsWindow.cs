@@ -613,6 +613,8 @@ sealed partial class SettingsWindow : Window
                 : L("开会时自动加载模型，结束后立即释放全部 RAM 和 VRAM。");
             yield return Group(
                 Card(null, L("动态内存管理（防交换）"), memDetail, memAction),
+                Card(null, L("会中整理纪要"), L("占用算力，字幕会变慢；关闭时会后再整理纪要，也不改听错的词"),
+                    Ui.Switch(app.Settings.LocalLiveNotes, v => { app.Settings.LocalLiveNotes = v; Save(); Render(); }, L("会中整理纪要"))),
                 Card(null, L("100% 本机离线运行"), L("不经过 Google 或外部云端，所有声音和字幕只留在这台电脑上"),
                     Ui.Switch(app.Settings.AiLocalOnly, v => { app.Settings.AiLocalOnly = v; Save(); app.AIChanged(); Render(); }, L("100% 本机离线运行"))));
         }

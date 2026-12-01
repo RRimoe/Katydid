@@ -283,7 +283,10 @@ mod tests {
         });
         let m = Manifest::from_untrusted(&text, &bundled).unwrap();
         assert_eq!(m.runtimes["llama.cpp"].github_repo, bundled.runtimes["llama.cpp"].github_repo);
-        assert!(m.runtimes["llama.cpp"].targets["windows-x64-cpu-avx2"].url.is_empty());
+        assert_eq!(
+            m.runtimes["llama.cpp"].targets["windows-x64-cpu-avx2"].url,
+            bundled.runtimes["llama.cpp"].targets["windows-x64-cpu-avx2"].url
+        );
         assert_eq!(m.remote_url, bundled.remote_url);
         assert_eq!(m.defaults.port, bundled.defaults.port);
     }

@@ -404,3 +404,6 @@
 "同时安装虚拟声卡 VB-Cable" = "Also install VB-Cable virtual microphone";
 "用于同声传译把你的译文送进会议室（需要一次管理员确认）" = "Lets voice interpreting send your translated speech into the call (requires one administrator prompt)";
 "安装虚拟声卡 VB-Cable" = "Install VB-Cable virtual audio driver";
+"会中整理纪要" = "Notes during the meeting";
+"占用算力，字幕会变慢；关闭时会后再整理纪要，也不改听错的词" = "Slows subtitles down. When off, notes come after the meeting and misheard words are not fixed";
+"会议结束后整理纪要" = "Notes come after the meeting";

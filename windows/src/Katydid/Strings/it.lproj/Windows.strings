@@ -404,3 +404,6 @@
 "同时安装虚拟声卡 VB-Cable" = "Installa anche il microfono virtuale VB-Cable";
 "用于同声传译把你的译文送进会议室（需要一次管理员确认）" = "Serve all'interpretariato vocale per inviare la traduzione nella chiamata (richiede una conferma amministratore)";
 "安装虚拟声卡 VB-Cable" = "Installazione driver audio virtuale VB-Cable";
+"会中整理纪要" = "Note durante la riunione";
+"占用算力，字幕会变慢；关闭时会后再整理纪要，也不改听错的词" = "Rallenta i sottotitoli. Se disattivo, le note arrivano a fine riunione e le parole capite male non vengono corrette";
+"会议结束后整理纪要" = "Le note arrivano a fine riunione";

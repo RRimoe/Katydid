@@ -3,6 +3,7 @@ mod hardware;
 mod manifest;
 mod net;
 mod server;
+mod stt;
 mod tts;
 mod vad;
 mod worker;
@@ -51,6 +52,9 @@ fn main() {
     if args.get(1).map(String::as_str) == Some(tts::WORKER_ARG) {
         std::process::exit(tts::run_worker(&args[2..]));
     }
+    if args.get(1).map(String::as_str) == Some(stt::WORKER_ARG) {
+        std::process::exit(stt::run_worker(&args[2..]));
+    }
     let mut port: Option<u16> = env::var("KATYDID_SIDECAR_PORT").ok().and_then(|v| v.parse().ok());
     let mut data_dir = default_data_dir();
     let mut allow_remote = true;
@@ -83,6 +87,10 @@ fn main() {
         while !watchdog_state.shutdown.load(Ordering::Relaxed) {
             thread::sleep(Duration::from_secs(15));
             let mut workers = watchdog_state.workers.lock().unwrap();
+            if watchdog_state.chats.load(Ordering::SeqCst) > 0 {
+                workers.touch();
+                continue;
+            }
             if workers.loaded_profile.is_some()
                 && workers.last_activity.elapsed() >= Duration::from_secs(idle_secs)
             {
