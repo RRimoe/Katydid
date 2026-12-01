@@ -27,6 +27,10 @@ public sealed class ListenEngine
     readonly List<Task> inFlight = [];
     readonly SortedDictionary<int, string> drafts = [];
     bool drafting;
+    readonly SortedDictionary<int, string> said = [];
+    bool askingSubject;
+    int subjectAt;
+    public const int SubjectFirst = 10, SubjectEvery = 30, SubjectLines = 14;
     int draftedIndex, draftedAt, slowDrafts;
     public const double DraftEvery = 2.5, DraftSlow = 3;
     public const double LocalPause = 0.4, LocalLongest = 4.5;
@@ -162,6 +166,7 @@ public sealed class ListenEngine
         lock (gate)
         {
             done.Clear(); segments.Clear(); inFlight.Clear(); prints.Clear(); clusterer = new(); emitted.Clear();
+            said.Clear(); askingSubject = false; subjectAt = 0; translator.Subject = null;
             drafts.Clear(); drafting = false; draftedIndex = 0; draftedAt = 0; slowDrafts = 0;
             nextToDeliver = 1; lineCount = RoomSide ? RoomIDs : 0; last = null; lastEnd = 0;
             hint = null; candidate = null; candidateVotes = 0; Problem = null; serverErrors = 0;
@@ -258,8 +263,44 @@ public sealed class ListenEngine
 
     void Said(int index, string text)
     {
-        lock (gate) if (index >= nextToDeliver) drafts[index] = text;
+        lock (gate)
+        {
+            said[index] = text;
+            while (said.Count > SubjectLines) said.Remove(said.Keys.First());
+            if (!RoomSide && index >= nextToDeliver) drafts[index] = text;
+        }
+        AskSubject();
         Changed?.Invoke();
+    }
+
+    string? Before(int index)
+    {
+        lock (gate) return said.Where(s => s.Key < index).Select(s => s.Value).LastOrDefault();
+    }
+
+    void AskSubject()
+    {
+        List<string> lines;
+        lock (gate)
+        {
+            if (askingSubject || said.Count == 0) return;
+            var heard = said.Keys.Last();
+            if (heard < (subjectAt == 0 ? SubjectFirst : subjectAt + SubjectEvery)) return;
+            askingSubject = true; subjectAt = heard;
+            lines = said.Values.ToList();
+        }
+        var session = SessionId;
+        _ = Task.Run(async () =>
+        {
+            var subject = await translator.AskSubject(lines);
+            lock (gate)
+            {
+                if (session != SessionId) return;
+                askingSubject = false;
+                if (subject is not null) translator.Subject = subject;
+            }
+            if (subject is not null) Log.Debug($"listen: subject known ({subject.Length} chars)");
+        });
     }
 
     void OnSamples(short[] buf) => audio?.Writer.TryWrite((buf, System.Diagnostics.Stopwatch.GetElapsedTime(began).TotalSeconds));
@@ -356,7 +397,7 @@ public sealed class ListenEngine
             var started = DateTime.UtcNow;
             try
             {
-                heard = await translator.Hear(wav, Target, lang, said: RoomSide ? null : t => Said(seg.Index, t));
+                heard = await translator.Hear(wav, Target, lang, said: t => Said(seg.Index, t), before: () => Before(seg.Index));
                 Interlocked.Exchange(ref serverErrors, 0);
                 Problem = null;
             }

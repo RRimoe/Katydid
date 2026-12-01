@@ -520,7 +520,7 @@ public sealed class LingClient
 
     public async Task<string> Chat(string content, string instruction, Priority priority, bool json = false,
         int maxTokens = 1024, double timeout = 30, string? model = null, byte[]? audio = null, bool patient = false,
-        CancellationToken cancel = default, Action<JsonNode>? reply = null, bool jsonFallback = true, bool? notes = null)
+        CancellationToken cancel = default, Action<JsonNode>? reply = null, bool jsonFallback = true, bool? notes = null, JsonNode? schema = null)
     {
         var all = Config;
         var notesSide = (notes ?? priority == Priority.Notes) && audio is null && all.NotesApart;
@@ -542,7 +542,8 @@ public sealed class LingClient
             ["stream"] = false,
         };
         c.Shape(body, maxTokens, templateKwargs: !noTemplateKwargs.ContainsKey(b));
-        if (json) body["response_format"] = new JsonObject { ["type"] = "json_object" };
+        if (json) body["response_format"] = schema is null ? new JsonObject { ["type"] = "json_object" }
+            : new JsonObject { ["type"] = "json_schema", ["json_schema"] = new JsonObject { ["name"] = "reply", ["schema"] = schema.DeepClone() } };
         var url = new Uri(new Uri(b), "chat/completions");
 
         var waits = RetryWaits(priority, audio is not null, patient);
