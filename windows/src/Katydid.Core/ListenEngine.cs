@@ -32,6 +32,7 @@ public sealed class ListenEngine
     string? lastDraftSrc, lastDraftBefore, lastDraftDst;
     DateTime lastSpeechAt = DateTime.MinValue, lastCutAt = DateTime.MinValue;
     readonly SortedDictionary<int, string> said = [];
+    (int Index, string Text, int Spoken)? sentenceDraft;
     bool askingSubject;
     int subjectAt;
     public const int SubjectFirst = 10, SubjectEvery = 30, SubjectLines = 14;
@@ -43,6 +44,7 @@ public sealed class ListenEngine
     int nextToDeliver = 1, lineCount;
     TranscriptLine? last;
     double lastEnd;
+    bool lastForced;
     string? hint, candidate;
     int candidateVotes;
 
@@ -172,12 +174,12 @@ public sealed class ListenEngine
         lock (gate)
         {
             done.Clear(); segments.Clear(); inFlight.Clear(); prints.Clear(); clusterer = new(); emitted.Clear();
-            said.Clear(); askingSubject = false; subjectAt = 0; translator.Subject = null;
+            said.Clear(); sentenceDraft = null; askingSubject = false; subjectAt = 0; translator.Subject = null;
             drafts.Clear(); draftTranslations.Clear(); drafting = false; draftedIndex = 0; draftedAt = 0; draftedTranslatedIndex = 0; draftedTranslatedAt = 0; slowDrafts = 0;
             CancelDraftTranslateLocked();
             lastDraftSrc = lastDraftBefore = lastDraftDst = null;
             lastSpeechAt = DateTime.MinValue; lastCutAt = DateTime.MinValue;
-            nextToDeliver = 1; lineCount = RoomSide ? RoomIDs : 0; last = null; lastEnd = 0;
+            nextToDeliver = 1; lineCount = RoomSide ? RoomIDs : 0; last = null; lastEnd = 0; lastForced = false;
             hint = null; candidate = null; candidateVotes = 0; Problem = null; serverErrors = 0;
         }
         offset = at;
@@ -248,6 +250,18 @@ public sealed class ListenEngine
         return t.Length > 0 && ".!?。！？".Contains(t[^1]);
     }
 
+    public static bool ConfirmsSentenceEnd(string earlier, string later)
+    {
+        var e = earlier.TrimEnd();
+        var l = later.Trim();
+        if (!EndsSentence(e) || l.Length <= e.Length + 1) return false;
+        var head = l[..(e.Length + 2)];
+        int stop = head.LastIndexOfAny(".!?。！？".ToCharArray());
+        if (stop < Math.Max(0, head.Length - 5)) return false;
+        var next = l[(stop + 1)..].FirstOrDefault(char.IsLetter);
+        return next != default && !char.IsLower(next);
+    }
+
     void DraftNow()
     {
         if (RoomSide || !ling.Transcribes || segmenter is not { } s) return;
@@ -282,13 +296,16 @@ public sealed class ListenEngine
                     if (text is not null && Listening && index >= nextToDeliver && !segments.ContainsKey(index) && !done.ContainsKey(index))
                     {
                         drafts[index] = text;
-                        if (segments.Count == 0 && spoken >= 1.5 * Segmenter.Rate && EndsSentence(text)
-                            && text.Count(char.IsLetter) >= 12
+                        if (sentenceDraft is { } end && end.Index != index) sentenceDraft = null;
+                        if (sentenceDraft is { } held && segments.Count == 0 && ConfirmsSentenceEnd(held.Text, text)
                             && (DateTime.UtcNow - lastCutAt).TotalSeconds >= 1.5)
                         {
                             lastCutAt = DateTime.UtcNow;
-                            s.RequestCut(index, spoken);
+                            sentenceDraft = null;
+                            s.RequestCut(index, held.Spoken);
                         }
+                        else if (spoken >= 1.5 * Segmenter.Rate && EndsSentence(text) && text.Count(char.IsLetter) >= 12)
+                            sentenceDraft = (index, text, spoken);
                         var trFrom = index == draftedTranslatedIndex ? draftedTranslatedAt : 0;
                         if (ling.Config.IsLocalEngine && ling.Usable && segments.Count == 0
                             && spoken - trFrom >= DraftTranslateEvery * Segmenter.Rate
@@ -597,7 +614,7 @@ public sealed class ListenEngine
         bool joined = false;
         lock (gate)
         {
-            if (last is not null && Continues(last, seg.Start - lastEnd, heard) && (voice is null || last.Voice is null || voice == last.Voice))
+            if (last is not null && Continues(last, seg.Start - lastEnd, heard, lastForced) && (voice is null || last.Voice is null || voice == last.Voice))
             {
                 last.Src = Join(last.Src, heard.Original, heard.Lang);
                 last.Dst = last.Dst is null || heard.Translation is null ? null : Join(last.Dst, heard.Translation, target);
@@ -615,6 +632,7 @@ public sealed class ListenEngine
                 last = line;
             }
             lastEnd = seg.Start + seg.Seconds;
+            lastForced = seg.Forced;
         }
         if (joined) store.Replace(id, line.Copy()); else store.Append(id, line.Copy());
         Fixes?.ApplyKnown(id, line.Id);
@@ -650,11 +668,12 @@ public sealed class ListenEngine
         }
     }
 
-    public static bool Continues(TranscriptLine last, double gap, Heard next)
+    public static bool Continues(TranscriptLine last, double gap, Heard next, bool forced = false)
     {
         if (gap > 0.8 || last.SrcLang != next.Lang) return false;
         var text = last.Src.TrimEnd();
-        if (text.Length == 0 || ".!?。！？…".Contains(text[^1])) return false;
+        if (text.Length == 0 || "!?！？…".Contains(text[^1]) || text.EndsWith("..")) return false;
+        if (text[^1] is '.' or '。' && !forced && !char.IsLower(next.Original.TrimStart().FirstOrDefault())) return false;
         bool cjk = next.Lang.StartsWith("zh") || next.Lang.StartsWith("ja") || next.Lang.StartsWith("ko");
         int size = cjk ? text.Length + next.Original.Length : (text + " " + next.Original).Split(' ', StringSplitOptions.RemoveEmptyEntries).Length;
         return size <= (cjk ? 80 : 45);
@@ -664,6 +683,7 @@ public sealed class ListenEngine
     {
         bool cjk = lang.StartsWith("zh") || lang.StartsWith("ja");
         a = a.TrimEnd(); b = b.TrimStart();
+        if (a.Length > 1 && a[^1] is '.' or '。' && a[^2] != '.') a = a[..^1];
         if (cjk) return a + b;
         return a + " " + b;
     }

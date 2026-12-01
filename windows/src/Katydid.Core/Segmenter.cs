@@ -2,6 +2,7 @@ namespace Katydid;
 
 public sealed record Segment(int Index, double Start, short[] Samples)
 {
+    public bool Forced { get; init; }
     public double Seconds => Samples.Length / (double)Segmenter.Rate;
 }
 
@@ -169,7 +170,7 @@ public sealed class Segmenter
             int from = Math.Max(1, levels.Count - (int)(CutWindow * Rate / Frame));
             int cut = from;
             for (int i = from; i < levels.Count; i++) if (levels[i] < levels[cut]) cut = i;
-            Close(cut * Frame);
+            Close(cut * Frame, forced: true);
         }
     }
 
@@ -246,7 +247,7 @@ public sealed class Segmenter
         return above < Above * full;
     }
 
-    void Close(int end)
+    void Close(int end, bool forced = false)
     {
         end = Math.Clamp(end, 0, current.Count);
         var samples = current.GetRange(0, end).ToArray();
@@ -262,7 +263,7 @@ public sealed class Segmenter
         said = said && !IsRumble(sent, highs.GetRange(0, sent.Count), line);
         current.Clear(); levels.Clear(); highs.Clear(); speech.Clear();
         quietFrames = 0; loudFrames = 0;
-        if (said) Emitted?.Invoke(new Segment(++index, Math.Round(start, 3), samples));
+        if (said) Emitted?.Invoke(new Segment(++index, Math.Round(start, 3), samples) { Forced = forced });
 
         if (restSpeech.Contains(true))
         {

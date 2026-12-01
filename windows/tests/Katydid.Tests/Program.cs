@@ -774,6 +774,37 @@ static class Tests
         Equal("a b", ListenEngine.Join("a ", " b", "en"), "others with one space");
     }
 
+    public static void DistrustsAFullStopAtAShortPause()
+    {
+        var cut = new TranscriptLine { Src = "we can stop.", SrcLang = "en" };
+        Check(ListenEngine.Continues(cut, 0.1, new Heard("en", "here and meet again.", null)), "a full stop before a lowercase word joins");
+        Equal("we can stop here and meet again.", ListenEngine.Join(cut.Src, "here and meet again.", "en"), "the stray full stop dropped");
+        Check(!ListenEngine.Continues(cut, 0.1, new Heard("en", "Here and meet again.", null)), "a capital after a pause is a new sentence");
+        Check(ListenEngine.Continues(cut, 0.1, new Heard("en", "Here and meet again.", null), forced: true), "but not after a cut at the length limit");
+        Check(!ListenEngine.Continues(new TranscriptLine { Src = "Really?", SrcLang = "en" }, 0.1, new Heard("en", "yes", null), forced: true), "a question mark stays");
+        Check(!ListenEngine.Continues(new TranscriptLine { Src = "and so...", SrcLang = "en" }, 0.1, new Heard("en", "well", null)), "an ellipsis stays");
+        Equal("and so...", ListenEngine.Join("and so...", "", "en").TrimEnd(), "and keeps its dots");
+        Equal("我们完成了迁移", ListenEngine.Join("我们完成了。", "迁移", "zh-CN"), "CJK full stop dropped too");
+
+        var segs = new List<Segment>();
+        var s = new Segmenter { Longest = ListenEngine.LocalLongest, PauseAfter = ListenEngine.LocalPause };
+        s.Emitted += segs.Add;
+        s.Feed(Tone(6));
+        s.Feed(new short[16000]);
+        s.Flush();
+        Check(segs.Count == 2 && segs[0].Forced && !segs[1].Forced, "a cut at the length limit is marked, a pause isn't");
+    }
+
+    public static void CutsOnlyAtASentenceEndALaterDraftKeeps()
+    {
+        Check(!ListenEngine.ConfirmsSentenceEnd("We can stop.", "We can stop."), "nothing after it yet");
+        Check(!ListenEngine.ConfirmsSentenceEnd("We can stop.", "We can stop here and meet again."), "the later draft ran on");
+        Check(!ListenEngine.ConfirmsSentenceEnd("We can stop.", "We can stop. here and"), "a lowercase word after it");
+        Check(ListenEngine.ConfirmsSentenceEnd("We can stop.", "We can stop. Then we meet."), "kept, and a new sentence after it");
+        Check(ListenEngine.ConfirmsSentenceEnd("Is that right?", "Is that right? Yes it is"), "a question too");
+        Check(!ListenEngine.ConfirmsSentenceEnd("We can stop", "We can stop. Then"), "the earlier draft had no end");
+    }
+
     // MARK: Segmenter
 
     static short[] Tone(double seconds, double amp = 0.3, bool syllables = true, double wobble = 0) =>
