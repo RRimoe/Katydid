@@ -1,21 +1,29 @@
 use crate::manifest::VadConfig;
 
+#[cfg(test)]
 #[derive(Debug, PartialEq)]
 pub enum VadOutcome {
     Silence,
     Speech { wav: Vec<u8>, speech_ms: u32 },
 }
 
-pub fn filter_wav(wav: &[u8], cfg: &VadConfig) -> VadOutcome {
-    if !cfg.enabled {
-        return VadOutcome::Speech { wav: wav.to_vec(), speech_ms: 0 };
-    }
+#[derive(Debug, PartialEq)]
+pub enum VadAudio {
+    Silence,
+    Pcm { sample_rate: u32, samples: Vec<i16>, trimmed: bool, speech_ms: u32 },
+    Passthrough,
+}
+
+pub fn filter_audio(wav: &[u8], cfg: &VadConfig) -> VadAudio {
     let Some((sample_rate, channels, pcm_start, pcm_len)) = parse_pcm16_wav(wav) else {
-        return VadOutcome::Speech { wav: wav.to_vec(), speech_ms: 0 };
+        return VadAudio::Passthrough;
     };
     let samples = decode_mono_i16(&wav[pcm_start..pcm_start + pcm_len], channels);
     if samples.is_empty() || sample_rate == 0 {
-        return VadOutcome::Silence;
+        return VadAudio::Silence;
+    }
+    if !cfg.enabled {
+        return VadAudio::Pcm { sample_rate, samples, trimmed: false, speech_ms: 0 };
     }
 
     let frame_samples = ((sample_rate as usize) * 30 / 1000).max(1);
@@ -36,14 +44,34 @@ pub fn filter_wav(wav: &[u8], cfg: &VadConfig) -> VadOutcome {
 
     let speech_ms = (voiced_frames * 30) as u32;
     if speech_ms < cfg.min_speech_ms {
-        return VadOutcome::Silence;
+        return VadAudio::Silence;
     }
 
     let pad_samples = ((sample_rate as usize) * (cfg.pad_ms as usize)) / 1000;
     let start = first_voiced.unwrap_or(0).saturating_mul(frame_samples).saturating_sub(pad_samples);
     let end = ((last_voiced + 1).saturating_mul(frame_samples) + pad_samples).min(samples.len());
-    let trimmed = encode_mono_pcm16_wav(&samples[start..end], sample_rate);
-    VadOutcome::Speech { wav: trimmed, speech_ms }
+    let trimmed = start > 0 || end < samples.len() || channels > 1;
+    let sliced = if start == 0 && end == samples.len() {
+        samples
+    } else {
+        samples[start..end].to_vec()
+    };
+    VadAudio::Pcm { sample_rate, samples: sliced, trimmed, speech_ms }
+}
+
+#[cfg(test)]
+pub fn filter_wav(wav: &[u8], cfg: &VadConfig) -> VadOutcome {
+    match filter_audio(wav, cfg) {
+        VadAudio::Silence => VadOutcome::Silence,
+        VadAudio::Passthrough => VadOutcome::Speech { wav: wav.to_vec(), speech_ms: 0 },
+        VadAudio::Pcm { sample_rate, samples, speech_ms, .. } => {
+            if !cfg.enabled {
+                VadOutcome::Speech { wav: wav.to_vec(), speech_ms: 0 }
+            } else {
+                VadOutcome::Speech { wav: encode_mono_pcm16_wav(&samples, sample_rate), speech_ms }
+            }
+        }
+    }
 }
 
 fn frame_rms(samples: &[i16]) -> f32 {
@@ -58,13 +86,21 @@ fn frame_rms(samples: &[i16]) -> f32 {
     (sum / (samples.len() as f64)).sqrt() as f32
 }
 
-pub fn mono_samples(wav: &[u8]) -> Option<(u32, Vec<f32>)> {
+pub fn decode_pcm16(wav: &[u8]) -> Option<(u32, Vec<i16>)> {
     let (sample_rate, channels, start, len) = parse_pcm16_wav(wav)?;
-    let samples = decode_mono_i16(&wav[start..start + len], channels)
-        .into_iter()
-        .map(|s| s as f32 / 32768.0)
-        .collect();
-    Some((sample_rate, samples))
+    if sample_rate == 0 {
+        return None;
+    }
+    Some((sample_rate, decode_mono_i16(&wav[start..start + len], channels)))
+}
+
+pub fn pcm16_to_f32(samples: &[i16]) -> Vec<f32> {
+    samples.iter().map(|&s| s as f32 / 32768.0).collect()
+}
+
+pub fn mono_samples(wav: &[u8]) -> Option<(u32, Vec<f32>)> {
+    let (sample_rate, samples) = decode_pcm16(wav)?;
+    Some((sample_rate, pcm16_to_f32(&samples)))
 }
 
 fn parse_pcm16_wav(wav: &[u8]) -> Option<(u32, u16, usize, usize)> {

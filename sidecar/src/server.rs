@@ -1,12 +1,13 @@
 use crate::downloader::{self, DownloadProgress};
 use crate::hardware::{self, HardwareInfo};
 use crate::manifest::Manifest;
-use crate::vad::{self, VadOutcome};
-use crate::worker::{ChatJob, SttQueue, WorkerManager};
+use crate::vad::{self, VadAudio};
+use crate::worker::{ChatJob, SttPriority, SttQueue, WorkerManager};
 use serde_json::{json, Value};
+use std::io::{self, Cursor, Read};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
-use std::sync::{Arc, Mutex};
+use std::sync::{mpsc, Arc, Mutex};
 use std::thread;
 use std::time::Duration;
 use tiny_http::{Header, Method, Request, Response, Server, StatusCode};
@@ -170,8 +171,24 @@ pub fn handle_request(mut req: Request, state: Arc<AppState>) {
 
     if method == Method::Post && url == "/v1/audio/speech" {
         let body = read_json(&mut req);
+        let stream = body.get("stream").and_then(|v| v.as_bool()).unwrap_or(false);
         let hw = state.hardware_now();
         let job = state.workers.lock().unwrap().prepare_speech(&body, &state.manifest, &hw);
+        if stream {
+            let job = match job {
+                Ok(j) => j,
+                Err((code, msg)) => {
+                    respond_json_error(req, code, msg);
+                    return;
+                }
+            };
+            if let Err((req_opt, code, msg)) = stream_speech(req, job) {
+                if let Some(req) = req_opt {
+                    respond_json_error(req, code, msg);
+                }
+            }
+            return;
+        }
         match job.and_then(|job| crate::tts::synthesize(&job)) {
             Ok((bytes, mime)) => {
                 let mut response = Response::from_data(bytes).with_status_code(StatusCode(200));
@@ -182,15 +199,43 @@ pub fn handle_request(mut req: Request, state: Arc<AppState>) {
                 return;
             }
             Err((code, msg)) => {
-                let text = serde_json::to_string(&json!({ "error": { "message": msg } })).unwrap_or_else(|_| "{}".into());
-                let mut response = Response::from_string(text).with_status_code(StatusCode(code));
-                if let Ok(h) = Header::from_bytes(&b"Content-Type"[..], &b"application/json; charset=utf-8"[..]) {
-                    response.add_header(h);
-                }
-                let _ = req.respond(response);
+                respond_json_error(req, code, msg);
                 return;
             }
         }
+    }
+
+    if method == Method::Post && url == "/v1/chat/completions" {
+        let body = read_json(&mut req);
+        let stream = body.get("stream").and_then(|v| v.as_bool()).unwrap_or(false);
+        let job = state.workers.lock().unwrap().prepare_chat(body, &state.manifest);
+        state.chats.fetch_add(1, Ordering::SeqCst);
+        if stream {
+            match job.and_then(ChatJob::run_stream) {
+                Ok(reader) => {
+                    let guard = ChatStreamReader {
+                        inner: reader,
+                        state: Arc::clone(&state),
+                    };
+                    let response = Response::new(StatusCode(200), sse_headers(), guard, None, None);
+                    let _ = req.respond(response);
+                    return;
+                }
+                Err((code, msg)) => {
+                    state.chats.fetch_sub(1, Ordering::SeqCst);
+                    respond_json_error(req, code, msg);
+                    return;
+                }
+            }
+        }
+        let reply = job.and_then(ChatJob::run);
+        state.chats.fetch_sub(1, Ordering::SeqCst);
+        let result = match reply {
+            Ok(v) => (200, v),
+            Err((code, msg)) => (code, json!({ "error": { "message": msg } })),
+        };
+        respond_json(req, result.0, result.1);
+        return;
     }
 
     let result: (u16, Value) = match (method, url.as_str()) {
@@ -287,31 +332,19 @@ pub fn handle_request(mut req: Request, state: Arc<AppState>) {
             state.shutdown.store(true, Ordering::Relaxed);
             (200, json!({ "ok": true }))
         }
-        (Method::Post, "/v1/chat/completions") => {
-            let body = read_json(&mut req);
-            let job = state.workers.lock().unwrap().prepare_chat(body, &state.manifest);
-            state.chats.fetch_add(1, Ordering::SeqCst);
-            let reply = job.and_then(ChatJob::run);
-            state.chats.fetch_sub(1, Ordering::SeqCst);
-            match reply {
-                Ok(v) => (200, v),
-                Err((code, msg)) => (code, json!({ "error": { "message": msg } })),
-            }
-        }
         (Method::Post, "/v1/audio/transcriptions") => {
-            let ct = req
-                .headers()
-                .iter()
-                .find(|h| h.field.equiv("Content-Type"))
-                .map(|h| h.value.as_str().to_string())
-                .unwrap_or_default();
+            let ct = header(&req, "Content-Type").unwrap_or("").to_string();
+            let vad_header = header(&req, "X-Katydid-VAD").map(|v| v.trim().eq_ignore_ascii_case("off") || v.trim() == "0" || v.trim().eq_ignore_ascii_case("false")).unwrap_or(false);
+            let prio_header = header(&req, "X-Katydid-Priority").map(|v| v.trim().eq_ignore_ascii_case("draft")).unwrap_or(false);
             let mut raw = Vec::new();
             let _ = req.as_reader().read_to_end(&mut raw);
-            let (wav, language) = extract_audio_payload(&ct, &raw);
-            if wav.is_empty() {
+            let parts = extract_audio_request(&ct, &raw);
+            let skip_vad = vad_header || parts.skip_vad;
+            let priority = if prio_header || parts.is_draft { SttPriority::Draft } else { SttPriority::Final };
+            if parts.wav.is_empty() {
                 (400, json!({ "error": { "message": "Nessun file audio ricevuto" } }))
             } else {
-                match transcribe(&state, &wav, language.as_deref()) {
+                match transcribe(&state, &parts.wav, parts.language.as_deref(), skip_vad, priority) {
                     Ok(v) => (200, v),
                     Err((code, msg)) => (code, json!({ "error": { "message": msg } })),
                 }
@@ -320,25 +353,147 @@ pub fn handle_request(mut req: Request, state: Arc<AppState>) {
         _ => (404, json!({ "error": "Endpoint non trovato" })),
     };
 
-    let text = serde_json::to_string(&result.1).unwrap_or_else(|_| "{}".into());
-    let mut response = Response::from_string(text).with_status_code(StatusCode(result.0));
+    respond_json(req, result.0, result.1);
+}
+
+fn respond_json(req: Request, code: u16, body: Value) {
+    let text = serde_json::to_string(&body).unwrap_or_else(|_| "{}".into());
+    let mut response = Response::from_string(text).with_status_code(StatusCode(code));
     if let Ok(h) = Header::from_bytes(&b"Content-Type"[..], &b"application/json; charset=utf-8"[..]) {
         response.add_header(h);
     }
     let _ = req.respond(response);
 }
 
-fn transcribe(state: &AppState, wav: &[u8], language: Option<&str>) -> Result<Value, (u16, String)> {
-    let speech = match vad::filter_wav(wav, &state.manifest.defaults.vad) {
-        VadOutcome::Silence => {
-            return Ok(json!({ "text": "", "language": language.unwrap_or(""), "vad_skipped": true }));
+fn respond_json_error(req: Request, code: u16, msg: String) {
+    respond_json(req, code, json!({ "error": { "message": msg } }));
+}
+
+fn sse_headers() -> Vec<Header> {
+    let mut headers = Vec::with_capacity(2);
+    if let Ok(h) = Header::from_bytes(&b"Content-Type"[..], &b"text/event-stream; charset=utf-8"[..]) {
+        headers.push(h);
+    }
+    if let Ok(h) = Header::from_bytes(&b"Cache-Control"[..], &b"no-cache"[..]) {
+        headers.push(h);
+    }
+    headers
+}
+
+struct ChatStreamReader {
+    inner: Box<dyn Read + Send>,
+    state: Arc<AppState>,
+}
+
+impl Read for ChatStreamReader {
+    fn read(&mut self, buf: &mut [u8]) -> io::Result<usize> {
+        self.inner.read(buf)
+    }
+}
+
+impl Drop for ChatStreamReader {
+    fn drop(&mut self) {
+        self.state.chats.fetch_sub(1, Ordering::SeqCst);
+    }
+}
+
+struct ChannelReader {
+    rx: mpsc::Receiver<Vec<u8>>,
+    cur: Cursor<Vec<u8>>,
+}
+
+impl ChannelReader {
+    fn new(rx: mpsc::Receiver<Vec<u8>>) -> Self {
+        Self { rx, cur: Cursor::new(Vec::new()) }
+    }
+}
+
+impl Read for ChannelReader {
+    fn read(&mut self, buf: &mut [u8]) -> io::Result<usize> {
+        loop {
+            let n = self.cur.read(buf)?;
+            if n > 0 {
+                return Ok(n);
+            }
+            match self.rx.recv() {
+                Ok(chunk) => self.cur = Cursor::new(chunk),
+                Err(_) => return Ok(0),
+            }
         }
-        VadOutcome::Speech { wav, .. } => wav,
+    }
+}
+
+fn sse_audio_event(pcm: &[u8]) -> Vec<u8> {
+    let b64 = crate::tts::encode_base64(pcm);
+    format!("data: {{\"audio\":\"{b64}\"}}\n\n").into_bytes()
+}
+
+fn stream_speech(req: Request, job: crate::tts::SpeechJob) -> Result<(), (Option<Request>, u16, String)> {
+    let clauses = crate::tts::split_speech_clauses(&job.text);
+    if clauses.is_empty() {
+        return Err((Some(req), 400, "Testo vuoto per sintesi vocale".into()));
+    }
+    let mut first_job = job.clone();
+    first_job.text = clauses[0].clone();
+    let first_pcm = match crate::tts::synthesize_pcm(&first_job) {
+        Ok(pcm) => pcm,
+        Err((code, msg)) => return Err((Some(req), code, msg)),
     };
-    state.stt_queue.run(STT_MAX_WAIT, || {
-        let call = state.workers.lock().unwrap().prepare_transcribe()?;
-        call.run(&speech, language)
-    })
+    let (tx, rx) = mpsc::sync_channel::<Vec<u8>>(4);
+    let _ = tx.send(sse_audio_event(&first_pcm));
+    let rest = clauses[1..].to_vec();
+    if rest.is_empty() {
+        let _ = tx.send(b"data: {\"type\":\"speech.audio.done\"}\n\n".to_vec());
+    } else {
+        thread::spawn(move || {
+            for clause in rest {
+                let mut next_job = job.clone();
+                next_job.text = clause;
+                let Ok(pcm) = crate::tts::synthesize_pcm(&next_job) else {
+                    break;
+                };
+                if tx.send(sse_audio_event(&pcm)).is_err() {
+                    return;
+                }
+            }
+            let _ = tx.send(b"data: {\"type\":\"speech.audio.done\"}\n\n".to_vec());
+        });
+    }
+    let response = Response::new(StatusCode(200), sse_headers(), ChannelReader::new(rx), None, None);
+    let _ = req.respond(response);
+    Ok(())
+}
+
+fn transcribe(
+    state: &AppState,
+    wav: &[u8],
+    language: Option<&str>,
+    skip_vad: bool,
+    priority: SttPriority,
+) -> Result<Value, (u16, String)> {
+    if skip_vad {
+        return state.stt_queue.run_prioritized(priority, STT_MAX_WAIT, || {
+            let call = state.workers.lock().unwrap().prepare_transcribe()?;
+            if let Some((rate, samples)) = vad::decode_pcm16(wav) {
+                call.run_pcm(rate, &samples, Some(wav), language)
+            } else {
+                call.run(wav, language)
+            }
+        });
+    }
+    match vad::filter_audio(wav, &state.manifest.defaults.vad) {
+        VadAudio::Silence => Ok(json!({ "text": "", "language": language.unwrap_or(""), "vad_skipped": true })),
+        VadAudio::Passthrough => state.stt_queue.run_prioritized(priority, STT_MAX_WAIT, || {
+            let call = state.workers.lock().unwrap().prepare_transcribe()?;
+            call.run(wav, language)
+        }),
+        VadAudio::Pcm { sample_rate, samples, trimmed, .. } => {
+            state.stt_queue.run_prioritized(priority, STT_MAX_WAIT, || {
+                let call = state.workers.lock().unwrap().prepare_transcribe()?;
+                call.run_pcm(sample_rate, &samples, (!trimmed).then_some(wav), language)
+            })
+        }
+    }
 }
 
 fn start_profile_download(state: Arc<AppState>, profile_id: String) -> (u16, Value) {
@@ -738,19 +893,28 @@ fn read_json(req: &mut Request) -> Value {
     serde_json::from_str(&s).unwrap_or_else(|_| json!({}))
 }
 
-pub fn extract_audio_payload(content_type: &str, body: &[u8]) -> (Vec<u8>, Option<String>) {
+struct AudioRequest {
+    wav: Vec<u8>,
+    language: Option<String>,
+    skip_vad: bool,
+    is_draft: bool,
+}
+
+fn extract_audio_request(content_type: &str, body: &[u8]) -> AudioRequest {
     let Some(boundary) = content_type
         .split(';')
         .map(str::trim)
         .find_map(|p| p.strip_prefix("boundary="))
         .map(|b| b.trim_matches('"'))
     else {
-        return (body.to_vec(), None);
+        return AudioRequest { wav: body.to_vec(), language: None, skip_vad: false, is_draft: false };
     };
 
     let marker = format!("--{boundary}").into_bytes();
     let mut wav = Vec::new();
     let mut language = None;
+    let mut skip_vad = false;
+    let mut is_draft = false;
 
     let mut pos = 0usize;
     while let Some(start) = find_subslice(&body[pos..], &marker) {
@@ -779,12 +943,23 @@ pub fn extract_audio_payload(content_type: &str, body: &[u8]) -> (Vec<u8>, Optio
                 if !lang.is_empty() {
                     language = Some(lang);
                 }
+            } else if field.as_deref() == Some("vad") {
+                let v = String::from_utf8_lossy(data);
+                skip_vad = matches!(v.trim().to_ascii_lowercase().as_str(), "0" | "off" | "false");
+            } else if field.as_deref() == Some("priority") {
+                is_draft = String::from_utf8_lossy(data).trim().eq_ignore_ascii_case("draft");
             }
         }
         pos = header_start + next;
     }
 
-    (wav, language)
+    AudioRequest { wav, language, skip_vad, is_draft }
+}
+
+#[cfg(test)]
+pub fn extract_audio_payload(content_type: &str, body: &[u8]) -> (Vec<u8>, Option<String>) {
+    let req = extract_audio_request(content_type, body);
+    (req.wav, req.language)
 }
 
 fn form_field_name(headers: &str) -> Option<String> {
@@ -1017,6 +1192,145 @@ mod tests {
         assert_eq!(st["service"], "katydid-sidecar");
         assert_eq!(st["profiles"].as_array().unwrap().len(), 3);
         assert!(st["hardware"]["total_ram_mb"].as_u64().unwrap() > 0);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn stt_queue_prioritizes_final_and_supersedes_old_drafts() {
+        let q = SttQueue::new();
+        thread::scope(|scope| {
+            let (started, locked) = std::sync::mpsc::channel();
+            let (release, released) = std::sync::mpsc::channel();
+            let qref = &q;
+            scope.spawn(move || {
+                qref.run(Duration::from_secs(5), || {
+                    started.send(()).unwrap();
+                    released.recv_timeout(Duration::from_secs(5)).unwrap();
+                    Ok(())
+                })
+            });
+            locked.recv().unwrap();
+
+            let (d1_tx, d1_rx) = std::sync::mpsc::channel();
+            scope.spawn(move || {
+                d1_tx.send(qref.run_prioritized(SttPriority::Draft, Duration::from_secs(5), || Ok("d1"))).unwrap();
+            });
+            thread::sleep(Duration::from_millis(25));
+
+            let (d2_tx, d2_rx) = std::sync::mpsc::channel();
+            scope.spawn(move || {
+                d2_tx.send(qref.run_prioritized(SttPriority::Draft, Duration::from_secs(5), || Ok("d2"))).unwrap();
+            });
+            assert_eq!(d1_rx.recv_timeout(Duration::from_secs(2)).unwrap().unwrap_err().0, 503);
+
+            let (f_tx, f_rx) = std::sync::mpsc::channel();
+            scope.spawn(move || {
+                f_tx.send(qref.run_prioritized(SttPriority::Final, Duration::from_secs(5), || Ok("final"))).unwrap();
+            });
+            assert_eq!(d2_rx.recv_timeout(Duration::from_secs(2)).unwrap().unwrap_err().0, 503);
+
+            release.send(()).unwrap();
+            assert_eq!(f_rx.recv_timeout(Duration::from_secs(2)).unwrap().unwrap(), "final");
+        });
+    }
+
+    #[test]
+    fn extract_audio_request_reads_vad_and_priority() {
+        let body = concat!(
+            "--B\r\n",
+            "Content-Disposition: form-data; name=\"vad\"\r\n\r\noff\r\n",
+            "--B\r\n",
+            "Content-Disposition: form-data; name=\"priority\"\r\n\r\ndraft\r\n",
+            "--B\r\n",
+            "Content-Disposition: form-data; name=\"file\"; filename=\"a.wav\"\r\n\r\n",
+            "RIFFDATA\r\n",
+            "--B--\r\n"
+        );
+        let req = extract_audio_request("multipart/form-data; boundary=B", body.as_bytes());
+        assert_eq!(req.wav, b"RIFFDATA");
+        assert!(req.skip_vad);
+        assert!(req.is_draft);
+    }
+
+    #[test]
+    fn chat_completions_streams_sse_from_llm() {
+        use std::io::{Read, Write};
+        let dir = std::env::temp_dir().join(format!("katydid-sse-{}", std::process::id()));
+        let state = AppState::new(dir.clone(), false);
+        let llm = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let llm_port = llm.local_addr().unwrap().port();
+        let fake = thread::spawn(move || {
+            let (mut s, _) = llm.accept().unwrap();
+            let mut req_buf = Vec::new();
+            let mut tmp = [0u8; 1024];
+            while let Ok(n) = s.read(&mut tmp) {
+                if n == 0 {
+                    break;
+                }
+                req_buf.extend_from_slice(&tmp[..n]);
+                let text = String::from_utf8_lossy(&req_buf);
+                if let Some((hdr, body)) = text.split_once("\r\n\r\n") {
+                    let len = hdr
+                        .lines()
+                        .find_map(|l| l.split_once(':').filter(|(k, _)| k.trim().eq_ignore_ascii_case("content-length")).and_then(|(_, v)| v.trim().parse::<usize>().ok()))
+                        .unwrap_or(0);
+                    if body.len() >= len {
+                        break;
+                    }
+                }
+            }
+            let sse = concat!(
+                "HTTP/1.1 200 OK\r\n",
+                "Content-Type: text/event-stream\r\n",
+                "Connection: close\r\n\r\n",
+                "data: {\"choices\":[{\"delta\":{\"content\":\"Ciao\"}}]}\n\n",
+                "data: {\"choices\":[{\"delta\":{\"content\":\" mondo\"},\"finish_reason\":\"stop\"}]}\n\n",
+                "data: [DONE]\n\n"
+            );
+            let _ = s.write_all(sse.as_bytes());
+            let _ = s.flush();
+            let _ = s.shutdown(std::net::Shutdown::Write);
+            thread::sleep(Duration::from_millis(50));
+        });
+        state.workers.lock().unwrap().llm = Some(crate::worker::WorkerProcess {
+            child: std::process::Command::new(std::env::current_exe().unwrap())
+                .arg("--list")
+                .stdout(std::process::Stdio::null())
+                .spawn()
+                .unwrap(),
+            port: llm_port,
+            model_id: "fake".into(),
+        });
+        let port = std::net::TcpListener::bind("127.0.0.1:0").unwrap().local_addr().unwrap().port();
+        let running = Arc::clone(&state);
+        let server = thread::spawn(move || run_server(port, running));
+        let base = format!("http://127.0.0.1:{port}");
+        let bearer = format!("Bearer {}", state.token);
+        let agent = ureq::AgentBuilder::new().timeout(Duration::from_secs(10)).build();
+        for _ in 0..100 {
+            if agent.get(&format!("{base}/health")).call().is_ok() {
+                break;
+            }
+            thread::sleep(Duration::from_millis(20));
+        }
+        let resp = agent
+            .post(&format!("{base}/v1/chat/completions"))
+            .set("Authorization", &bearer)
+            .send_json(json!({ "stream": true, "messages": [{ "role": "user", "content": "hi" }] }))
+            .unwrap();
+        assert!(resp.content_type().contains("text/event-stream"));
+        let text = resp.into_string().unwrap();
+        assert!(text.contains("\"Ciao\"") && text.contains("[DONE]"));
+        fake.join().unwrap();
+        for _ in 0..50 {
+            if state.chats.load(Ordering::SeqCst) == 0 {
+                break;
+            }
+            thread::sleep(Duration::from_millis(10));
+        }
+        assert_eq!(state.chats.load(Ordering::SeqCst), 0);
+        state.shutdown.store(true, Ordering::Relaxed);
+        server.join().unwrap().unwrap();
         let _ = std::fs::remove_dir_all(&dir);
     }
 }

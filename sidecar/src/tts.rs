@@ -1,4 +1,4 @@
-use crate::worker::{hide_window, vits_cli_args, wav_to_pcm24k, TtsBackend, TtsFamily};
+use crate::worker::{hide_window, resample_f32_to_pcm24k, vits_cli_args, wav_to_pcm24k, TtsBackend, TtsFamily};
 use serde_json::{json, Value};
 use std::fs;
 use std::io::{self, BufRead, BufReader, Write};
@@ -41,6 +41,19 @@ pub struct SpeechJob {
 pub type SpeechResult = Result<(Vec<u8>, &'static str), (u16, String)>;
 
 pub fn synthesize(job: &SpeechJob) -> SpeechResult {
+    synthesize_inner(job)
+}
+
+pub fn synthesize_pcm(job: &SpeechJob) -> Result<Vec<u8>, (u16, String)> {
+    let pcm_job = if job.wav {
+        SpeechJob { wav: false, ..job.clone() }
+    } else {
+        job.clone()
+    };
+    synthesize_inner(&pcm_job).map(|(bytes, _)| bytes)
+}
+
+fn synthesize_inner(job: &SpeechJob) -> SpeechResult {
     let mut engine = ENGINE.lock().unwrap_or_else(|e| e.into_inner());
     if RELEASE_PENDING.swap(false, Ordering::SeqCst) {
         engine.worker = None;
@@ -76,23 +89,25 @@ impl Engine {
     }
 
     fn synthesize(&mut self, job: &SpeechJob) -> SpeechResult {
-        let wav = match self.native(job) {
-            Some(Ok(wav)) => wav,
+        match self.native(job) {
+            Some(Ok((rate, samples))) => {
+                if job.wav {
+                    Ok((encode_wav_i16(&samples, rate), "audio/wav"))
+                } else if rate == 24_000 {
+                    Ok((f32_to_pcm16_le(&samples), "audio/pcm"))
+                } else {
+                    Ok((resample_f32_to_pcm24k(&samples, rate), "audio/pcm"))
+                }
+            }
             Some(Err(e)) => {
                 eprintln!("katydid-sidecar: persistent Kokoro worker unavailable ({e}), using sherpa-onnx-offline-tts");
-                run_cli(job)?
+                finish_wav(run_cli(job)?, job.wav)
             }
-            None => run_cli(job)?,
-        };
-        if job.wav {
-            Ok((wav, "audio/wav"))
-        } else {
-            let pcm = wav_to_pcm24k(&wav).map_err(|e| (502, e))?;
-            Ok((pcm, "audio/pcm"))
+            None => finish_wav(run_cli(job)?, job.wav),
         }
     }
 
-    fn native(&mut self, job: &SpeechJob) -> Option<Result<Vec<u8>, String>> {
+    fn native(&mut self, job: &SpeechJob) -> Option<Result<(u32, Vec<f32>), String>> {
         if native_disabled_by_env() {
             return None;
         }
@@ -117,7 +132,7 @@ impl Engine {
         match worker.generate(job) {
             Ok((rate, samples)) => {
                 self.crashes = 0;
-                Some(Ok(encode_wav_i16(&samples, rate)))
+                Some(Ok((rate, samples)))
             }
             Err(GenerateError::Rejected(e)) => Some(Err(e)),
             Err(GenerateError::Broken(e)) => {
@@ -130,6 +145,87 @@ impl Engine {
             }
         }
     }
+}
+
+fn finish_wav(wav: Vec<u8>, as_wav: bool) -> SpeechResult {
+    if as_wav {
+        Ok((wav, "audio/wav"))
+    } else {
+        let pcm = wav_to_pcm24k(&wav).map_err(|e| (502, e))?;
+        Ok((pcm, "audio/pcm"))
+    }
+}
+
+pub fn f32_to_pcm16_le(samples: &[f32]) -> Vec<u8> {
+    let mut out = Vec::with_capacity(samples.len() * 2);
+    for s in samples {
+        let v = (s.clamp(-1.0, 1.0) * 32767.0).round() as i16;
+        out.extend_from_slice(&v.to_le_bytes());
+    }
+    out
+}
+
+pub fn split_speech_clauses(text: &str) -> Vec<String> {
+    let trimmed = text.trim();
+    if trimmed.is_empty() {
+        return Vec::new();
+    }
+    let mut raw = Vec::new();
+    let mut cur = String::new();
+    let mut chars = trimmed.chars().peekable();
+    while let Some(c) = chars.next() {
+        cur.push(c);
+        let strong = matches!(c, '.' | '!' | '?' | ';' | '\n' | '。' | '！' | '？' | '；');
+        let comma = matches!(c, ',' | '，') && cur.chars().count() >= 55;
+        let tail_quote = chars.peek().is_some_and(|n| matches!(n, '"' | '\'' | '”' | '’' | ')'));
+        if (strong || comma) && !tail_quote {
+            if c == '.' && chars.peek().is_some_and(|n| n.is_ascii_digit()) {
+                continue;
+            }
+            let part = cur.trim();
+            if !part.is_empty() {
+                raw.push(part.to_string());
+            }
+            cur.clear();
+        }
+    }
+    let tail = cur.trim();
+    if !tail.is_empty() {
+        raw.push(tail.to_string());
+    }
+    if raw.len() <= 1 {
+        return raw;
+    }
+    let mut out: Vec<String> = Vec::with_capacity(raw.len());
+    for part in raw {
+        if let Some(prev) = out.last_mut() {
+            let short_prev = prev.chars().count() < 12;
+            let short_part = part.chars().count() < 10;
+            if short_prev || short_part {
+                prev.push(' ');
+                prev.push_str(&part);
+                continue;
+            }
+        }
+        out.push(part);
+    }
+    out
+}
+
+pub fn encode_base64(bytes: &[u8]) -> String {
+    const TABLE: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+    let mut out = String::with_capacity(bytes.len().div_ceil(3) * 4);
+    for chunk in bytes.chunks(3) {
+        let b0 = chunk[0] as usize;
+        let b1 = *chunk.get(1).unwrap_or(&0) as usize;
+        let b2 = *chunk.get(2).unwrap_or(&0) as usize;
+        let n = (b0 << 16) | (b1 << 8) | b2;
+        out.push(TABLE[(n >> 18) & 63] as char);
+        out.push(TABLE[(n >> 12) & 63] as char);
+        out.push(if chunk.len() > 1 { TABLE[(n >> 6) & 63] as char } else { '=' });
+        out.push(if chunk.len() > 2 { TABLE[n & 63] as char } else { '=' });
+    }
+    out
 }
 
 fn native_disabled_by_env() -> bool {
@@ -868,5 +964,26 @@ mod tests {
         assert!(!version_supported("2.0.3"));
         assert!(!version_supported("1.12.40"));
         assert!(!version_supported(""));
+    }
+
+    #[test]
+    fn splits_long_speech_into_natural_clauses() {
+        assert_eq!(split_speech_clauses("Ciao!"), vec!["Ciao!"]);
+        assert_eq!(
+            split_speech_clauses("Ciao a tutti! Come va oggi? Tutto molto bene."),
+            vec!["Ciao a tutti!", "Come va oggi?", "Tutto molto bene."]
+        );
+        assert_eq!(
+            split_speech_clauses("Il prezzo è 3.5 milioni di euro. Confermato."),
+            vec!["Il prezzo è 3.5 milioni di euro.", "Confermato."]
+        );
+    }
+
+    #[test]
+    fn encodes_base64_and_f32_pcm16_cleanly() {
+        assert_eq!(encode_base64(b""), "");
+        assert_eq!(encode_base64(b"f"), "Zg==");
+        assert_eq!(encode_base64(b"foobar"), "Zm9vYmFy");
+        assert_eq!(f32_to_pcm16_le(&[0.0, 0.5, -1.0]), vec![0, 0, 0, 64, 1, 128]);
     }
 }

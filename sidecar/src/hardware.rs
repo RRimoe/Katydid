@@ -222,6 +222,9 @@ fn detect_gpu(os: &str, arch: &str, avx2: bool, total_ram_mb: u64, free_ram_mb: 
     }
 
     if has_vulkan(os) {
+        if let Some((name, total, free)) = detect_vulkan_vram(free_ram_mb) {
+            return (Some(name), total, free, "vulkan".to_string());
+        }
         return (Some("Vulkan GPU".to_string()), 4096, 3072, "vulkan".to_string());
     }
 
@@ -238,6 +241,145 @@ fn has_vulkan(os: &str) -> bool {
     } else {
         false
     }
+}
+
+#[cfg(target_os = "windows")]
+fn detect_vulkan_vram(free_ram_mb: u64) -> Option<(String, u64, u64)> {
+    use std::ffi::c_void;
+
+    #[repr(C)]
+    struct Guid {
+        data1: u32,
+        data2: u16,
+        data3: u16,
+        data4: [u8; 8],
+    }
+
+    #[repr(C)]
+    struct Luid {
+        low_part: u32,
+        high_part: i32,
+    }
+
+    #[repr(C)]
+    struct AdapterDesc1 {
+        description: [u16; 128],
+        vendor_id: u32,
+        device_id: u32,
+        sub_sys_id: u32,
+        revision: u32,
+        dedicated_video_memory: usize,
+        dedicated_system_memory: usize,
+        shared_system_memory: usize,
+        adapter_luid: Luid,
+        flags: u32,
+    }
+
+    #[link(name = "dxgi")]
+    extern "system" {
+        fn CreateDXGIFactory1(riid: *const Guid, factory: *mut *mut c_void) -> i32;
+    }
+
+    const IID_IDXGIFACTORY1: Guid = Guid {
+        data1: 0x770aae78,
+        data2: 0xf26f,
+        data3: 0x4dba,
+        data4: [0xa8, 0x29, 0x25, 0x3c, 0x83, 0xd1, 0xb3, 0x87],
+    };
+    const DXGI_ADAPTER_FLAG_SOFTWARE: u32 = 2;
+
+    type ReleaseFn = unsafe extern "system" fn(*mut c_void) -> u32;
+    type EnumAdapters1Fn = unsafe extern "system" fn(*mut c_void, u32, *mut *mut c_void) -> i32;
+    type GetDesc1Fn = unsafe extern "system" fn(*mut c_void, *mut AdapterDesc1) -> i32;
+
+    let mut factory: *mut c_void = std::ptr::null_mut();
+    let hr = unsafe { CreateDXGIFactory1(&IID_IDXGIFACTORY1, &mut factory) };
+    if hr < 0 || factory.is_null() {
+        return None;
+    }
+
+    let mut best: Option<(u64, String, u64, u64)> = None;
+    unsafe {
+        let factory_vt = *(factory as *const *const *const c_void);
+        let enum_adapters1: EnumAdapters1Fn = std::mem::transmute(*factory_vt.add(12));
+        let release_factory: ReleaseFn = std::mem::transmute(*factory_vt.add(2));
+
+        let mut idx = 0u32;
+        loop {
+            let mut adapter: *mut c_void = std::ptr::null_mut();
+            if enum_adapters1(factory, idx, &mut adapter) < 0 || adapter.is_null() {
+                break;
+            }
+            idx += 1;
+
+            let adapter_vt = *(adapter as *const *const *const c_void);
+            let get_desc1: GetDesc1Fn = std::mem::transmute(*adapter_vt.add(10));
+            let release_adapter: ReleaseFn = std::mem::transmute(*adapter_vt.add(2));
+
+            let mut desc: AdapterDesc1 = std::mem::zeroed();
+            let ok = get_desc1(adapter, &mut desc) >= 0;
+            release_adapter(adapter);
+
+            if !ok || (desc.flags & DXGI_ADAPTER_FLAG_SOFTWARE) != 0 {
+                continue;
+            }
+            let ded_mb = (desc.dedicated_video_memory as u64) / (1024 * 1024);
+            let shared_mb = (desc.shared_system_memory as u64) / (1024 * 1024);
+            let (total_mb, free_mb) = if ded_mb >= 512 {
+                (ded_mb, (ded_mb * 85) / 100)
+            } else {
+                let unified = shared_mb.min((free_ram_mb * 60) / 100);
+                (unified, (unified * 85) / 100)
+            };
+            if total_mb == 0 {
+                continue;
+            }
+            let end = desc.description.iter().position(|&c| c == 0).unwrap_or(desc.description.len());
+            let name = String::from_utf16_lossy(&desc.description[..end]).trim().to_string();
+            let name = if name.is_empty() { "Vulkan GPU".to_string() } else { name };
+            let rank = ded_mb.saturating_mul(1024).saturating_add(total_mb);
+            if best.as_ref().is_none_or(|b| rank > b.0) {
+                best = Some((rank, name, total_mb, free_mb));
+            }
+        }
+        release_factory(factory);
+    }
+
+    best.map(|(_, name, total, free)| (name, total, free))
+}
+
+#[cfg(target_os = "linux")]
+fn detect_vulkan_vram(_free_ram_mb: u64) -> Option<(String, u64, u64)> {
+    let entries = std::fs::read_dir("/sys/class/drm").ok()?;
+    let mut best: Option<(u64, u64)> = None;
+    for entry in entries.flatten() {
+        let dev = entry.path().join("device");
+        let Ok(total_str) = std::fs::read_to_string(dev.join("mem_info_vram_total")) else {
+            continue;
+        };
+        let Ok(total_bytes) = total_str.trim().parse::<u64>() else {
+            continue;
+        };
+        let total_mb = total_bytes / (1024 * 1024);
+        if total_mb == 0 {
+            continue;
+        }
+        let used_mb = std::fs::read_to_string(dev.join("mem_info_vram_used"))
+            .ok()
+            .and_then(|s| s.trim().parse::<u64>().ok())
+            .map(|u| u / (1024 * 1024))
+            .unwrap_or(total_mb / 6);
+        let free_mb = total_mb.saturating_sub(used_mb);
+        if best.is_none_or(|b| total_mb > b.0) {
+            best = Some((total_mb, free_mb));
+        }
+    }
+    best.map(|(total, free)| ("Vulkan GPU".to_string(), total, free))
+}
+
+#[cfg(not(any(target_os = "windows", target_os = "linux")))]
+fn detect_vulkan_vram(_free_ram_mb: u64) -> Option<(String, u64, u64)> {
+    None
 }
 
 fn run_quiet(program: &str, args: &[&str]) -> Option<String> {

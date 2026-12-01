@@ -2,15 +2,37 @@ use crate::hardware::{self, HardwareInfo, MemoryGuardResult};
 use crate::manifest::{HardwareProfile, Manifest, ModelSpec};
 use crate::tts::SpeechJob;
 use serde_json::{json, Value};
+use std::collections::VecDeque;
 use std::fs;
+use std::io::Read;
 use std::net::TcpListener;
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
 use std::sync::atomic::{AtomicU64, Ordering};
-use std::sync::Mutex;
+use std::sync::{Condvar, Mutex, OnceLock};
 use std::time::{Duration, Instant};
 
 static TEMP_SEQ: AtomicU64 = AtomicU64::new(1);
+
+fn chat_agent() -> &'static ureq::Agent {
+    static AGENT: OnceLock<ureq::Agent> = OnceLock::new();
+    AGENT.get_or_init(|| {
+        ureq::AgentBuilder::new()
+            .timeout_connect(Duration::from_secs(5))
+            .timeout_read(Duration::from_secs(900))
+            .build()
+    })
+}
+
+fn stt_agent() -> &'static ureq::Agent {
+    static AGENT: OnceLock<ureq::Agent> = OnceLock::new();
+    AGENT.get_or_init(|| {
+        ureq::AgentBuilder::new()
+            .timeout_connect(Duration::from_secs(5))
+            .timeout_read(Duration::from_secs(30))
+            .build()
+    })
+}
 
 pub struct WorkerProcess {
     pub child: Child,
@@ -43,19 +65,23 @@ pub struct ChatJob {
 }
 
 impl ChatJob {
-    pub fn run(self) -> Result<Value, (u16, String)> {
+    fn send(self) -> Result<ureq::Response, (u16, String)> {
         let url = format!("http://127.0.0.1:{}/v1/chat/completions", self.port);
-        let agent = ureq::AgentBuilder::new()
-            .timeout_connect(Duration::from_secs(5))
-            .timeout_read(Duration::from_secs(900))
-            .build();
-        let resp = agent
+        chat_agent()
             .post(&url)
             .set("Content-Type", "application/json")
             .send_json(self.body)
-            .map_err(|e| (502, format!("Errore llama-server: {e}")))?;
-        resp.into_json::<Value>()
+            .map_err(|e| (502, format!("Errore llama-server: {e}")))
+    }
+
+    pub fn run(self) -> Result<Value, (u16, String)> {
+        self.send()?
+            .into_json::<Value>()
             .map_err(|e| (502, format!("Risposta JSON non valida da llama-server: {e}")))
+    }
+
+    pub fn run_stream(self) -> Result<Box<dyn Read + Send>, (u16, String)> {
+        Ok(self.send()?.into_reader())
     }
 }
 
@@ -78,21 +104,124 @@ pub enum SttCall {
     },
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum SttPriority {
+    Final,
+    Draft,
+}
+
+#[derive(Default)]
+struct SttQueueState {
+    busy: bool,
+    seq: u64,
+    waiting_finals: VecDeque<u64>,
+    waiting_draft: Option<u64>,
+}
+
 pub struct SttQueue {
-    busy: Mutex<()>,
+    state: Mutex<SttQueueState>,
+    cvar: Condvar,
+}
+
+struct BusyGuard<'a> {
+    q: &'a SttQueue,
+}
+
+impl Drop for BusyGuard<'_> {
+    fn drop(&mut self) {
+        let mut s = self.q.state.lock().unwrap_or_else(|e| e.into_inner());
+        s.busy = false;
+        self.q.cvar.notify_all();
+    }
 }
 
 impl SttQueue {
-    pub const fn new() -> Self {
-        Self { busy: Mutex::new(()) }
+    pub fn new() -> Self {
+        Self {
+            state: Mutex::new(SttQueueState::default()),
+            cvar: Condvar::new(),
+        }
     }
 
+    #[cfg(test)]
     pub fn run<T>(&self, max_wait: Duration, work: impl FnOnce() -> Result<T, (u16, String)>) -> Result<T, (u16, String)> {
-        let asked = Instant::now();
-        let _turn = self.busy.lock().unwrap_or_else(|e| e.into_inner());
-        if asked.elapsed() > max_wait {
-            return Err((503, "Trascrizione in ritardo: segmento scartato.".into()));
-        }
+        self.run_prioritized(SttPriority::Final, max_wait, work)
+    }
+
+    pub fn run_prioritized<T>(
+        &self,
+        priority: SttPriority,
+        max_wait: Duration,
+        work: impl FnOnce() -> Result<T, (u16, String)>,
+    ) -> Result<T, (u16, String)> {
+        let deadline = Instant::now() + max_wait;
+        let _guard = {
+            let mut s = self.state.lock().unwrap_or_else(|e| e.into_inner());
+            if priority == SttPriority::Draft && !s.waiting_finals.is_empty() {
+                return Err((503, "Trascrizione finale prioritaria in attesa.".into()));
+            }
+            s.seq = s.seq.wrapping_add(1);
+            let id = s.seq;
+            match priority {
+                SttPriority::Final => {
+                    s.waiting_finals.push_back(id);
+                    if s.waiting_draft.is_some() {
+                        s.waiting_draft = None;
+                    }
+                    self.cvar.notify_all();
+                    loop {
+                        if !s.busy && s.waiting_finals.front() == Some(&id) {
+                            s.waiting_finals.pop_front();
+                            s.busy = true;
+                            break BusyGuard { q: self };
+                        }
+                        let Some(rem) = deadline.checked_duration_since(Instant::now()) else {
+                            s.waiting_finals.retain(|&x| x != id);
+                            self.cvar.notify_all();
+                            return Err((503, "Trascrizione in ritardo: segmento scartato.".into()));
+                        };
+                        let (next, res) = self.cvar.wait_timeout(s, rem).unwrap_or_else(|e| e.into_inner());
+                        s = next;
+                        if res.timed_out() && !(!s.busy && s.waiting_finals.front() == Some(&id)) {
+                            s.waiting_finals.retain(|&x| x != id);
+                            self.cvar.notify_all();
+                            return Err((503, "Trascrizione in ritardo: segmento scartato.".into()));
+                        }
+                    }
+                }
+                SttPriority::Draft => {
+                    s.waiting_draft = Some(id);
+                    self.cvar.notify_all();
+                    loop {
+                        if s.waiting_draft != Some(id) || !s.waiting_finals.is_empty() {
+                            if s.waiting_draft == Some(id) {
+                                s.waiting_draft = None;
+                            }
+                            return Err((503, "Draft superato.".into()));
+                        }
+                        if !s.busy {
+                            s.waiting_draft = None;
+                            s.busy = true;
+                            break BusyGuard { q: self };
+                        }
+                        let Some(rem) = deadline.checked_duration_since(Instant::now()) else {
+                            if s.waiting_draft == Some(id) {
+                                s.waiting_draft = None;
+                            }
+                            return Err((503, "Trascrizione in ritardo: draft scartato.".into()));
+                        };
+                        let (next, res) = self.cvar.wait_timeout(s, rem).unwrap_or_else(|e| e.into_inner());
+                        s = next;
+                        if res.timed_out() && (s.busy || s.waiting_draft != Some(id) || !s.waiting_finals.is_empty()) {
+                            if s.waiting_draft == Some(id) {
+                                s.waiting_draft = None;
+                            }
+                            return Err((503, "Trascrizione in ritardo: draft scartato.".into()));
+                        }
+                    }
+                }
+            }
+        };
         work()
     }
 }
@@ -113,10 +242,28 @@ impl SttCall {
     }
 
     pub fn run(&self, speech_wav: &[u8], language: Option<&str>) -> Result<Value, (u16, String)> {
+        self.run_audio(Some(speech_wav), None, language)
+    }
+
+    pub fn run_pcm(&self, sample_rate: u32, samples: &[i16], raw_wav: Option<&[u8]>, language: Option<&str>) -> Result<Value, (u16, String)> {
+        self.run_audio(raw_wav, Some((sample_rate, samples)), language)
+    }
+
+    fn run_audio(&self, raw_wav: Option<&[u8]>, pcm: Option<(u32, &[i16])>, language: Option<&str>) -> Result<Value, (u16, String)> {
+        let hint = language.filter(|l| !l.is_empty() && *l != "auto");
         match self {
             SttCall::WhisperServer { port } => {
+                let owned_wav;
+                let speech_wav = match (raw_wav, pcm) {
+                    (Some(w), _) => w,
+                    (None, Some((rate, s))) => {
+                        owned_wav = crate::vad::encode_mono_pcm16_wav(s, rate);
+                        &owned_wav
+                    }
+                    (None, None) => return Err((400, "Nessun file audio ricevuto".into())),
+                };
                 let boundary = "----KatydidAudioBoundary948271";
-                let mut payload = Vec::with_capacity(speech_wav.len() + 512);
+                let mut payload = Vec::with_capacity(speech_wav.len() + 640);
                 payload.extend_from_slice(
                     format!(
                         "--{boundary}\r\nContent-Disposition: form-data; name=\"file\"; filename=\"audio.wav\"\r\nContent-Type: audio/wav\r\n\r\n"
@@ -125,11 +272,20 @@ impl SttCall {
                 );
                 payload.extend_from_slice(speech_wav);
                 payload.extend_from_slice(b"\r\n");
+                let response_format = if hint.is_some() { "json" } else { "verbose_json" };
                 payload.extend_from_slice(
-                    format!("--{boundary}\r\nContent-Disposition: form-data; name=\"response_format\"\r\n\r\nverbose_json\r\n")
+                    format!("--{boundary}\r\nContent-Disposition: form-data; name=\"response_format\"\r\n\r\n{response_format}\r\n")
                         .as_bytes(),
                 );
-                if let Some(lang) = language.filter(|l| !l.is_empty() && *l != "auto") {
+                payload.extend_from_slice(
+                    format!("--{boundary}\r\nContent-Disposition: form-data; name=\"no_timestamps\"\r\n\r\ntrue\r\n")
+                        .as_bytes(),
+                );
+                payload.extend_from_slice(
+                    format!("--{boundary}\r\nContent-Disposition: form-data; name=\"temperature\"\r\n\r\n0.0\r\n")
+                        .as_bytes(),
+                );
+                if let Some(lang) = hint {
                     let short = lang.split('-').next().unwrap_or(lang);
                     payload.extend_from_slice(
                         format!("--{boundary}\r\nContent-Disposition: form-data; name=\"language\"\r\n\r\n{short}\r\n")
@@ -139,11 +295,7 @@ impl SttCall {
                 payload.extend_from_slice(format!("--{boundary}--\r\n").as_bytes());
 
                 let url = format!("http://127.0.0.1:{}/inference", port);
-                let agent = ureq::AgentBuilder::new()
-                    .timeout_connect(Duration::from_secs(5))
-                    .timeout_read(Duration::from_secs(30))
-                    .build();
-                let resp = agent
+                let resp = stt_agent()
                     .post(&url)
                     .set("Content-Type", &format!("multipart/form-data; boundary={boundary}"))
                     .send_bytes(&payload)
@@ -160,6 +312,7 @@ impl SttCall {
                     .to_string();
                 let detected = raw
                     .get("language")
+                    .or_else(|| raw.get("detected_language"))
                     .and_then(|v| v.as_str())
                     .or(language)
                     .unwrap_or("")
@@ -171,6 +324,15 @@ impl SttCall {
                 model,
                 threads,
             } => {
+                let owned_wav;
+                let speech_wav = match (raw_wav, pcm) {
+                    (Some(w), _) => w,
+                    (None, Some((rate, s))) => {
+                        owned_wav = crate::vad::encode_mono_pcm16_wav(s, rate);
+                        &owned_wav
+                    }
+                    (None, None) => return Err((400, "Nessun file audio ricevuto".into())),
+                };
                 let wav_path = write_temp_wav(speech_wav).map_err(|e| (500, e))?;
                 let mut cmd = Command::new(binary);
                 cmd.arg("-m")
@@ -179,9 +341,13 @@ impl SttCall {
                     .arg(&wav_path)
                     .arg("-nt")
                     .arg("-np")
+                    .arg("-bs")
+                    .arg("1")
+                    .arg("-bo")
+                    .arg("1")
                     .arg("-t")
                     .arg(threads.to_string());
-                if let Some(lang) = language.filter(|l| !l.is_empty() && *l != "auto") {
+                if let Some(lang) = hint {
                     let short = lang.split('-').next().unwrap_or(lang);
                     cmd.arg("-l").arg(short);
                 }
@@ -204,12 +370,29 @@ impl SttCall {
                 tokens,
                 threads,
             } => {
-                if let (Some(model), Some((rate, samples))) = (self.parakeet_model(), crate::vad::mono_samples(speech_wav)) {
-                    match crate::stt::transcribe(&model, &samples, rate) {
-                        Ok(text) => return Ok(json!({ "text": text, "language": language.unwrap_or("") })),
-                        Err(e) => eprintln!("katydid-sidecar: persistent Parakeet worker unavailable ({e}), using sherpa-onnx-offline"),
+                if let Some(model) = self.parakeet_model() {
+                    let direct = pcm.map(|(rate, s)| (rate, crate::vad::pcm16_to_f32(s)));
+                    let decoded = if direct.is_some() {
+                        direct
+                    } else {
+                        raw_wav.and_then(crate::vad::mono_samples)
+                    };
+                    if let Some((rate, samples)) = decoded {
+                        match crate::stt::transcribe(&model, &samples, rate) {
+                            Ok(text) => return Ok(json!({ "text": text, "language": language.unwrap_or("") })),
+                            Err(e) => eprintln!("katydid-sidecar: persistent Parakeet worker unavailable ({e}), using sherpa-onnx-offline"),
+                        }
                     }
                 }
+                let owned_wav;
+                let speech_wav = match (raw_wav, pcm) {
+                    (Some(w), _) => w,
+                    (None, Some((rate, s))) => {
+                        owned_wav = crate::vad::encode_mono_pcm16_wav(s, rate);
+                        &owned_wav
+                    }
+                    (None, None) => return Err((400, "Nessun file audio ricevuto".into())),
+                };
                 let wav_path = write_temp_wav(speech_wav).map_err(|e| (500, e))?;
                 let mut cmd = Command::new(binary);
                 cmd.arg(format!("--tokens={}", tokens.display()))
@@ -573,7 +756,7 @@ impl WorkerManager {
             .runtime_binary("llama.cpp", manifest)
             .ok_or_else(|| "Motore llama-server non ancora scaricato".to_string())?;
 
-        let stt_threads = (hw.cpu_cores / 2).clamp(2, 4);
+        let stt_threads = (hw.cpu_cores / 2).clamp(2, 8);
         let stt_backend = if stt_model.engine == "parakeet" {
             let (bin, _) = self
                 .runtime_binary("parakeet", manifest)
@@ -617,6 +800,11 @@ impl WorkerManager {
                     .arg("127.0.0.1")
                     .arg("--port")
                     .arg(stt_port.to_string())
+                    .arg("-bs")
+                    .arg("1")
+                    .arg("-bo")
+                    .arg("1")
+                    .arg("-nt")
                     .arg("-t")
                     .arg(stt_threads.to_string())
                     .stdin(Stdio::null())
@@ -1169,6 +1357,14 @@ pub fn wav_to_pcm24k(wav: &[u8]) -> Result<Vec<u8>, String> {
     if mono.is_empty() {
         return Ok(Vec::new());
     }
+    Ok(resample_f32_to_pcm24k(&mono, sample_rate))
+}
+
+pub fn resample_f32_to_pcm24k(mono: &[f32], sample_rate: u32) -> Vec<u8> {
+    if mono.is_empty() {
+        return Vec::new();
+    }
+    let sample_rate = sample_rate.max(8000);
     let out_len = ((mono.len() as u64) * 24000 / sample_rate as u64).max(1) as usize;
     let mut pcm = Vec::with_capacity(out_len * 2);
     let ratio = sample_rate as f64 / 24000.0;
@@ -1181,7 +1377,7 @@ pub fn wav_to_pcm24k(wav: &[u8]) -> Result<Vec<u8>, String> {
         let s16 = (sample * 32767.0).round().clamp(-32768.0, 32767.0) as i16;
         pcm.extend_from_slice(&s16.to_le_bytes());
     }
-    Ok(pcm)
+    pcm
 }
 
 fn find_file_matching(dir: &Path, prefix: &str, suffix: &str) -> Option<PathBuf> {
