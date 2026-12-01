@@ -11,9 +11,10 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.dirname(HERE))
 
 from katydid.core import sidecar  # noqa: E402
-from katydid.core.ling import AIKey, LingClient, Response  # noqa: E402
+from katydid.core.ling import AIKey, LingClient, Response, StreamResponse, silence_wav  # noqa: E402
 from katydid.core.settings import AppSettings  # noqa: E402
 from katydid.core.support import Paths  # noqa: E402
+from katydid.core.translator import Translator  # noqa: E402
 
 TOKEN = "ab" * 32
 
@@ -102,6 +103,42 @@ class Token(unittest.TestCase):
         LingClient(AIKey(service=lambda: s.aiProvider), fake, config=s.ai_config).fetch_catalog()
         self.assertTrue(fake.sent)
         self.assertNotIn("Authorization", fake.sent[0][1])
+
+    def test_transcribe_chat_stream_and_local_draft(self):
+        self.write(TOKEN)
+        seen_deltas = []
+
+        class StreamFake:
+            def __init__(self):
+                self.calls = []
+
+            def send(self, url, method, body, headers, timeout):
+                self.calls.append((url, dict(headers), body))
+                return Response(200, '{"text":"hello everyone","language":"en"}')
+
+            def stream(self, url, body, headers, timeout):
+                self.calls.append((url, dict(headers), body))
+                lines = iter([
+                    'data: {"choices":[{"delta":{"content":"Ciao"}}]}',
+                    'data: {"choices":[{"delta":{"content":" tutti"},"finish_reason":"stop"}]}',
+                    'data: [DONE]',
+                ])
+                return StreamResponse(200, lines, "text/event-stream", iter(()))
+
+        s = AppSettings(aiProvider="katydid-local")
+        self.assertTrue(s.notes_after)
+        fake = StreamFake()
+        ling = LingClient(AIKey(service=lambda: s.aiProvider), fake, config=s.ai_config)
+        self.assertTrue(ling.transcribes)
+        got = ling.transcribe(silence_wav(), "en", draft=True, skip_vad=True)
+        self.assertEqual(("hello everyone", "en"), got)
+        self.assertEqual("draft", fake.calls[0][1].get("X-Katydid-Priority"))
+        self.assertEqual("off", fake.calls[0][1].get("X-Katydid-VAD"))
+        tr = Translator(ling, transport=fake)
+        tr.google_off = True
+        out = tr.translate("hello everyone", "en", "it", Translator.DRAFT, on_delta=seen_deltas.append)
+        self.assertEqual("Ciao tutti", out)
+        self.assertEqual(["Ciao", "Ciao tutti"], seen_deltas)
 
 
 if __name__ == "__main__":

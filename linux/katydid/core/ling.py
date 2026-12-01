@@ -138,8 +138,9 @@ class StreamResponse:
 
 class UrlTransport:
     @staticmethod
-    def send(url: str, method: str, body: str | None, headers: dict, timeout: float) -> Response:
-        req = urllib.request.Request(url, data=body.encode() if body is not None else None, method=method, headers=headers)
+    def send(url: str, method: str, body: str | bytes | None, headers: dict, timeout: float) -> Response:
+        data = body if isinstance(body, (bytes, bytearray)) else (body.encode() if body is not None else None)
+        req = urllib.request.Request(url, data=data, method=method, headers=headers)
         try:
             with proxy.urlopen(req, timeout=timeout) as r:
                 return Response(r.status, r.read().decode("utf-8", "replace"))
@@ -280,6 +281,10 @@ class LingClient:
     @property
     def usable(self) -> bool:
         return self.has_key and self.key_state != INVALID
+
+    @property
+    def transcribes(self) -> bool:
+        return self.usable and self.config().transcribes
 
     @property
     def speaks(self) -> bool:
@@ -425,8 +430,11 @@ class LingClient:
         else:
             started = time.monotonic()
             try:
-                self.chat("Transcribe the audio.", "Reply with what is said, or NONE.", SPEAK, max_tokens=10, timeout=20.0,
-                          model=c.hear_model, audio=silence_wav())
+                if c.transcribes:
+                    self.transcribe(silence_wav(), None, timeout=20.0)
+                else:
+                    self.chat("Transcribe the audio.", "Reply with what is said, or NONE.", SPEAK, max_tokens=10, timeout=20.0,
+                              model=c.hear_model, audio=silence_wav())
                 r["hear"] = aicheck.State(aicheck.OK, time.monotonic() - started)
             except LingError as e:
                 if e.kind == LingError.HIJACKED:
@@ -655,7 +663,7 @@ class LingClient:
 
     def chat(self, content: str, instruction: str, priority: int, json: bool = False, max_tokens: int = 1024,
              timeout: float = 30.0, model: str | None = None, audio: bytes | None = None, patient: bool = False,
-             reply: list | None = None, json_fallback: bool = True) -> str:
+             reply: list | None = None, json_fallback: bool = True, on_delta=None) -> str:
         c = self.config()
         notes_side = priority == NOTES and audio is None and c.notes_apart
         if notes_side:
@@ -670,10 +678,11 @@ class LingClient:
         if base is None:
             raise LingError(LingError.NO_KEY)
         model = model or c.text_model
+        streaming = on_delta is not None and audio is None and not json
         user = instruction if audio is None else [c.audio_part(audio, model), {"type": "text", "text": instruction}]
         body = {"model": model,
                 "messages": [{"role": "system", "content": content}, {"role": "user", "content": user}],
-                "stream": False}
+                "stream": streaming}
         c.shape(body, max_tokens, template_kwargs=base not in self._plain_bases)
         if json:
             body["response_format"] = {"type": "json_object"}
@@ -685,14 +694,17 @@ class LingClient:
             ticket = self._acquire(priority, c.provider.spacing, ticket, fail_if_paused=not waits, base=c.base)
             started = time.monotonic()
             try:
-                try:
-                    root = self._post_chat(base, body, k, timeout, notes=notes_side)
-                except LingError as e:
-                    if not (json_fallback and e.kind == LingError.HTTP and e.status == 400 and "response_format" in body):
-                        raise
-                    Log.d("ling: %s JSON mode refused (400), asking again without it" % name)
-                    del body["response_format"]
-                    root = self._post_chat(base, body, k, timeout, notes=notes_side)
+                if streaming:
+                    root = self._post_chat_stream(base, body, k, timeout, notes=notes_side, on_delta=on_delta)
+                else:
+                    try:
+                        root = self._post_chat(base, body, k, timeout, notes=notes_side)
+                    except LingError as e:
+                        if not (json_fallback and e.kind == LingError.HTTP and e.status == 400 and "response_format" in body):
+                            raise
+                        Log.d("ling: %s JSON mode refused (400), asking again without it" % name)
+                        del body["response_format"]
+                        root = self._post_chat(base, body, k, timeout, notes=notes_side)
                 choices = arr(root.get("choices"))
                 choice = obj(choices[0]) if choices else None
                 text = string((obj(choice.get("message")) or {}).get("content")) if choice else None
@@ -725,6 +737,51 @@ class LingClient:
                 Log.d("ling: %s 429, retry in %.1f s" % (name, wait))
                 attempt += 1
 
+    def transcribe(self, wav: bytes, language: str | None = None, timeout: float = 25.0,
+                   draft: bool = False, skip_vad: bool = False) -> tuple[str, str | None] | None:
+        c = self.config()
+        base = c.hear_url or c.base
+        k = self.current_key()
+        if base is None or k is None:
+            raise LingError(LingError.NO_KEY)
+        self._acquire(TRANSLATE, c.provider.spacing, base=c.base)
+        started = time.monotonic()
+        boundary = "----KatydidLinuxBoundary719283"
+        parts = []
+        parts.append(("--%s\r\nContent-Disposition: form-data; name=\"file\"; filename=\"audio.wav\"\r\nContent-Type: audio/wav\r\n\r\n" % boundary).encode() + wav + b"\r\n")
+        if c.hear_model:
+            parts.append(("--%s\r\nContent-Disposition: form-data; name=\"model\"\r\n\r\n%s\r\n" % (boundary, c.hear_model)).encode())
+        if language and language != "auto":
+            parts.append(("--%s\r\nContent-Disposition: form-data; name=\"language\"\r\n\r\n%s\r\n" % (boundary, language)).encode())
+        parts.append(("--%s--\r\n" % boundary).encode())
+        payload = b"".join(parts)
+        headers = self._headers(k, base)
+        headers["Content-Type"] = "multipart/form-data; boundary=" + boundary
+        headers["X-Katydid-Priority"] = "draft" if draft else "final"
+        if skip_vad:
+            headers["X-Katydid-VAD"] = "off"
+        try:
+            res = self.transport.send(base + "audio/transcriptions", "POST", payload, headers, 10.0 if draft else timeout)
+        except TimeoutError:
+            raise LingError(LingError.TIMEOUT) from None
+        except OSError:
+            raise LingError(LingError.NETWORK) from None
+        if res.status in (401, 403):
+            self.key_state = INVALID
+            self._changed()
+            raise LingError(LingError.INVALID_KEY)
+        if res.status == 429:
+            raise LingError(LingError.RATE_LIMITED, res.status, retry_after_seconds(res.retry_after))
+        if res.status != 200:
+            raise LingError(LingError.HTTP, res.status)
+        root = jsonfmt.parse_object(res.body)
+        if root is None:
+            raise LingError(LingError.PARSE)
+        text = (string(root.get("text")) or "").strip()
+        lang = (string(root.get("language")) or "").strip() or None
+        Log.d("ai %s: transcribe ok %d ms chars=%d" % (c.provider.id, (time.monotonic() - started) * 1000, len(text)))
+        return (text, lang) if text else None
+
     def speech(self, text: str, voice: str | None = "UK_Charlotte", language: str | None = None, timeout: float = 20.0,
                reference: tuple | None = None):
         try:
@@ -753,6 +810,12 @@ class LingClient:
                 body["voice"] = voice or "UK_Charlotte"
             if language:
                 body["language_id"] = language
+        elif c.is_local_engine:
+            body.update({"stream": True, "stream_format": "sse"})
+            if language:
+                body["language"] = language
+            ids = [v.id for v in c.voices]
+            body["voice"] = voice if voice in ids else (ids[0] if ids else "af_heart")
         else:
             if c.provider.id != "openrouter":
                 body["stream"] = True
@@ -804,6 +867,77 @@ class LingClient:
         elif url and is_local(url) and self.config().provider.id == "katydid-local":
             h.update(sidecar.auth_headers())
         return h
+
+    def _post_chat_stream(self, base: str, body: dict, k: str, timeout: float, notes: bool = False, on_delta=None) -> dict:
+        try:
+            return self._post_stream(base + "chat/completions", body, k, timeout, notes, on_delta)
+        except LingError as e:
+            if not (e.kind == LingError.HTTP and e.status in (400, 422) and "chat_template_kwargs" in body):
+                raise
+            plain = {kk: v for kk, v in body.items() if kk != "chat_template_kwargs"}
+            root = self._post_stream(base + "chat/completions", plain, k, timeout, notes, on_delta)
+            Log.d("ai custom: chat_template_kwargs refused (HTTP %d), sent without it from now on" % e.status)
+            self._plain_bases.add(base)
+            return root
+
+    def _post_stream(self, url: str, body: dict, k: str, timeout: float, notes: bool, on_delta) -> dict:
+        try:
+            res = self.transport.stream(url, jsonfmt.write(body, pretty=False), self._headers(k, url), timeout)
+        except TimeoutError:
+            raise LingError(LingError.TIMEOUT) from None
+        except OSError:
+            raise LingError(LingError.NETWORK) from None
+        if res.status in (401, 403):
+            if not notes and self.key_state != INVALID:
+                self.key_state = INVALID
+                self._changed()
+            raise LingError(LingError.INVALID_KEY)
+        if res.status == 429:
+            raise LingError(LingError.RATE_LIMITED, res.status)
+        if res.status != 200:
+            raise LingError(LingError.HTTP, res.status)
+        kind = res.content_type or ""
+        if "event-stream" not in kind:
+            raw = b"".join(res.chunks or ()).decode("utf-8", "replace")
+            root = jsonfmt.parse_object(raw)
+            if root is None:
+                raise LingError(LingError.PARSE)
+            choices = arr(root.get("choices"))
+            msg = obj(obj(choices[0]).get("message")) if choices else None
+            txt = string((msg or {}).get("content"))
+            if txt and txt.strip():
+                on_delta(txt.strip())
+            return root
+        acc: list[str] = []
+        finish = None
+        usage = None
+        for line in res.lines:
+            if not line.startswith("data:"):
+                continue
+            raw = line[5:].strip()
+            if not raw:
+                continue
+            if raw == "[DONE]":
+                break
+            chunk = jsonfmt.parse_object(raw)
+            if chunk is None:
+                continue
+            if obj(chunk.get("usage")) is not None:
+                usage = chunk.get("usage")
+            choices = arr(chunk.get("choices"))
+            choice = obj(choices[0]) if choices else None
+            if choice:
+                fr = string(choice.get("finish_reason"))
+                if fr:
+                    finish = fr
+                piece = string((obj(choice.get("delta")) or {}).get("content")) or string((obj(choice.get("message")) or {}).get("content"))
+                if piece:
+                    acc.append(piece)
+                    on_delta("".join(acc))
+        root = {"choices": [{"message": {"content": "".join(acc)}, "finish_reason": finish or "stop"}]}
+        if usage is not None:
+            root["usage"] = usage
+        return root
 
     def _post_chat(self, base: str, body: dict, k: str, timeout: float, notes: bool = False) -> dict:
         try:

@@ -79,7 +79,7 @@ LOCAL = Provider(
     hear_models=(Model("whisper-large-v3-turbo-q5_0"), Model("parakeet-tdt-0.6b-v3"), Model("whisper-large-v3-turbo-q8_0")),
     voice_models=(Model("kokoro-multi-lang-v1_0"),),
     voices=KOKORO_VOICES,
-    spacing=0.05)
+    spacing=0.0)
 
 CUSTOM = Provider("custom", "其他（兼容 OpenAI）", None, None)
 
@@ -194,6 +194,14 @@ class AIConfig:
     @property
     def is_ling(self) -> bool:
         return self.provider.id == "ling"
+
+    @property
+    def is_local_engine(self) -> bool:
+        return self.provider.id == "katydid-local"
+
+    @property
+    def transcribes(self) -> bool:
+        return self.provider.id == "katydid-local"
 
     @property
     def has_voices(self) -> bool:

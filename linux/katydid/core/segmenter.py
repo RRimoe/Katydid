@@ -40,7 +40,11 @@ class Segmenter:
     voiced = 0.15
     above = 0.25
 
-    def __init__(self):
+    def __init__(self, pause: float | None = None, max_length: float | None = None):
+        if pause is not None:
+            self.pause = pause
+        if max_length is not None:
+            self.max_length = max_length
         self.pending = array("h")
         self.current = array("h")
         self.levels: list = []
@@ -58,7 +62,37 @@ class Segmenter:
         self.quiet = 0
         self.loud = 0
         self.index = 0
+        self._cut_for = 0
+        self._cut_samples = 0
         self.on_segment = None
+
+    @property
+    def next_index(self) -> int:
+        return self.index + 1
+
+    @property
+    def spoken_samples(self) -> int:
+        return len(self.current)
+
+    def speaking(self):
+        return self.current[:] if self.loud * FRAME >= self.min_speech * RATE else None
+
+    def request_cut(self, expected_index: int, spoken_samples: int) -> None:
+        self._cut_samples = spoken_samples
+        self._cut_for = expected_index
+
+    def apply_pending_cut(self) -> None:
+        if self._cut_for != self.index + 1 or not len(self.current) or self.loud * FRAME < self.min_speech * RATE:
+            return
+        self._cut_for = 0
+        end = min(len(self.current), max(FRAME, self._cut_samples + int(TAIL * RATE)))
+        target = max(1, min(len(self.levels), end // FRAME))
+        frm = max(1, target - int(0.4 * RATE / FRAME))
+        cut = target
+        for i in range(frm, target):
+            if self.levels[i] <= self.levels[min(cut, len(self.levels) - 1)]:
+                cut = i
+        self._close(cut * FRAME)
 
     def feed(self, samples) -> None:
         self.pending.extend(samples)

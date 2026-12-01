@@ -30,11 +30,31 @@ class Translator:
         self.fix_context = lambda text: None
         self.on_fixes = None
 
-    def hear(self, wav: bytes, target: str, hint: str | None) -> Heard | None:
+    def hear(self, wav: bytes, target: str, hint: str | None, said=None, before=None, streamed=None,
+             cached=None, skip_vad: bool = False) -> Heard | None:
         seconds = max(0, len(wav) - 44) / 32000.0
+        if getattr(self.ling, "transcribes", False):
+            res = self.ling.transcribe(wav, hint, draft=False, skip_vad=skip_vad)
+            if res is None or is_noise(res[0], seconds):
+                return None
+            text, rep_lang = res
+            if said is not None:
+                said(text)
+            lang = normalize(rep_lang, hint or "en")
+            translated = text if lang == target else (cached(text) if cached is not None else None)
+            if translated is None:
+                translated = self.translate(text, lang, target, self.SENTENCE,
+                                            before=before() if before is not None else None, on_delta=streamed)
+            return Heard(lang, text, translated)
         reply = self.ling.chat(hear_prompt(target, hint, self.glossary()), hear_instruction(target), TRANSLATE,
                                max_tokens=hear_tokens(seconds), timeout=hear_timeout(self.ling), model=self.ling.config().hear_model, audio=wav)
         return parse_heard(reply, target, hint, seconds)
+
+    def draft(self, wav: bytes, hint: str | None = None, skip_vad: bool = True) -> str | None:
+        res = self.ling.transcribe(wav, hint, draft=True, skip_vad=skip_vad)
+        if res is None or is_noise(res[0]):
+            return None
+        return res[0]
 
     def interpret(self, wav: bytes, source: str, target: str):
         if source == target or not self.ling.usable:
@@ -67,12 +87,17 @@ class Translator:
         self._google_backoff_until = 0.0
         self.sentences_untranslated = False
 
-    def translate(self, text: str, source: str, target: str, kind: str) -> str | None:
+    def _is_local_engine(self) -> bool:
+        cfg = getattr(self.ling, "config", None)
+        return bool(getattr(cfg(), "is_local_engine", False)) if callable(cfg) else False
+
+    def translate(self, text: str, source: str, target: str, kind: str, before: str | None = None, on_delta=None) -> str | None:
         if source == target:
             return text
-        if kind == self.DRAFT and self._google_off:
+        local = self._is_local_engine()
+        if kind == self.DRAFT and self._google_off and not local:
             return None
-        out = self._translate(text, source, target, kind)
+        out = self._translate(text, source, target, kind, before=before, on_delta=on_delta)
         if kind != self.DRAFT:
             self.sentences_untranslated = out is None
         return out
@@ -105,9 +130,10 @@ class Translator:
             self.on_fixes(text, edits)
         return clean
 
-    def _translate(self, text: str, source: str, target: str, kind: str) -> str | None:
-        ling = kind != self.DRAFT and self.ling.usable and self._ling_worth_trying()
-        ctx = self.fix_context(text) if ling else None
+    def _translate(self, text: str, source: str, target: str, kind: str, before: str | None = None, on_delta=None) -> str | None:
+        local = self._is_local_engine()
+        ling = (kind != self.DRAFT or local) and self.ling.usable and self._ling_worth_trying()
+        ctx = self.fix_context(text) if (ling and kind != self.DRAFT) else None
         if ctx is not None:
             out = self._via_ling_fixing(text, source, target, ctx)
             if out is not None:
@@ -120,8 +146,17 @@ class Translator:
                 names = self.glossary()
                 if names:
                     prompt += names_line(names)
+                if before:
+                    prompt += "\nThe line before it, for context only, not to be translated: " + before[-160:]
                 prompt += "\nSubtitle: " + text
-                out = self.ling.chat(prompt, "Translate.", TRANSLATE, max_tokens=400, timeout=6.0)
+                delta_cb = None
+                if on_delta is not None:
+                    def _cb(raw: str):
+                        part = raw.split("</think>")[-1].strip()
+                        if part:
+                            on_delta(part)
+                    delta_cb = _cb
+                out = self.ling.chat(prompt, "Translate.", TRANSLATE, max_tokens=400, timeout=20.0 if local else 6.0, on_delta=delta_cb)
                 cleaned = clean_translation(out, target)
                 if cleaned is not None:
                     return cleaned

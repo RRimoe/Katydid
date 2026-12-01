@@ -101,6 +101,9 @@ class _Lane:
         self.worker = None
         self.done: dict = {}
         self.segments: dict = {}
+        self.drafts: dict = {}
+        self.draft_translations: dict = {}
+        self.said: dict = {}
         self.next = first + 1
         self.last = None
         self.last_end = 0.0
@@ -112,6 +115,15 @@ class _Lane:
         self.heard_seconds = 0.0
         self.gate = None
         self.muted = False
+
+
+LOCAL_PAUSE = 0.4
+LOCAL_LONGEST = 4.5
+DRAFT_EVERY = 1.25
+DRAFT_TRANSLATE_EVERY = 2.0
+DRAFT_SLOW = 2.5
+SLOW_DRAFTS = 3
+DRAFT_BACKLOG = 3
 
 
 class ListenEngine:
@@ -145,6 +157,16 @@ class ListenEngine:
         self.speakers = None
         self.on_voice = None
         self.fixes = None
+        self._drafting = False
+        self._drafted_index = 0
+        self._drafted_at = 0
+        self._draft_translated_at = 0
+        self._draft_epoch = 0
+        self._slow_drafts = 0
+        self._last_draft_src = None
+        self._last_draft_before = None
+        self._last_draft_dst = None
+        self._last_cut_at = 0.0
         self._voice_pool = ThreadPoolExecutor(1, thread_name_prefix="Voiceprint")
         self._deliver_lock = threading.Lock()
         self._voices_waiting = 0
@@ -218,6 +240,20 @@ class ListenEngine:
         with self._gate:
             return sum(len(l.segments) for l in self._lanes())
 
+    @property
+    def draft(self) -> str | None:
+        with self._gate:
+            if not self._main.drafts:
+                return None
+            return " ".join(self._main.drafts[k] for k in sorted(self._main.drafts))
+
+    @property
+    def draft_translation(self) -> str | None:
+        with self._gate:
+            if not self._main.draft_translations:
+                return None
+            return " ".join(self._main.draft_translations[k] for k in sorted(self._main.draft_translations))
+
     def _lanes(self) -> list:
         return [self._main] + ([self._room] if self._room is not None else [])
 
@@ -241,6 +277,14 @@ class ListenEngine:
             self._recent_online, self._held = [], []
             self._in_flight.clear()
             self._line_count = 0
+            self._drafting = False
+            self._drafted_index = 0
+            self._drafted_at = 0
+            self._draft_translated_at = 0
+            self._draft_epoch += 1
+            self._slow_drafts = 0
+            self._last_draft_src = self._last_draft_before = self._last_draft_dst = None
+            self._last_cut_at = 0.0
             self.problem = self.problem_kind = None
             self._server_errors = 0
         self.notes.begin(session.id)
@@ -260,7 +304,8 @@ class ListenEngine:
         self._changed()
 
     def _run(self, lane, at: float = 0.0) -> None:
-        segmenter = Segmenter()
+        local = getattr(self.ling, "transcribes", False)
+        segmenter = Segmenter(pause=LOCAL_PAUSE, max_length=LOCAL_LONGEST) if local else Segmenter()
         segmenter.consumed = clock = int(at * RATE)
         segmenter.on_segment = lambda seg: self._send(lane, seg)
         q: queue.Queue = queue.Queue()
@@ -294,7 +339,12 @@ class ListenEngine:
                     segmenter.threshold = gate.threshold
                 elif segmenter.threshold != Segmenter.threshold:
                     del segmenter.threshold
+                if local:
+                    segmenter.max_length = Segmenter.max_length if len(lane.segments) >= 2 else LOCAL_LONGEST
                 segmenter.feed(buf)
+                segmenter.apply_pending_cut()
+                if lane is self._main:
+                    self._draft_now(lane, segmenter)
                 lane.level = level
                 lane.peak = max(lane.peak * 0.995, level)
                 if lane is self._main and gate is None:
@@ -371,6 +421,10 @@ class ListenEngine:
             self._end_lane(lane)
         with self._gate:
             waiting = list(self._in_flight)
+            self._draft_epoch += 1
+            for l in self._lanes():
+                l.drafts.clear()
+                l.draft_translations.clear()
         wait(waiting, timeout=15)
         self._release_all()
         self._room = None
@@ -404,6 +458,83 @@ class ListenEngine:
     def voices_on(self) -> bool:
         return bool(self.speakers is not None and getattr(self.settings, "speakerVoices", False) and self.speakers.available)
 
+    def _draft_now(self, lane, segmenter) -> None:
+        if not getattr(self.ling, "transcribes", False):
+            return
+        idx = segmenter.next_index
+        spoken = segmenter.spoken_samples
+        with self._gate:
+            if self._drafting or self._slow_drafts >= SLOW_DRAFTS or len(lane.segments) >= DRAFT_BACKLOG:
+                return
+            frm = self._drafted_at if idx == self._drafted_index else 0
+            if spoken - frm < DRAFT_EVERY * RATE:
+                return
+            pcm = segmenter.speaking()
+            if pcm is None:
+                return
+            self._drafting = True
+            self._drafted_index = idx
+            self._drafted_at = spoken
+            lang = lane.hint
+            sid = self.session_id
+            skip_vad = lane.gate is None
+
+        def work():
+            started = time.monotonic()
+            text = None
+            try:
+                text = self.translator.draft(Wav.bytes(pcm), lang, skip_vad=skip_vad)
+            except LingError as e:
+                Log.d("listen: draft failed %s" % e)
+            do_translate = False
+            before = None
+            epoch = 0
+            with self._gate:
+                if sid == self.session_id:
+                    self._drafting = False
+                    self._slow_drafts = self._slow_drafts + 1 if (time.monotonic() - started) > DRAFT_SLOW else 0
+                    if text and self.listening and idx >= lane.next and idx not in lane.segments and idx not in lane.done:
+                        lane.drafts[idx] = text
+                        t = text.rstrip()
+                        if (not lane.segments and spoken >= 1.5 * RATE and t and t[-1] in ".!?。！？"
+                                and sum(1 for c in text if c.isalpha()) >= 12
+                                and (time.monotonic() - self._last_cut_at) >= 1.5):
+                            self._last_cut_at = time.monotonic()
+                            segmenter.request_cut(idx, spoken)
+                        gap = spoken if self._draft_translated_at == 0 or self._drafted_index != idx else (spoken - self._draft_translated_at)
+                        if (self.ling.config().is_local_engine and self.ling.usable and not lane.segments
+                                and text != self._last_draft_src and len(text) >= 8 and gap >= DRAFT_TRANSLATE_EVERY * RATE
+                                and (lang or "en") != self.target):
+                            self._draft_translated_at = spoken
+                            self._draft_epoch += 1
+                            epoch = self._draft_epoch
+                            prev = [lane.said[k] for k in sorted(lane.said) if k < idx]
+                            before = prev[-1] if prev else None
+                            do_translate = True
+            if text:
+                self._changed()
+            if do_translate and text:
+                target = self.target
+                def on_delta(partial):
+                    with self._gate:
+                        if epoch != self._draft_epoch or sid != self.session_id or not self.listening:
+                            return
+                        if idx >= lane.next and idx not in lane.segments and idx not in lane.done:
+                            lane.draft_translations[idx] = partial
+                    self._changed()
+                dst = self.translator.translate(text, lang or "auto", target, Translator.DRAFT, before=before, on_delta=on_delta)
+                updated = False
+                with self._gate:
+                    if epoch == self._draft_epoch and sid == self.session_id and dst is not None:
+                        self._last_draft_src, self._last_draft_before, self._last_draft_dst = text, before, dst
+                        if self.listening and idx >= lane.next and idx not in lane.segments and idx not in lane.done:
+                            lane.draft_translations[idx] = dst
+                            updated = True
+                if updated:
+                    self._changed()
+
+        self._pool.submit(work)
+
     def _send(self, lane, seg) -> None:
         seg.index += lane.first
         wav = Wav.bytes(seg.samples)
@@ -424,16 +555,51 @@ class ListenEngine:
                             self._voices_waiting -= 1
                 seg.voiceprint = self._voice_pool.submit(embed)
         with self._gate:
+            self._draft_epoch += 1
             lane.segments[seg.index] = seg
             lang = lane.hint
+            skip_vad = lane.gate is None
         seg.asked = self.settings.resolved_target(lang)
         self._changed()
+
+        def said_cb(text):
+            with self._gate:
+                lane.said[seg.index] = text
+                while len(lane.said) > 14:
+                    lane.said.pop(min(lane.said))
+                if lane is self._main and seg.index >= lane.next:
+                    lane.drafts[seg.index] = text
+            self._changed()
+
+        def before_cb():
+            with self._gate:
+                prev = [lane.said[k] for k in sorted(lane.said) if k < seg.index]
+                return prev[-1] if prev else None
+
+        def streamed_cb(partial):
+            if lane is not self._main:
+                return
+            with self._gate:
+                if not self.listening or seg.index < lane.next or seg.index in lane.done:
+                    return
+                lane.draft_translations[seg.index] = partial
+            self._changed()
+
+        def cached_cb(text):
+            with self._gate:
+                prev = [lane.said[k] for k in sorted(lane.said) if k < seg.index]
+                b = prev[-1] if prev else None
+                return self._last_draft_dst if (text == self._last_draft_src and b == self._last_draft_before) else None
 
         def job():
             heard = None
             started = time.monotonic()
             try:
-                heard = self.translator.hear(wav, seg.asked, lang)
+                if getattr(self.ling, "transcribes", False):
+                    heard = self.translator.hear(wav, seg.asked, lang, said=said_cb, before=before_cb,
+                                                 streamed=streamed_cb, cached=cached_cb, skip_vad=skip_vad)
+                else:
+                    heard = self.translator.hear(wav, seg.asked, lang)
                 with self._gate:
                     self._server_errors = 0
                 self.problem = self.problem_kind = None
@@ -450,6 +616,8 @@ class ListenEngine:
                                                               (time.monotonic() - started) * 1000))
             with self._gate:
                 lane.done[seg.index] = heard
+                if lane is self._main and heard and heard.translation and seg.index >= lane.next:
+                    lane.draft_translations[seg.index] = heard.translation
             self._deliver(lane)
         f = self._pool.submit(job)
         with self._gate:
@@ -463,6 +631,8 @@ class ListenEngine:
                 while lane.next in lane.done:
                     heard = lane.done.pop(lane.next)
                     ready.append((lane.segments.pop(lane.next), heard))
+                    lane.drafts.pop(lane.next, None)
+                    lane.draft_translations.pop(lane.next, None)
                     lane.next += 1
             for seg, heard in ready:
                 if heard is None:
