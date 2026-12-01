@@ -38,6 +38,7 @@ public sealed class Segmenter
     int quietFrames, loudFrames, index;
     int sounding;
     bool carried;
+    volatile int cutForIndex, cutSampleTarget;
     public VoiceGate? Gate { get => gate; set => gate = value; }
     volatile VoiceGate? gate;
     double line = Threshold;
@@ -68,6 +69,25 @@ public sealed class Segmenter
     public int Next => index + 1;
 
     public int SpokenSamples => current.Count;
+
+    public void RequestCut(int expectedIndex, int spokenSamples)
+    {
+        cutSampleTarget = spokenSamples;
+        cutForIndex = expectedIndex;
+    }
+
+    public void ApplyPendingCut()
+    {
+        if (cutForIndex != index + 1 || current.Count == 0 || loudFrames * Frame < MinSpeech * Rate) return;
+        cutForIndex = 0;
+        int end = Math.Min(current.Count, Math.Max(Frame, cutSampleTarget + (int)(Tail * Rate)));
+        int targetFrame = Math.Clamp(end / Frame, 1, levels.Count);
+        int from = Math.Max(1, targetFrame - (int)(0.4 * Rate / Frame));
+        int cut = targetFrame;
+        for (int i = from; i < targetFrame; i++)
+            if (levels[i] <= levels[Math.Min(cut, levels.Count - 1)]) cut = i;
+        Close(cut * Frame);
+    }
 
     public void Flush()
     {

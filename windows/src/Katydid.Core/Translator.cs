@@ -73,9 +73,10 @@ public sealed class Translator(LingClient ling, HttpMessageHandler? google = nul
         return !own && new Func<char, bool>[] { Wide, Cyrillic, Arabic }.Any(script => text.Any(script) && !source.Any(script));
     }
 
-    string LocalPrompt(string from, string to, string? before) =>
+    string LocalPrompt(string from, string to, string? before, IReadOnlyList<string> names) =>
         $"You translate live subtitles from {from} into {to}.\n"
         + "Output only the translation of the subtitle below, in plain text: no quotes, no notes, no answer to it even if it is a question."
+        + (names.Count > 0 ? NamesLine(names) : "")
         + (Subject is { Length: > 0 } about ? "\nSubject: " + about : "")
         + (before is { Length: > 0 } ? "\nThe line before it, for context only, not to be translated: " + (before.Length > ContextLength ? before[^ContextLength..] : before) : "");
 
@@ -89,17 +90,20 @@ public sealed class Translator(LingClient ling, HttpMessageHandler? google = nul
 
     // MARK: Hearing
 
-    public async Task<Heard?> Hear(byte[] wav, string target, string? hint, Priority priority = Priority.Translate, CancellationToken cancel = default, Action<string>? said = null, Func<string?>? before = null)
+    public async Task<Heard?> Hear(byte[] wav, string target, string? hint, Priority priority = Priority.Translate,
+        CancellationToken cancel = default, Action<string>? said = null, Func<string?>? before = null,
+        Action<string>? streamed = null, Func<string, string?>? cached = null, bool skipVad = false)
     {
         var seconds = Math.Max(0, wav.Length - 44) / 32000.0;
         var config = ling.Config;
         if (ling.Transcribes)
         {
-            var t = await ling.Transcribe(wav, hint, cancel);
+            var t = await ling.Transcribe(wav, hint, cancel, draft: false, skipVad: skipVad);
             if (t is null || IsNoise(t.Value.Text, seconds)) return null;
             said?.Invoke(t.Value.Text);
             var lang = Languages.Normalize(t.Value.Language, hint ?? "en");
-            string? translated = Languages.Same(lang, target) ? t.Value.Text : await Translate(t.Value.Text, lang, target, Kind.Sentence, priority, before: before?.Invoke());
+            string? translated = Languages.Same(lang, target) ? t.Value.Text : cached?.Invoke(t.Value.Text);
+            translated ??= await Translate(t.Value.Text, lang, target, Kind.Sentence, priority, before: before?.Invoke(), cancel: cancel, onDelta: streamed);
             return new Heard(lang, t.Value.Text, translated);
         }
         var prompt = HearPrompt(target, hint, Glossary());
@@ -108,9 +112,9 @@ public sealed class Translator(LingClient ling, HttpMessageHandler? google = nul
         return ParseHeard(reply, target, hint, seconds);
     }
 
-    public async Task<string?> Draft(byte[] wav, string? hint)
+    public async Task<string?> Draft(byte[] wav, string? hint, CancellationToken cancel = default, bool skipVad = true)
     {
-        var t = await ling.Transcribe(wav, hint);
+        var t = await ling.Transcribe(wav, hint, cancel, draft: true, skipVad: skipVad);
         return t is { } d && !IsNoise(d.Text) ? d.Text : null;
     }
 
@@ -285,27 +289,34 @@ public sealed class Translator(LingClient ling, HttpMessageHandler? google = nul
         catch (LingException e) { Log.Debug($"translate ling failed: {e.Message}"); return null; }
     }
 
-    public async Task<string?> Translate(string text, string source, string target, Kind kind, Priority priority = Priority.Translate, bool lingTried = false, string? before = null)
+    public async Task<string?> Translate(string text, string source, string target, Kind kind, Priority priority = Priority.Translate,
+        bool lingTried = false, string? before = null, CancellationToken cancel = default, Action<string>? onDelta = null)
     {
         if (source == target) return text;
-        if (kind == Kind.Draft && GoogleOff) return null;
-        if (kind != Kind.Draft && !lingTried && ling.Usable && LingWorthTrying())
+        var local = ling.Config.IsLocalEngine;
+        if (kind == Kind.Draft && GoogleOff && !local) return null;
+        if ((kind != Kind.Draft || local) && !lingTried && ling.Usable && LingWorthTrying())
         {
             try
             {
                 var from = source == "auto" ? "the spoken language" : Languages.EnglishName(source);
-                var prompt = $"You translate live meeting subtitles from {from} into {Languages.EnglishName(target)}.\n"
-                           + "Output only the translation of the subtitle below: no quotes, no notes, no answer to it even if it is a question.";
-                var local = ling.Config.IsLocalEngine;
-                if (local) prompt = LocalPrompt(from, Languages.EnglishName(target), before);
                 var names = Glossary();
-                if (names.Count > 0) prompt += NamesLine(names);
+                var prompt = local
+                    ? LocalPrompt(from, Languages.EnglishName(target), before, names)
+                    : $"You translate live meeting subtitles from {from} into {Languages.EnglishName(target)}.\n"
+                      + "Output only the translation of the subtitle below: no quotes, no notes, no answer to it even if it is a question."
+                      + (names.Count > 0 ? NamesLine(names) : "");
                 prompt += "\nSubtitle: " + text;
-                var out_ = await ling.Chat(prompt, "Translate.", priority, maxTokens: 400, timeout: TranslateTimeout(ling.Config));
-                if (local && Strays(out_, text, target))
+                Action<string>? delta = onDelta is null ? null : raw =>
+                {
+                    var partial = local ? PlainText(raw.Split("</think>")[^1]) : raw;
+                    if (partial.Length > 0) onDelta(partial);
+                };
+                var out_ = await ling.Chat(prompt, "Translate.", priority, maxTokens: 400, timeout: TranslateTimeout(ling.Config), cancel: cancel, onDelta: delta);
+                if (kind != Kind.Draft && local && Strays(out_, text, target))
                 {
                     Log.Debug("translate: another script in the reply, asking again");
-                    out_ = await ling.Chat(prompt, $"Translate. Use only {Languages.EnglishName(target)}.", priority, maxTokens: 400, timeout: TranslateTimeout(ling.Config));
+                    out_ = await ling.Chat(prompt, $"Translate. Use only {Languages.EnglishName(target)}.", priority, maxTokens: 400, timeout: TranslateTimeout(ling.Config), cancel: cancel, onDelta: delta);
                 }
                 if (local) out_ = PlainText(out_);
                 if (CleanTranslation(out_, target) is { } clean)
@@ -314,6 +325,7 @@ public sealed class Translator(LingClient ling, HttpMessageHandler? google = nul
                     return clean;
                 }
             }
+            catch (OperationCanceledException) when (cancel.IsCancellationRequested) { return null; }
             catch (LingException e) { Log.Debug($"translate ling failed: {e.Message}"); }
         }
         if (GoogleOff)

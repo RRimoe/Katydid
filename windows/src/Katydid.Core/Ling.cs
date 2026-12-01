@@ -520,7 +520,8 @@ public sealed class LingClient
 
     public async Task<string> Chat(string content, string instruction, Priority priority, bool json = false,
         int maxTokens = 1024, double timeout = 30, string? model = null, byte[]? audio = null, bool patient = false,
-        CancellationToken cancel = default, Action<JsonNode>? reply = null, bool jsonFallback = true, bool? notes = null, JsonNode? schema = null)
+        CancellationToken cancel = default, Action<JsonNode>? reply = null, bool jsonFallback = true, bool? notes = null, JsonNode? schema = null,
+        Action<string>? onDelta = null)
     {
         var all = Config;
         var notesSide = (notes ?? priority == Priority.Notes) && audio is null && all.NotesApart;
@@ -532,6 +533,7 @@ public sealed class LingClient
         var b = audio is null ? c.Base : c.Provider.Id == "custom" ? c.HearBase : c.HearBase ?? c.Base;
         if (b is null) throw new LingException(LingException.Kind.NoKey);
         model ??= c.TextModel;
+        bool streaming = onDelta is not null && audio is null && !json;
         JsonNode user = audio is null ? JsonValue.Create(instruction)! : new JsonArray(c.AudioPart(audio, model), new JsonObject { ["type"] = "text", ["text"] = instruction });
         var body = new JsonObject
         {
@@ -539,7 +541,7 @@ public sealed class LingClient
             ["messages"] = new JsonArray(
                 new JsonObject { ["role"] = "system", ["content"] = content },
                 new JsonObject { ["role"] = "user", ["content"] = user }),
-            ["stream"] = false,
+            ["stream"] = streaming,
         };
         c.Shape(body, maxTokens, templateKwargs: !noTemplateKwargs.ContainsKey(b));
         if (json) body["response_format"] = schema is null ? new JsonObject { ["type"] = "json_object" }
@@ -558,12 +560,19 @@ public sealed class LingClient
             try
             {
                 JsonNode root;
-                try { root = await PostChat(url, body, b, k, timeout, cancel); }
-                catch (LingException e) when (jsonFallback && e.Failure == LingException.Kind.Http && e.Status == 400 && body.ContainsKey("response_format"))
+                if (streaming)
                 {
-                    Log.Debug($"ling: {priority} JSON mode refused (400), asking again without it");
-                    body.Remove("response_format");
-                    root = await PostChat(url, body, b, k, timeout, cancel);
+                    root = await PostChatStream(url, body, b, k, timeout, onDelta!, cancel);
+                }
+                else
+                {
+                    try { root = await PostChat(url, body, b, k, timeout, cancel); }
+                    catch (LingException e) when (jsonFallback && e.Failure == LingException.Kind.Http && e.Status == 400 && body.ContainsKey("response_format"))
+                    {
+                        Log.Debug($"ling: {priority} JSON mode refused (400), asking again without it");
+                        body.Remove("response_format");
+                        root = await PostChat(url, body, b, k, timeout, cancel);
+                    }
                 }
                 reply?.Invoke(root);
                 var choice = root["choices"]?[0];
@@ -614,7 +623,7 @@ public sealed class LingClient
         : value?.Date is { } at ? Math.Max(0, (at - now).TotalSeconds)
         : null;
 
-    public async Task<(string Text, string? Language)?> Transcribe(byte[] wav, string? language = null, CancellationToken cancel = default)
+    public async Task<(string Text, string? Language)?> Transcribe(byte[] wav, string? language = null, CancellationToken cancel = default, bool draft = false, bool skipVad = false)
     {
         var c = Config;
         var b = c.HearBase ?? c.Base ?? throw new LingException(LingException.Kind.NoKey);
@@ -628,9 +637,11 @@ public sealed class LingClient
         if (c.HearModel.Length > 0) form.Add(new StringContent(c.HearModel), "model");
         if (!string.IsNullOrWhiteSpace(language) && language != "auto") form.Add(new StringContent(language), "language");
         using var req = new HttpRequestMessage(HttpMethod.Post, new Uri(new Uri(b), "audio/transcriptions")) { Content = form };
+        req.Headers.TryAddWithoutValidation("X-Katydid-Priority", draft ? "draft" : "final");
+        if (skipVad) req.Headers.TryAddWithoutValidation("X-Katydid-VAD", "off");
         Authorize(req, k);
         using var cts = CancellationTokenSource.CreateLinkedTokenSource(cancel);
-        cts.CancelAfter(TimeSpan.FromSeconds(25));
+        cts.CancelAfter(TimeSpan.FromSeconds(draft ? 10 : 25));
         HttpResponseMessage res;
         try { res = await http.SendAsync(req, cts.Token); }
         catch (OperationCanceledException) when (!cancel.IsCancellationRequested) { throw new LingException(LingException.Kind.Timeout); }
@@ -748,6 +759,14 @@ public sealed class LingClient
             body["sample_rate"] = 24000; body["stream"] = true; body["stream_format"] = "sse";
             if (languageId is not null) body["language_id"] = languageId;
         }
+        else if (c.IsLocalEngine)
+        {
+            body["stream"] = true;
+            body["stream_format"] = "sse";
+            if (languageId is not null) body["language"] = languageId;
+            var ids = c.Voices.Select(v => v.Id).ToList();
+            body["voice"] = voice is not null && ids.Contains(voice) ? voice : ids.FirstOrDefault() ?? "af_heart";
+        }
         else
         {
             if (c.Provider.Id != "openrouter") body["stream"] = true;
@@ -806,6 +825,118 @@ public sealed class LingClient
         }
     }
 
+    async Task<JsonNode> PostChatStream(Uri url, JsonObject body, string b, string k, double timeout, Action<string> onDelta, CancellationToken cancel)
+    {
+        try { return await PostStream(url, body.ToJsonString(), k, timeout, onDelta, cancel); }
+        catch (LingException e) when (e.Failure == LingException.Kind.Http && e.Status is 400 or 422 && body.ContainsKey("chat_template_kwargs"))
+        {
+            var plain = (JsonObject)body.DeepClone();
+            plain.Remove("chat_template_kwargs");
+            JsonNode root;
+            try { root = await PostStream(url, plain.ToJsonString(), k, timeout, onDelta, cancel); }
+            catch (LingException) { throw e; }
+            Log.Debug($"ai custom: chat_template_kwargs refused (HTTP {e.Status}), sent without it from now on");
+            noTemplateKwargs[b] = true;
+            return root;
+        }
+    }
+
+    async Task<JsonNode> PostStream(Uri url, string payload, string k, double timeout, Action<string> onDelta, CancellationToken cancel)
+    {
+        using var req = new HttpRequestMessage(HttpMethod.Post, url)
+        {
+            Content = new StringContent(payload, Encoding.UTF8, "application/json"),
+        };
+        Authorize(req, k);
+        using var cts = CancellationTokenSource.CreateLinkedTokenSource(cancel);
+        cts.CancelAfter(TimeSpan.FromSeconds(timeout));
+        HttpResponseMessage res;
+        try { res = await http.SendAsync(req, HttpCompletionOption.ResponseHeadersRead, cts.Token); }
+        catch (OperationCanceledException) when (!cancel.IsCancellationRequested) { throw new LingException(LingException.Kind.Timeout); }
+        catch (HttpRequestException e)
+        {
+            Log.Debug($"ling: network error {e.HttpRequestError}");
+            throw new LingException(LingException.Kind.Network);
+        }
+        using (res)
+        {
+            CheckHttpStatus(res);
+            var media = res.Content.Headers.ContentType?.MediaType ?? "";
+            if (!media.Contains("event-stream", StringComparison.OrdinalIgnoreCase))
+            {
+                var body = await ReadJsonAsync(res, cts.Token, cancel);
+                if (Str(body["choices"]?[0]?["message"]?["content"]) is { } whole && whole.Trim().Length > 0)
+                    onDelta(whole.Trim());
+                return body;
+            }
+            var acc = new StringBuilder();
+            string? finish = null;
+            JsonNode? usage = null;
+            try
+            {
+                using var stream = await res.Content.ReadAsStreamAsync(cts.Token);
+                using var reader = new StreamReader(stream);
+                while (true)
+                {
+                    var line = await reader.ReadLineAsync(cts.Token);
+                    if (line is null) break;
+                    if (!line.StartsWith("data:", StringComparison.Ordinal)) continue;
+                    var data = line[5..].Trim();
+                    if (data.Length == 0) continue;
+                    if (data == "[DONE]") break;
+                    JsonNode? chunk;
+                    try { chunk = JsonNode.Parse(data); } catch (JsonException) { continue; }
+                    if (chunk is null) continue;
+                    if (chunk["usage"] is { } u) usage = u.DeepClone();
+                    var choice = chunk["choices"]?[0];
+                    if (Str(choice?["finish_reason"]) is { Length: > 0 } fr) finish = fr;
+                    var piece = Str(choice?["delta"]?["content"]) ?? Str(choice?["message"]?["content"]);
+                    if (!string.IsNullOrEmpty(piece))
+                    {
+                        acc.Append(piece);
+                        onDelta(acc.ToString());
+                    }
+                }
+            }
+            catch (OperationCanceledException) when (!cancel.IsCancellationRequested) { throw new LingException(LingException.Kind.Timeout); }
+            var root = new JsonObject
+            {
+                ["choices"] = new JsonArray(new JsonObject
+                {
+                    ["message"] = new JsonObject { ["content"] = acc.ToString() },
+                    ["finish_reason"] = finish ?? "stop",
+                }),
+            };
+            if (usage is not null) root["usage"] = usage;
+            return root;
+        }
+    }
+
+    static void CheckHttpStatus(HttpResponseMessage res)
+    {
+        switch (res.StatusCode)
+        {
+            case HttpStatusCode.OK: break;
+            case HttpStatusCode.Unauthorized or HttpStatusCode.Forbidden: throw new LingException(LingException.Kind.InvalidKey);
+            case HttpStatusCode.TooManyRequests:
+                throw new LingException(LingException.Kind.RateLimited, 429, RetryAfterSeconds(res.Headers.RetryAfter, DateTimeOffset.UtcNow));
+            default:
+                Log.Debug($"ling: HTTP {(int)res.StatusCode}");
+                throw new LingException(LingException.Kind.Http, (int)res.StatusCode);
+        }
+    }
+
+    static async Task<JsonNode> ReadJsonAsync(HttpResponseMessage res, CancellationToken timeoutToken, CancellationToken cancel)
+    {
+        try
+        {
+            var text = await res.Content.ReadAsStringAsync(timeoutToken);
+            return JsonNode.Parse(text) ?? throw new LingException(LingException.Kind.Parse);
+        }
+        catch (OperationCanceledException) when (!cancel.IsCancellationRequested) { throw new LingException(LingException.Kind.Timeout); }
+        catch (JsonException) { throw new LingException(LingException.Kind.Parse); }
+    }
+
     public static bool AnswersJSON(string? text)
     {
         if (text is null) return false;
@@ -840,23 +971,8 @@ public sealed class LingClient
         }
         using (res)
         {
-            switch (res.StatusCode)
-            {
-                case HttpStatusCode.OK: break;
-                case HttpStatusCode.Unauthorized or HttpStatusCode.Forbidden: throw new LingException(LingException.Kind.InvalidKey);
-                case HttpStatusCode.TooManyRequests:
-                    throw new LingException(LingException.Kind.RateLimited, 429, RetryAfterSeconds(res.Headers.RetryAfter, DateTimeOffset.UtcNow));
-                default:
-                    Log.Debug($"ling: HTTP {(int)res.StatusCode}");
-                    throw new LingException(LingException.Kind.Http, (int)res.StatusCode);
-            }
-            try
-            {
-                var text = await res.Content.ReadAsStringAsync(cts.Token);
-                return JsonNode.Parse(text) ?? throw new LingException(LingException.Kind.Parse);
-            }
-            catch (OperationCanceledException) when (!cancel.IsCancellationRequested) { throw new LingException(LingException.Kind.Timeout); }
-            catch (JsonException) { throw new LingException(LingException.Kind.Parse); }
+            CheckHttpStatus(res);
+            return await ReadJsonAsync(res, cts.Token, cancel);
         }
     }
 

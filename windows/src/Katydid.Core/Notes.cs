@@ -24,6 +24,7 @@ public sealed class NotesEngine
     public DateTime? NextUpdate { get { lock (gate) return sessionId is null || Notes.IsEmpty || inFlight || !Live() ? null : lastAttempt.AddSeconds(Interval); } }
     public string? ShownId { get; private set; }
     public Func<bool> Live { get; set; } = () => true;
+    public Func<bool> Busy { get; set; } = () => false;
     public Func<Task> Prepare { get; set; } = () => Task.CompletedTask;
     public const double LocalTimeout = 900;
     public const int LocalTokens = 2000, LocalPart = 3400;
@@ -96,7 +97,7 @@ public sealed class NotesEngine
             if (Status == State.NoKey && ling.Usable) Status = State.Idle;
             if (Status == State.Unreachable && ling.Health.Failure?.Why != AICheck.Reason.Unreachable) Status = State.Idle;
             id = sessionId;
-            if (id is null || inFlight || !Live()) return;
+            if (id is null || inFlight || !Live() || Busy()) return;
             var s = store.Get(id);
             if (s is null || s.Lines.Count <= Notes.Covered) return;
             var since = (DateTime.UtcNow - lastAttempt).TotalSeconds;

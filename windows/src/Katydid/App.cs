@@ -148,6 +148,7 @@ sealed class Controller
         FolderExport.Changed += () => { Changed(); Dispatch.BeginInvoke(() => settingsWindow?.ExportChanged()); };
         Store.Saved += id => Dispatch.BeginInvoke(() => FolderExport.Saved(id));
         Notes.Live = () => !Settings.NotesAfter;
+        Notes.Busy = () => Listen.ActiveSpeech || RoomListen.ActiveSpeech;
         Notes.Prepare = async () =>
         {
             if (Settings.AiProvider != AIProvider.Local.Id) return;

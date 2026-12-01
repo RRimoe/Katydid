@@ -996,7 +996,12 @@ static class Tests
         var path = Path.Combine(Path.GetTempPath(), $"katydid-draft-{Environment.ProcessId}.wav");
         File.WriteAllBytes(path, Wav.Bytes([.. Tone(4), .. Silence(2)]));
         var seen = new List<string>();
-        engine.Changed += () => { if (engine.Draft is { } d) lock (seen) seen.Add(d); };
+        var seenTranslated = new List<string>();
+        engine.Changed += () =>
+        {
+            if (engine.Draft is { } d) lock (seen) seen.Add(d);
+            if (engine.DraftTranslation is { } dt) lock (seenTranslated) seenTranslated.Add(dt);
+        };
         var source = new FileAudioSource(path, speed: 1);
         var ended = new TaskCompletionSource();
         source.Ended += _ => ended.TrySetResult();
@@ -1004,11 +1009,13 @@ static class Tests
         await Task.Delay(4000);
         Check(store.Get(engine.SessionId!)!.Lines.Count == 0, "the sentence is not over");
         lock (seen) Check(seen.Count > 0, "words already show");
+        lock (seenTranslated) Check(seenTranslated.Count > 0, "draft translation already shows");
         await ended.Task;
         await Task.Delay(1500);
         Equal(1, store.Get(engine.SessionId!)!.Lines.Count, "one line");
         Equal(null, engine.Draft, "the line replaces its draft");
-        Equal(1, fake.Sent.Count(x => x.url.EndsWith("chat/completions")), "one translation, no second call for fixes");
+        Equal(null, engine.DraftTranslation, "and its draft translation");
+        Equal(0, fake.Sent.Count(x => x.url.EndsWith("chat/completions") && x.body.Contains("JSON only.")), "no second call for fixes");
         await engine.Stop();
         File.Delete(path);
     }
@@ -4077,5 +4084,108 @@ static class Tests
         Equal("0+6,8+6", string.Join(",", TranscriptSearch.Spans("Budget, budget, done", ["budget"]).Select(s => $"{s.Start}+{s.Length}")), "both, any case");
         Equal("0+4", string.Join(",", TranscriptSearch.Spans("江充江松说", ["江充", "江松"]).Select(s => $"{s.Start}+{s.Length}")), "touching terms merge");
         Equal(0, TranscriptSearch.Spans("nothing here", ["budget"]).Count, "nothing to mark");
+    }
+
+    // MARK: real-time streaming and low-latency paths
+
+    public static async Task ChatStreamsSseDeltasAndFallsBackToJson()
+    {
+        var sse = new Fake(_ => new HttpResponseMessage(HttpStatusCode.OK)
+        {
+            Content = new StringContent(
+                "data: {\"choices\":[{\"delta\":{\"content\":\"Ciao\"}}]}\n\n"
+                + "data: {\"choices\":[{\"delta\":{\"content\":\" mondo\"},\"finish_reason\":\"stop\"}]}\n\n"
+                + "data: [DONE]\n\n",
+                Encoding.UTF8, "text/event-stream"),
+        });
+        var partials = new List<string>();
+        var res = await Client(sse).Chat("hi", "Translate.", Priority.Translate, onDelta: s => partials.Add(s));
+        Equal("Ciao mondo", res, "assembled sse");
+        Equal("Ciao|Ciao mondo", string.Join("|", partials), "streamed deltas");
+        Check(JsonNode.Parse(sse.Calls[0].body)!["stream"]!.GetValue<bool>(), "stream=true requested");
+
+        var jsonOnly = new Fake(_ => Reply("Tutto ok"));
+        var fallbackPartials = new List<string>();
+        var res2 = await Client(jsonOnly).Chat("hi", "Translate.", Priority.Translate, onDelta: s => fallbackPartials.Add(s));
+        Equal("Tutto ok", res2, "json fallback result");
+        Equal("Tutto ok", string.Join("|", fallbackPartials), "json fallback still invokes delta");
+    }
+
+    sealed class HeaderHandler(Func<HttpRequestMessage, HttpResponseMessage> respond) : HttpMessageHandler
+    {
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancel) =>
+            Task.FromResult(respond(request));
+    }
+
+    public static async Task LocalSpeechRequestsSseAndTranscribeSendsPriorityHeaders()
+    {
+        var seen = new List<(string url, string? prio, string? vad)>();
+        var handler = new HeaderHandler(req =>
+        {
+            var p = req.Headers.TryGetValues("X-Katydid-Priority", out var pv) ? pv.FirstOrDefault() : null;
+            var v = req.Headers.TryGetValues("X-Katydid-VAD", out var vv) ? vv.FirstOrDefault() : null;
+            seen.Add((req.RequestUri!.ToString(), p, v));
+            return Status(200, "{\"text\":\"ciao\",\"language\":\"it\"}");
+        });
+        var settings = new AppSettings { AiProvider = AIProvider.Local.Id };
+        var k = new AIKey(new PlainProtector(), service: () => settings.AiProvider);
+        k.Remove();
+        var ling = new LingClient(k, handler, settings.AIConfig);
+        var speech = LingClient.SpeechBody(settings.AIConfig(), "Ciao mondo.", "if_sara", "it");
+        Equal(true, speech["stream"]!.GetValue<bool>(), "local speech requests stream");
+        Equal("sse", speech["stream_format"]!.GetValue<string>(), "local speech requests sse");
+        Equal("it", speech["language"]!.GetValue<string>(), "local speech passes language");
+
+        await ling.Transcribe(Wav.Bytes(Tone(1)), "it", draft: true, skipVad: true);
+        Equal(("draft", "off"), (seen[0].prio, seen[0].vad), "draft header and skip vad");
+        await ling.Transcribe(Wav.Bytes(Tone(1)), "it", draft: false, skipVad: false);
+        Equal(("final", (string?)null), (seen[1].prio, seen[1].vad), "final header");
+    }
+
+    public static async Task SegmenterEarlyCutAndSpeakClauseStreaming()
+    {
+        var seg = new Segmenter { PauseAfter = 1.0, Longest = 8.0 };
+        var emitted = new List<Segment>();
+        seg.Emitted += emitted.Add;
+        seg.Feed(Tone(1.6));
+        seg.RequestCut(seg.Next, seg.SpokenSamples);
+        seg.ApplyPendingCut();
+        Check(emitted.Count == 1 && emitted[0].Seconds < 2.0, "early cut fires immediately");
+
+        Equal(0, SpeakEngine.NextClauseCut("Ciao!", 0), "skips tiny 5-char fragment alone");
+        Equal(16, SpeakEngine.NextClauseCut("Ciao! Come stai?", 0), "merges tiny fragment with next punctuation");
+        Equal(13, SpeakEngine.NextClauseCut("Ciao a tutti! Come stai?", 0), "cuts cleanly at punctuation");
+
+        var old = LingClient.Spacing; LingClient.Spacing = 0;
+        try
+        {
+            var fake = new Service((u, _) =>
+            {
+                if (u.EndsWith("audio/transcriptions")) return Status(200, "{\"text\":\"hello everyone how are you doing today\",\"language\":\"en\"}");
+                if (u.EndsWith("audio/speech"))
+                    return new HttpResponseMessage(HttpStatusCode.OK)
+                    {
+                        Content = new StringContent("data: {\"audio\":\"AQACAA==\"}\n\ndata: {\"type\":\"speech.audio.done\"}\n\n", Encoding.UTF8, "text/event-stream"),
+                    };
+                return new HttpResponseMessage(HttpStatusCode.OK)
+                {
+                    Content = new StringContent(
+                        "data: {\"choices\":[{\"delta\":{\"content\":\"Ciao a tutti! \"}}]}\n\n"
+                        + "data: {\"choices\":[{\"delta\":{\"content\":\"Come state oggi?\"},\"finish_reason\":\"stop\"}]}\n\n"
+                        + "data: [DONE]\n\n",
+                        Encoding.UTF8, "text/event-stream"),
+                };
+            });
+            var (ling, settings) = Using(fake, AIProvider.Local.Id, key: null);
+            settings.Speak = true; settings.SpeakFrom = "en"; settings.SpeakTo = "it";
+            var voice = new NoVoice();
+            var sink = new Sink();
+            var engine = new SpeakEngine(ling, new Translator(ling), new SessionStore(), settings, () => "it", () => null, voice);
+            var spoken = await engine.Speak(Wav.Bytes(Tone(1)), sink);
+            Equal("Ciao a tutti! Come state oggi?", spoken, "pipelined final translation");
+            Equal(2, fake.Sent.Count(x => x.url.EndsWith("audio/speech")), "each clause sent immediately to tts");
+            Equal(2, sink.Chunks.Count, "both clauses streamed into sink");
+        }
+        finally { LingClient.Spacing = old; }
     }
 }

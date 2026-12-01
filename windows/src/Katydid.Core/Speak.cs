@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.Security.Cryptography;
+using System.Threading.Channels;
 
 namespace Katydid;
 
@@ -167,6 +168,8 @@ public sealed class SpeakEngine
             var to = Target;
             State = Phase.Translating; Said = Heard = Problem = null;
             Changed?.Invoke();
+            if (ling.Config.IsLocalEngine && ling.Speaks)
+                return await SpeakLocalStreaming(wav, to, sink, released);
             Heard? heard = null;
             try { heard = await translator.Hear(wav, to, MyLanguage, Priority.Speak); }
             catch (LingException e) { Log.Debug($"speak: hear failed {e.Message}"); return Fail(e.Failure is LingException.Kind.Network or LingException.Kind.Timeout ? (ling.Config.IsLing ? Strings.L("连不上 Ling，没有发出去") : Strings.LF("连不上 %@，没有发出去", ling.Config.Name)) : Strings.L("这句没翻译成 · 没有说出去")); }
@@ -227,6 +230,137 @@ public sealed class SpeakEngine
     public string ChosenVoice(string language) =>
         VoiceCatalog.Chosen(settings, language, ling.Config, ling.Speaks, systemVoice.Has(language), CloneReady);
 
+    async Task<string?> SpeakLocalStreaming(byte[] wav, string to, ISpeechSink sink, DateTime released)
+    {
+        (string Text, string? Language)? heard;
+        try { heard = await ling.Transcribe(wav, MyLanguage, skipVad: false); }
+        catch (LingException e) { Log.Debug($"speak: hear failed {e.Message}"); return Fail(e.Failure is LingException.Kind.Network or LingException.Kind.Timeout ? Strings.LF("连不上 %@，没有发出去", ling.Config.Name) : Strings.L("这句没翻译成 · 没有说出去")); }
+        if (heard is null || Translator.IsNoise(heard.Value.Text, Math.Max(0, wav.Length - 44) / 32000.0))
+            return Fail(Strings.L("没听清，没有发出去"));
+        if (PressSpeech.Filler(heard.Value.Text))
+        {
+            Log.Debug("speak: only a filler heard, nothing sent");
+            State = Phase.Idle; pressedAt = null;
+            Changed?.Invoke();
+            return null;
+        }
+        var lang = Languages.Normalize(heard.Value.Language, MyLanguage);
+        Said = heard.Value.Text;
+        var parsedHeard = new Heard(lang, heard.Value.Text, null);
+        if (Languages.Same(lang, to) || !ChosenVoice(to).StartsWith(VoiceCatalog.CloudPrefix))
+        {
+            var text = Languages.Same(lang, to)
+                ? heard.Value.Text
+                : await translator.Translate(heard.Value.Text, lang, to, Translator.Kind.Sentence, Priority.Speak);
+            if (string.IsNullOrWhiteSpace(text)) return Fail(Strings.L("这句没翻译成 · 没有说出去"));
+            if (!sink.Ready) return Fail(Strings.L("没有虚拟麦克风 · 没有说出去"));
+            var translatedAt = DateTime.UtcNow;
+            Heard = text; State = Phase.Speaking; Changed?.Invoke();
+            Record(parsedHeard, text, to, pressedAt ?? DateTimeOffset.Now.AddSeconds(-(wav.Length - 44) / 32000.0));
+            pressedAt = null;
+            if (!await Voice(text, to, sink)) return Fail(systemVoice.Has(to) ? Strings.L("没能发出声音") : Strings.L("这台电脑没有这种语言的声音，没有发出去"));
+            Log.Debug($"speak: {lang} → {to} via {LastVoice ?? "nothing"}, translated in {(translatedAt - released).TotalMilliseconds:F0} ms, voiced by {(DateTime.UtcNow - released).TotalMilliseconds:F0} ms");
+            State = Phase.Idle; Changed?.Invoke();
+            return text;
+        }
+        var id = ChosenVoice(to);
+        if (!sink.Ready) return Fail(Strings.L("没有虚拟麦克风 · 没有说出去"));
+
+        var clauses = Channel.CreateUnbounded<string>(new UnboundedChannelOptions { SingleReader = true });
+        var voice = id[VoiceCatalog.CloudPrefix.Length..];
+        var spoken = 0;
+        var began = false;
+        var totalChunks = 0;
+        var voiceLoop = Task.Run(async () =>
+        {
+            var langArg = VoiceCatalog.Key(to);
+            await foreach (var clause in clauses.Reader.ReadAllAsync())
+            {
+                int chunks = 0;
+                for (int attempt = 1; attempt <= 2 && chunks == 0; attempt++)
+                {
+                    try
+                    {
+                        await foreach (var pcm in ling.Speech(clause, voice, langArg))
+                        {
+                            if (!began) { sink.Begin(24000); began = true; State = Phase.Speaking; Changed?.Invoke(); }
+                            chunks++; totalChunks++;
+                            sink.Write(pcm);
+                        }
+                    }
+                    catch (LingException e)
+                    {
+                        Log.Debug($"speak: {ling.Config.Provider.Id} voice clause failed {e.Message} (try {attempt})");
+                        if (chunks > 0 || e.Failure is LingException.Kind.InvalidKey or LingException.Kind.NoKey or LingException.Kind.RateLimited or LingException.Kind.Timeout) break;
+                    }
+                }
+            }
+        });
+
+        var finalText = await translator.Translate(heard.Value.Text, lang, to, Translator.Kind.Sentence, Priority.Speak, onDelta: delta =>
+        {
+            Heard = delta;
+            Changed?.Invoke();
+            var cut = NextClauseCut(delta, spoken);
+            if (cut > spoken)
+            {
+                var piece = delta[spoken..cut].Trim();
+                spoken = cut;
+                if (piece.Length > 0) clauses.Writer.TryWrite(piece);
+            }
+        });
+        if (finalText is { Length: > 0 } && finalText.Length > spoken)
+        {
+            var tail = finalText[spoken..].Trim();
+            if (tail.Length > 0) clauses.Writer.TryWrite(tail);
+        }
+        clauses.Writer.TryComplete();
+        await voiceLoop;
+        if (string.IsNullOrWhiteSpace(finalText))
+        {
+            if (began) await sink.End();
+            return Fail(Strings.L("这句没翻译成 · 没有说出去"));
+        }
+        var translatedDone = DateTime.UtcNow;
+        Heard = finalText;
+        Record(parsedHeard, finalText, to, pressedAt ?? DateTimeOffset.Now.AddSeconds(-(wav.Length - 44) / 32000.0));
+        pressedAt = null;
+        if (totalChunks > 0)
+        {
+            await sink.End();
+            ling.VoiceSpoke(true);
+            LastVoice = "cloud";
+        }
+        else
+        {
+            ling.VoiceSpoke(false);
+            if (!await VoiceSystem(finalText, to, sink))
+                return Fail(systemVoice.Has(to) ? Strings.L("没能发出声音") : Strings.L("这台电脑没有这种语言的声音，没有发出去"));
+        }
+        Log.Debug($"speak: {lang} → {to} via {LastVoice ?? "nothing"}, translated in {(translatedDone - released).TotalMilliseconds:F0} ms, voiced by {(DateTime.UtcNow - released).TotalMilliseconds:F0} ms");
+        State = Phase.Idle;
+        Changed?.Invoke();
+        return finalText;
+    }
+
+    public static int NextClauseCut(string text, int from)
+    {
+        for (int i = from; i < text.Length; i++)
+        {
+            var c = text[i];
+            if (".!?;。！？；\n".Contains(c))
+            {
+                if (c == '.' && i + 1 < text.Length && char.IsDigit(text[i + 1])) continue;
+                if (i - from + 1 >= 6) return i + 1;
+            }
+            else if ((c == ',' || c == '，') && i - from + 1 >= 28)
+            {
+                return i + 1;
+            }
+        }
+        return from;
+    }
+
     public async Task<bool> Voice(string text, string language, ISpeechSink sink)
     {
         var config = ling.Config;
@@ -237,11 +371,12 @@ public sealed class SpeakEngine
         {
             int chunks = 0;
             var voice = reference is null ? id[prefix.Length..] : null;
+            var langArg = config.IsLing ? VoiceCatalog.MingLanguage(language) : config.IsLocalEngine ? VoiceCatalog.Key(language) : null;
             for (int attempt = 1; attempt <= 2 && chunks == 0; attempt++)
             {
                 try
                 {
-                    await foreach (var pcm in ling.Speech(text, voice, config.IsLing ? VoiceCatalog.MingLanguage(language) : null, reference))
+                    await foreach (var pcm in ling.Speech(text, voice, langArg, reference))
                     {
                         if (chunks++ == 0) sink.Begin(24000);
                         sink.Write(pcm);
@@ -256,6 +391,11 @@ public sealed class SpeakEngine
             ling.VoiceSpoke(chunks > 0);
             if (chunks > 0) { await sink.End(); LastVoice = reference is not null ? "clone" : config.IsLing ? "ming" : "cloud"; return true; }
         }
+        return await VoiceSystem(text, language, sink);
+    }
+
+    async Task<bool> VoiceSystem(string text, string language, ISpeechSink sink)
+    {
         var own = await systemVoice.Speak(text, language);
         if (own is not { } v || v.pcm.Length == 0) { LastVoice = null; return false; }
         sink.Begin(v.rate);

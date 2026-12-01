@@ -44,7 +44,7 @@ public sealed record AIProvider(string Id, string Name, string? Base, string? Si
     public static readonly AIProvider Local = new("katydid-local", "Katydid Locale", SidecarClient.BaseUrl(), null,
         [new("qwen3.5-4b-q4_k_m"), new("gemma-4-e2b-q4_k_m"), new("ministral-3-3b-q4_k_m"), new("qwen3.5-9b-q4_k_m"), new("gemma-4-e4b-q4_k_m"), new("ministral-3-8b-q4_k_m")],
         [new("whisper-large-v3-turbo-q5_0"), new("parakeet-tdt-0.6b-v3"), new("whisper-large-v3-turbo-q8_0")],
-        [new("kokoro-multi-lang-v1_0")], Kokoro, Spacing: 0.05);
+        [new("kokoro-multi-lang-v1_0")], Kokoro, Spacing: 0.0);
 
     public static readonly AIProvider Custom = new("custom", "其他（兼容 OpenAI）", null, null, [], [], [], []);
 

@@ -17,7 +17,8 @@ sealed class NotesWindow : Window
     string tab = "notes";
     bool hiddenFromCapture;
     bool renderQueued, placedSubtitles;
-    string? headerKey, tabsKey, barsKey;
+    string? headerKey, tabsKey, barsKey, scrollKey, footerKey;
+    long lastRenderTick;
     readonly TextBlock clockText = Ui.Text("", 13, Palette.Secondary, wrap: false), dueText = Ui.Text("", 12, Palette.Tertiary, wrap: false);
 
     public NotesWindow(Controller app)
@@ -82,7 +83,17 @@ sealed class NotesWindow : Window
     {
         if (renderQueued) return;
         renderQueued = true;
-        Dispatcher.BeginInvoke(DispatcherPriority.Background, () => { renderQueued = false; Render(); });
+        var since = Environment.TickCount64 - lastRenderTick;
+        if (since >= 50)
+        {
+            Dispatcher.BeginInvoke(DispatcherPriority.Background, () => { renderQueued = false; lastRenderTick = Environment.TickCount64; Render(); });
+        }
+        else
+        {
+            _ = Task.Delay((int)(50 - since)).ContinueWith(_ =>
+                Dispatcher.BeginInvoke(DispatcherPriority.Background, () => { renderQueued = false; lastRenderTick = Environment.TickCount64; Render(); }),
+                TaskScheduler.Default);
+        }
     }
 
     void Collapse()
@@ -150,7 +161,7 @@ sealed class NotesWindow : Window
         var mode = Subtitles ? "subtitles" : "notes";
         if (builtFor != mode)
         {
-            builtFor = mode; headerKey = tabsKey = barsKey = null;
+            builtFor = mode; headerKey = tabsKey = barsKey = scrollKey = footerKey = null;
             header = new ContentControl(); bars = new ContentControl(); ending = new ContentControl(); endingKey = null; live = new ContentControl(); tabs = new ContentControl(); footer = new ContentControl();
             ask = new ContentControl(); toast = new ContentControl(); askKey = toastKey = null;
             scroll = new ScrollViewer { VerticalScrollBarVisibility = ScrollBarVisibility.Auto, Padding = new Thickness(20, 16, 16, 12) };
@@ -170,14 +181,24 @@ sealed class NotesWindow : Window
         var tk = app.Fixes.Toast is { } t0 ? $"{t0.Id}|{app.Fixes.CanUndo}" : null;
         if (tk != toastKey) { toastKey = tk; toast.Content = FixViews.Toast(app.Fixes); }
         live.Content = LiveCard();
-        var count = app.Listen.SessionId is { } sid ? app.Store.Get(sid)?.Lines.Count ?? 0 : 0;
+        var sid = app.Listen.SessionId;
+        var session = sid is not null ? app.Store.Get(sid) : null;
+        var count = session?.Lines.Count ?? 0;
         if ($"{tab}|{count}" != tabsKey) { tabsKey = $"{tab}|{count}"; tabs.Content = TabRow(); }
-        footer.Content = Footer();
-        var atBottom = scroll.VerticalOffset >= scroll.ScrollableHeight - 4;
-        var offset = scroll.VerticalOffset;
-        soundBars.Clear();
-        scroll.Content = tab == "transcript" ? Transcript() : NotesBody();
-        if (tab == "transcript" && atBottom) scroll.ScrollToEnd(); else scroll.ScrollToVerticalOffset(offset);
+        var fk = $"{app.Settings.ShowInCapture}|{hiddenFromCapture}";
+        if (fk != footerKey) { footerKey = fk; footer.Content = Footer(); }
+        var sk = tab == "transcript"
+            ? $"t|{sid}|{count}|{(count > 0 ? session!.Lines[^1].Src + session.Lines[^1].Dst : "")}|{session?.Lines.Sum(l => l.Fixes?.Count ?? 0) ?? 0}|{app.Listen.Listening}|{app.Settings.SpeakerVoices}|{tk}"
+            : $"n|{sid}|{count}|{app.Notes.Status}|{app.Notes.Notes.IsEmpty}|{app.Notes.Notes.Summary.Length}|{app.Notes.Notes.UpdatedAt?.Ticks ?? 0}|{app.Notes.Notes.Covered}|{app.Notes.Notes.Final}|{app.Listen.Listening}|{app.Settings.NotesAfter}";
+        if (sk != scrollKey)
+        {
+            scrollKey = sk;
+            var atBottom = scroll.VerticalOffset >= scroll.ScrollableHeight - 4;
+            var offset = scroll.VerticalOffset;
+            soundBars.Clear();
+            scroll.Content = tab == "transcript" ? Transcript() : NotesBody();
+            if (tab == "transcript" && atBottom) scroll.ScrollToEnd(); else scroll.ScrollToVerticalOffset(offset);
+        }
     }
 
     // MARK: The panel
@@ -329,7 +350,11 @@ sealed class NotesWindow : Window
 
     const int DraftShown = 180;
 
-    string? DraftText() => app.Listen.Listening && app.Listen.Draft is { Length: > 0 } d ? (d.Length > DraftShown ? "…" + d[^DraftShown..] : d) + " …" : null;
+    static string? TrimDraft(string? raw) => raw is { Length: > 0 } d ? (d.Length > DraftShown ? "…" + d[^DraftShown..] : d) + " …" : null;
+
+    string? DraftText() => app.Listen.Listening ? TrimDraft(app.Listen.Draft) : null;
+
+    string? DraftTranslationText() => app.Listen.Listening ? TrimDraft(app.Listen.DraftTranslation) : null;
 
     FrameworkElement LiveCard()
     {
@@ -337,6 +362,7 @@ sealed class NotesWindow : Window
         var line = listen.SessionId is { } id ? app.Store.Get(id)?.Lines.LastOrDefault() : null;
         var stack = new StackPanel();
         var draft = DraftText();
+        var draftTr = DraftTranslationText();
         if (line is null && draft is null)
         {
             stack.Children.Add(Ui.Text(listen.Listening ? L("等有人说话") : L("点“开始听”，电脑里播放的声音会变成双语字幕和纪要"), 14, Brushes.White, listen.Listening ? FontWeights.Bold : FontWeights.Normal));
@@ -354,6 +380,7 @@ sealed class NotesWindow : Window
             stack.Children.Add(Gap(Ui.Text(line.Dst ?? line.Shown, 16, Brushes.White, FontWeights.Bold), 6, top: true));
         }
         if (draft is not null) stack.Children.Add(Gap(Ui.Text(draft, 14, NightBody), line is null ? 0 : 10, top: true));
+        if (draftTr is not null) stack.Children.Add(Gap(Ui.Text(draftTr, 15, Brushes.White, FontWeights.SemiBold), draft is null && line is null ? 0 : 4, top: true));
         return new Border { Background = Palette.Night, CornerRadius = new CornerRadius(14), Padding = new Thickness(16, 14, 16, 14), Child = stack, MinHeight = 96 };
     }
 
@@ -680,6 +707,7 @@ sealed class NotesWindow : Window
             Tick();
         }
         var draft = DraftText();
+        var draftTr = DraftTranslationText();
         if (line is null && draft is null)
             text.Children.Add(Ui.Text(listen.Listening ? L("等有人说话") : L("点“开始听”，电脑里播放的声音会变成双语字幕和纪要"), 15, Palette.NightText));
         else if (line is not null)
@@ -697,6 +725,12 @@ sealed class NotesWindow : Window
             var live = Ui.Text(draft, 14, NightBody, wrap: false);
             live.TextTrimming = TextTrimming.CharacterEllipsis;
             text.Children.Add(Gap(live, line is null ? 0 : 4, top: true));
+        }
+        if (draftTr is not null)
+        {
+            var liveTr = Ui.Text(draftTr, Math.Max(15, app.Settings.SubtitleSize - 2), Brushes.White, FontWeights.SemiBold, wrap: false);
+            liveTr.TextTrimming = TextTrimming.CharacterEllipsis;
+            text.Children.Add(Gap(liveTr, line is null && draft is null ? 0 : 2, top: true));
         }
         return text;
     }
