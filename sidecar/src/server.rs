@@ -4,13 +4,14 @@ use crate::manifest::Manifest;
 use crate::vad::{self, VadAudio};
 use crate::worker::{ChatJob, SttPriority, SttQueue, WorkerManager};
 use serde_json::{json, Value};
-use std::io::{self, Cursor, Read};
+use std::io::{self, Cursor, Read, Write};
+use std::net::{TcpListener, TcpStream};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::{mpsc, Arc, Mutex};
 use std::thread;
 use std::time::Duration;
-use tiny_http::{Header, Method, Request, Response, Server, StatusCode};
+use tiny_http::{HTTPVersion, Header, Method, Request, Response, Server, StatusCode};
 
 const STT_MAX_WAIT: Duration = Duration::from_secs(15);
 
@@ -138,7 +139,9 @@ impl AppState {
 
 pub fn run_server(port: u16, state: Arc<AppState>) -> Result<(), String> {
     let addr = format!("127.0.0.1:{port}");
-    let server = Server::http(&addr).map_err(|e| format!("Impossibile avviare HTTP su {addr}: {e}"))?;
+    let listener = TcpListener::bind(&addr).map_err(|e| format!("Impossibile avviare HTTP su {addr}: {e}"))?;
+    set_listener_nodelay(&listener);
+    let server = Server::from_listener(listener, None).map_err(|e| format!("Impossibile avviare HTTP su {addr}: {e}"))?;
     state.publish_token();
     eprintln!("katydid-sidecar listening on http://{addr}");
 
@@ -217,8 +220,7 @@ pub fn handle_request(mut req: Request, state: Arc<AppState>) {
                         inner: reader,
                         state: Arc::clone(&state),
                     };
-                    let response = Response::new(StatusCode(200), sse_headers(), guard, None, None);
-                    let _ = req.respond(response);
+                    respond_sse(req, guard);
                     return;
                 }
                 Err((code, msg)) => {
@@ -378,6 +380,58 @@ fn sse_headers() -> Vec<Header> {
         headers.push(h);
     }
     headers
+}
+
+fn respond_sse(req: Request, mut body: impl Read) {
+    let chunked = *req.http_version() != HTTPVersion(1, 0);
+    let mut out = req.into_writer();
+    let framing = if chunked { "Transfer-Encoding: chunked" } else { "Connection: close" };
+    let head = format!(
+        "HTTP/1.1 200 OK\r\nContent-Type: text/event-stream; charset=utf-8\r\nCache-Control: no-cache\r\nX-Accel-Buffering: no\r\n{framing}\r\n\r\n"
+    );
+    if out.write_all(head.as_bytes()).and_then(|_| out.flush()).is_err() {
+        return;
+    }
+    let mut buf = [0u8; 16 * 1024];
+    loop {
+        let n = match body.read(&mut buf) {
+            Ok(0) => break,
+            Ok(n) => n,
+            Err(e) if e.kind() == io::ErrorKind::Interrupted => continue,
+            Err(_) => break,
+        };
+        let sent = if chunked {
+            let mut chunk = Vec::with_capacity(n + 12);
+            chunk.extend_from_slice(format!("{n:X}\r\n").as_bytes());
+            chunk.extend_from_slice(&buf[..n]);
+            chunk.extend_from_slice(b"\r\n");
+            out.write_all(&chunk)
+        } else {
+            out.write_all(&buf[..n])
+        };
+        if sent.and_then(|_| out.flush()).is_err() {
+            return;
+        }
+    }
+    if chunked {
+        let _ = out.write_all(b"0\r\n\r\n");
+    }
+    let _ = out.flush();
+}
+
+fn set_listener_nodelay(listener: &TcpListener) {
+    #[cfg(unix)]
+    {
+        use std::os::unix::io::{AsRawFd, FromRawFd};
+        let socket = std::mem::ManuallyDrop::new(unsafe { TcpStream::from_raw_fd(listener.as_raw_fd()) });
+        let _ = socket.set_nodelay(true);
+    }
+    #[cfg(windows)]
+    {
+        use std::os::windows::io::{AsRawSocket, FromRawSocket};
+        let socket = std::mem::ManuallyDrop::new(unsafe { TcpStream::from_raw_socket(listener.as_raw_socket()) });
+        let _ = socket.set_nodelay(true);
+    }
 }
 
 struct ChatStreamReader {
@@ -1252,10 +1306,18 @@ mod tests {
         assert!(req.is_draft);
     }
 
-    #[test]
-    fn chat_completions_streams_sse_from_llm() {
-        use std::io::{Read, Write};
-        let dir = std::env::temp_dir().join(format!("katydid-sse-{}", std::process::id()));
+    struct FakeLlm {
+        state: Arc<AppState>,
+        dir: PathBuf,
+        base: String,
+        bearer: String,
+        fake: thread::JoinHandle<()>,
+        server: thread::JoinHandle<Result<(), String>>,
+    }
+
+    fn start_with_fake_llm(name: &str, reply: impl FnOnce(std::net::TcpStream) + Send + 'static) -> FakeLlm {
+        use std::io::Read;
+        let dir = std::env::temp_dir().join(format!("katydid-{name}-{}", std::process::id()));
         let state = AppState::new(dir.clone(), false);
         let llm = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
         let llm_port = llm.local_addr().unwrap().port();
@@ -1279,18 +1341,7 @@ mod tests {
                     }
                 }
             }
-            let sse = concat!(
-                "HTTP/1.1 200 OK\r\n",
-                "Content-Type: text/event-stream\r\n",
-                "Connection: close\r\n\r\n",
-                "data: {\"choices\":[{\"delta\":{\"content\":\"Ciao\"}}]}\n\n",
-                "data: {\"choices\":[{\"delta\":{\"content\":\" mondo\"},\"finish_reason\":\"stop\"}]}\n\n",
-                "data: [DONE]\n\n"
-            );
-            let _ = s.write_all(sse.as_bytes());
-            let _ = s.flush();
-            let _ = s.shutdown(std::net::Shutdown::Write);
-            thread::sleep(Duration::from_millis(50));
+            reply(s);
         });
         state.workers.lock().unwrap().llm = Some(crate::worker::WorkerProcess {
             child: std::process::Command::new(std::env::current_exe().unwrap())
@@ -1313,24 +1364,121 @@ mod tests {
             }
             thread::sleep(Duration::from_millis(20));
         }
+        FakeLlm { state, dir, base, bearer, fake, server }
+    }
+
+    impl FakeLlm {
+        fn finish(self) {
+            self.fake.join().unwrap();
+            for _ in 0..50 {
+                if self.state.chats.load(Ordering::SeqCst) == 0 {
+                    break;
+                }
+                thread::sleep(Duration::from_millis(10));
+            }
+            assert_eq!(self.state.chats.load(Ordering::SeqCst), 0);
+            self.state.shutdown.store(true, Ordering::Relaxed);
+            self.server.join().unwrap().unwrap();
+            let _ = std::fs::remove_dir_all(&self.dir);
+        }
+    }
+
+    #[test]
+    fn chat_completions_streams_sse_from_llm() {
+        use std::io::Write;
+        let fake = start_with_fake_llm("sse", |mut s| {
+            let sse = concat!(
+                "HTTP/1.1 200 OK\r\n",
+                "Content-Type: text/event-stream\r\n",
+                "Connection: close\r\n\r\n",
+                "data: {\"choices\":[{\"delta\":{\"content\":\"Ciao\"}}]}\n\n",
+                "data: {\"choices\":[{\"delta\":{\"content\":\" mondo\"},\"finish_reason\":\"stop\"}]}\n\n",
+                "data: [DONE]\n\n"
+            );
+            let _ = s.write_all(sse.as_bytes());
+            let _ = s.flush();
+            let _ = s.shutdown(std::net::Shutdown::Write);
+            thread::sleep(Duration::from_millis(50));
+        });
+        let agent = ureq::AgentBuilder::new().timeout(Duration::from_secs(10)).build();
         let resp = agent
-            .post(&format!("{base}/v1/chat/completions"))
-            .set("Authorization", &bearer)
+            .post(&format!("{}/v1/chat/completions", fake.base))
+            .set("Authorization", &fake.bearer)
             .send_json(json!({ "stream": true, "messages": [{ "role": "user", "content": "hi" }] }))
             .unwrap();
         assert!(resp.content_type().contains("text/event-stream"));
         let text = resp.into_string().unwrap();
         assert!(text.contains("\"Ciao\"") && text.contains("[DONE]"));
-        fake.join().unwrap();
-        for _ in 0..50 {
-            if state.chats.load(Ordering::SeqCst) == 0 {
+        fake.finish();
+    }
+
+    #[test]
+    fn accepted_connections_send_small_writes_at_once() {
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        set_listener_nodelay(&listener);
+        let _client = TcpStream::connect(listener.local_addr().unwrap()).unwrap();
+        let (accepted, _) = listener.accept().unwrap();
+        assert!(accepted.nodelay().unwrap());
+    }
+
+    #[test]
+    fn chat_stream_forwards_each_event_as_the_llm_writes_it() {
+        use std::io::{Read, Write};
+        use std::time::Instant;
+        const EVENTS: usize = 6;
+        const GAP: Duration = Duration::from_millis(150);
+        let upstream_done = Arc::new(AtomicBool::new(false));
+        let done = Arc::clone(&upstream_done);
+        let fake = start_with_fake_llm("sse-live", move |mut s| {
+            let _ = s.set_nodelay(true);
+            let _ = s.write_all(b"HTTP/1.1 200 OK\r\nContent-Type: text/event-stream\r\nTransfer-Encoding: chunked\r\n\r\n");
+            for i in 0..EVENTS {
+                let event = format!("data: {{\"choices\":[{{\"delta\":{{\"content\":\"w{i} \"}}}}]}}\n\n");
+                let _ = write!(s, "{:X}\r\n{event}\r\n", event.len());
+                let _ = s.flush();
+                thread::sleep(GAP);
+            }
+            let event = "data: [DONE]\n\n";
+            let _ = write!(s, "{:X}\r\n{event}\r\n0\r\n\r\n", event.len());
+            let _ = s.flush();
+            done.store(true, Ordering::SeqCst);
+            thread::sleep(Duration::from_millis(50));
+        });
+        let agent = ureq::AgentBuilder::new().timeout(Duration::from_secs(10)).build();
+        let started = Instant::now();
+        let resp = agent
+            .post(&format!("{}/v1/chat/completions", fake.base))
+            .set("Authorization", &fake.bearer)
+            .send_json(json!({ "stream": true, "messages": [{ "role": "user", "content": "hi" }] }))
+            .unwrap();
+        let mut reader = resp.into_reader();
+        let mut text = String::new();
+        let mut arrivals = Vec::new();
+        let mut buf = [0u8; 4096];
+        loop {
+            let n = reader.read(&mut buf).unwrap();
+            if n == 0 {
                 break;
             }
-            thread::sleep(Duration::from_millis(10));
+            text.push_str(&String::from_utf8_lossy(&buf[..n]));
+            while arrivals.len() < text.matches("\n\n").count() {
+                arrivals.push((started.elapsed(), upstream_done.load(Ordering::SeqCst)));
+            }
         }
-        assert_eq!(state.chats.load(Ordering::SeqCst), 0);
-        state.shutdown.store(true, Ordering::Relaxed);
-        server.join().unwrap().unwrap();
-        let _ = std::fs::remove_dir_all(&dir);
+        eprintln!(
+            "time to first event {:?}, events at {:?}, total {:?}",
+            arrivals[0].0,
+            arrivals.iter().map(|a| a.0).collect::<Vec<_>>(),
+            started.elapsed()
+        );
+        assert_eq!(arrivals.len(), EVENTS + 1);
+        assert!(text.contains("\"w0 \"") && text.ends_with("data: [DONE]\n\n"));
+        assert!(!arrivals[0].1, "the first event waited for the whole answer");
+        assert!(arrivals[0].0 < GAP, "first event after {:?}", arrivals[0].0);
+        for (i, (at, _)) in arrivals.iter().enumerate().take(EVENTS).skip(1) {
+            let i = i as u32;
+            assert!(*at >= GAP * i && *at < GAP * i + GAP, "event {i} at {at:?}");
+        }
+        fake.finish();
     }
 }
