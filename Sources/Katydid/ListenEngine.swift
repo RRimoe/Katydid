@@ -1020,7 +1020,8 @@ final class ListenEngine {
         lastVolatileSent = ""
         detection.clearMismatch()
         modelProblem = nil
-        let stream = CloudStream(format: format) { [weak self] wav, seconds in
+        let local = translator.ling.config().provider.id == .local
+        let stream = CloudStream(format: format, pause: local ? 0.4 : CloudSegmenter.pause, maxLength: local ? 4.5 : CloudSegmenter.maxLength) { [weak self] wav, seconds in
             guard let self, gen == self.generation else { return nil }
             do {
                 let heard: CloudHeard?
@@ -1156,10 +1157,11 @@ final class ListenEngine {
     var translationOff: () -> Bool = { false }
 
     func translate(_ text: String, source: String, target: String? = nil,
-                   kind: TranslationService.Kind = .sentence, trace: TranslateTrace? = nil) async -> String? {
+                   kind: TranslationService.Kind = .sentence, trace: TranslateTrace? = nil,
+                   onDelta: (@Sendable (String) -> Void)? = nil) async -> String? {
         let target = target ?? resolvedTarget
         if source == target { return text }
-        let out = await translator?.translate(text, source: source, target: target, kind: kind, trace: trace)
+        let out = await translator?.translate(text, source: source, target: target, kind: kind, trace: trace, onDelta: onDelta)
         let coming = kind == .draft && translator?.ling.usable == true
         if out == nil, !coming, segments.allSatisfy({ $0.translation == nil }) && volatileTranslation.isEmpty {
             onSubtitle?(shownDraft.isEmpty ? (segments.last?.text ?? "") : shownDraft, L("翻译暂不可用"))
@@ -1369,7 +1371,15 @@ final class ListenEngine {
         volatileInFlight = true
         Task { [weak self] in
             guard let self else { return }
-            let out = await self.translate(text, source: source, kind: .draft)
+            let out = await self.translate(text, source: source, kind: .draft) { [weak self] partial in
+                DispatchQueue.main.async {
+                    MainActor.assumeIsolated {
+                        guard let self, self.isRunning, epoch == self.volatileEpoch else { return }
+                        self.volatileTranslation = partial
+                        self.renderSubtitles()
+                    }
+                }
+            }
             self.volatileInFlight = false
             guard let out, self.isRunning, epoch == self.volatileEpoch else { return }
             self.volatileTranslation = out

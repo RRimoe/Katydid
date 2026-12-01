@@ -140,29 +140,33 @@ final class TranslationService {
 
     var onDraft: ((Double, Bool) -> Void)?
 
-    func translate(_ text: String, source: String, target: String, kind: Kind, trace: TranslateTrace? = nil) async -> String? {
+    func translate(_ text: String, source: String, target: String, kind: Kind, trace: TranslateTrace? = nil,
+                   onDelta: (@Sendable (String) -> Void)? = nil) async -> String? {
         if source == target { return text }
-        if kind == .draft, googleOff { return nil }
+        let local = ling.config().provider.id == .local
+        if kind == .draft, googleOff, !local { return nil }
         if kind == .draft, let onDraft {
             let started = Date()
-            let out = await chain(text, source: source, target: target, kind: kind, trace: trace)
+            let out = await chain(text, source: source, target: target, kind: kind, trace: trace, onDelta: onDelta)
             onDraft(Date().timeIntervalSince(started), out != nil)
             return out
         }
-        let out = await chain(text, source: source, target: target, kind: kind, trace: trace)
+        let out = await chain(text, source: source, target: target, kind: kind, trace: trace, onDelta: onDelta)
         if kind == .sentence { health.sentencesUntranslated = out == nil }
         return out
     }
 
-    private func chain(_ text: String, source: String, target: String, kind: Kind, trace: TranslateTrace?) async -> String? {
+    private func chain(_ text: String, source: String, target: String, kind: Kind, trace: TranslateTrace?,
+                       onDelta: (@Sendable (String) -> Void)? = nil) async -> String? {
         if kind == .sentence, failNext > 0 {
             failNext -= 1
             trace?.attempts.append(.init(provider: ling.provider.id.rawValue, seconds: 0, failure: "simulated"))
             return nil
         }
-        if kind != .draft, ling.usable, lingWorthTrying() {
+        let local = ling.config().provider.id == .local
+        if (kind != .draft || local), ling.usable, lingWorthTrying() {
             let started = Date()
-            let (out, failure) = await viaLing(text, source: source, target: target, kind: kind, trace: trace)
+            let (out, failure) = await viaLing(text, source: source, target: target, kind: kind, trace: trace, onDelta: onDelta)
             trace?.attempts.append(.init(provider: ling.provider.id.rawValue, seconds: Date().timeIntervalSince(started),
                                          failure: out == nil ? failure : nil))
             if let out {
@@ -204,7 +208,7 @@ final class TranslationService {
     }
 
     private func viaLing(_ text: String, source: String, target: String, kind: Kind,
-                         trace: TranslateTrace?) async -> (String?, String) {
+                         trace: TranslateTrace?, onDelta: (@Sendable (String) -> Void)? = nil) async -> (String?, String) {
         let from = source == "auto" ? "the spoken language" : Self.englishName(source)
         if kind == .sentence || kind == .file, let ctx = fixContext?(text) {
             return await viaLingFixing(text, from: from, target: target, kind: kind, ctx: ctx, trace: trace)
@@ -218,10 +222,17 @@ final class TranslationService {
         prompt += "\nSubtitle: " + text
         do {
             let priority: LingClient.Priority = kind == .speak ? .speak : kind == .file ? .notes : .translate
+            let deltaHandler: (@Sendable (String) -> Void)? = onDelta.map { cb in
+                { raw in
+                    let p = raw.components(separatedBy: "</think>").last?.trimmingCharacters(in: .whitespaces) ?? raw
+                    if !p.isEmpty { cb(p) }
+                }
+            }
             let out = try await ling.chat(content: prompt, instruction: "Translate.", priority: priority,
                                           maxTokens: 400, timeout: kind == .speak ? 10 : kind == .file ? 20 : 6,
                                           role: kind == .file ? "file" : "translate",
-                                          onQueued: { [weak trace] in trace?.lingQueue += $0 })
+                                          onQueued: { [weak trace] in trace?.lingQueue += $0 },
+                                          onDelta: deltaHandler)
             if out.isEmpty { return (nil, "empty") }
             guard let clean = Self.cleanTranslation(out, target: target) else {
                 debugLog("translate ling: reply was a remark, not a translation; dropped")
@@ -305,7 +316,7 @@ final class TranslationService {
     func hear(wav: Data, seconds: Double, target: String, hint: String?,
               priority: LingClient.Priority = .translate) async throws -> CloudHeard? {
         if ling.transcribes {
-            let heard = try await ling.transcribe(wav, language: nil)
+            let heard = try await ling.transcribe(wav, language: nil, skipVad: true)
             return CloudHearing.transcript(heard.text, reported: heard.language, hint: hint, target: target, seconds: seconds)
         }
         guard ling.hearsAudio else { throw LingClient.Failure.noKey }

@@ -503,7 +503,8 @@ final class LingClient: ObservableObject {
 
     func chat(content: String, instruction: String, priority: Priority, json: Bool = false,
               maxTokens: Int = 1024, timeout: TimeInterval = 30, model: String? = nil, audio: Data? = nil,
-              role: String? = nil, patient: Bool = false, onQueued: ((Double) -> Void)? = nil) async throws -> String {
+              role: String? = nil, patient: Bool = false, onQueued: ((Double) -> Void)? = nil,
+              onDelta: (@Sendable (String) -> Void)? = nil) async throws -> String {
         let all = config()
         let notesSide = priority == .notes && all.notesApart
         if notesSide && all.notesBadAddress { throw Failure.noKey }
@@ -519,6 +520,7 @@ final class LingClient: ObservableObject {
         let host = Self.server(c.base)
         let gate = gate(c.base)
         let generation = settingsGeneration
+        let streaming = onDelta != nil && audio == nil && !json
         let call = CallLabel(provider: c.provider.id.rawValue, model: model ?? c.textModel,
                              role: role ?? (priority == .notes ? "notes" : "translate"))
         var body: [String: Any] = [
@@ -530,7 +532,7 @@ final class LingClient: ObservableObject {
                      ["type": "text", "text": instruction]]
                 } ?? instruction],
             ],
-            "stream": false,
+            "stream": streaming,
         ]
         c.shape(&body, maxTokens: maxTokens, templateKwargs: !noTemplateKwargs.contains(host))
         if json { body["response_format"] = ["type": "json_object"] }
@@ -545,12 +547,16 @@ final class LingClient: ObservableObject {
             let started = Date()
             do {
                 let root: [String: Any]
-                do {
-                    root = try await postChat(body, base: c.base, key: key, timeout: timeout, notes: notesSide)
-                } catch Failure.http(400) where body["response_format"] != nil {
-                    debugLog("ling: \(priority) JSON mode refused (400), asking again without it")
-                    body["response_format"] = nil
-                    root = try await postChat(body, base: c.base, key: key, timeout: timeout, notes: notesSide)
+                if streaming {
+                    root = try await postChatStream(body, base: c.base, key: key, timeout: timeout, notes: notesSide, onDelta: onDelta!)
+                } else {
+                    do {
+                        root = try await postChat(body, base: c.base, key: key, timeout: timeout, notes: notesSide)
+                    } catch Failure.http(400) where body["response_format"] != nil {
+                        debugLog("ling: \(priority) JSON mode refused (400), asking again without it")
+                        body["response_format"] = nil
+                        root = try await postChat(body, base: c.base, key: key, timeout: timeout, notes: notesSide)
+                    }
                 }
                 guard let choice = (root["choices"] as? [[String: Any]])?.first,
                       let message = choice["message"] as? [String: Any],
@@ -665,6 +671,11 @@ final class LingClient: ObservableObject {
                         body["voice"] = voice
                     }
                     if let language { body["language_id"] = language }
+                } else if c.provider.id == .local {
+                    body["stream"] = true
+                    body["stream_format"] = "sse"
+                    if let language { body["language"] = language }
+                    body["voice"] = voice ?? c.voices.first?.id ?? "af_heart"
                 } else {
                     if c.provider.id != .openrouter { body["stream"] = true }
                     body["voice"] = voice ?? c.voices.first?.id ?? "Kore"
@@ -733,7 +744,7 @@ final class LingClient: ObservableObject {
 
     // MARK: Recognition
 
-    func transcribe(_ wav: Data, language: String?, timeout: TimeInterval = 12) async throws -> (text: String, language: String?) {
+    func transcribe(_ wav: Data, language: String?, timeout: TimeInterval = 12, draft: Bool = false, skipVad: Bool = false) async throws -> (text: String, language: String?) {
         guard let key else { throw Failure.noKey }
         let c = config()
         guard let base = c.hearBase, let model = c.hearModel else { throw Failure.noKey }
@@ -744,7 +755,9 @@ final class LingClient: ObservableObject {
         let call = CallLabel(provider: c.provider.id.rawValue, model: model, role: "heard-them")
         var req = URLRequest(url: base.appendingPathComponent("audio/transcriptions"))
         req.httpMethod = "POST"
-        req.timeoutInterval = timeout
+        req.timeoutInterval = draft ? min(timeout, 10) : timeout
+        req.setValue(draft ? "draft" : "final", forHTTPHeaderField: "X-Katydid-Priority")
+        if skipVad { req.setValue("off", forHTTPHeaderField: "X-Katydid-VAD") }
         let boundary = "katydid-" + UUID().uuidString
         req.setValue("multipart/form-data; boundary=\(boundary)", forHTTPHeaderField: "Content-Type")
         var fields = [("model", model), ("temperature", "0")]
@@ -791,6 +804,93 @@ final class LingClient: ObservableObject {
     }
 
     // MARK: Transport
+
+    private func postChatStream(_ body: [String: Any], base: URL? = nil, key: String, timeout: TimeInterval,
+                                notes: Bool = false, onDelta: @Sendable (String) -> Void) async throws -> [String: Any] {
+        do {
+            return try await postStream("chat/completions", body: body, base: base, key: key, timeout: timeout, notes: notes, onDelta: onDelta)
+        } catch Failure.http(let code) where (code == 400 || code == 422) && body["chat_template_kwargs"] != nil {
+            var plain = body
+            plain["chat_template_kwargs"] = nil
+            do {
+                let root = try await postStream("chat/completions", body: plain, base: base, key: key, timeout: timeout, notes: notes, onDelta: onDelta)
+                debugLog("ai custom: chat_template_kwargs refused (HTTP \(code)), sent without it from now on")
+                noTemplateKwargs.insert(Self.server(base ?? config().base))
+                return root
+            } catch {
+                throw Failure.http(code)
+            }
+        }
+    }
+
+    private func postStream(_ path: String, body: [String: Any], base: URL? = nil, key: String, timeout: TimeInterval,
+                            notes: Bool = false, onDelta: @Sendable (String) -> Void) async throws -> [String: Any] {
+        guard let base = base ?? config().base else { throw Failure.noKey }
+        var req = URLRequest(url: base.appendingPathComponent(path))
+        req.httpMethod = "POST"
+        req.timeoutInterval = timeout
+        if !key.isEmpty { req.setValue("Bearer \(key)", forHTTPHeaderField: "Authorization") }
+        authorizeSidecar(&req)
+        req.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        req.httpBody = try JSONSerialization.data(withJSONObject: body)
+        let bytes: URLSession.AsyncBytes
+        let response: URLResponse
+        do {
+            (bytes, response) = try await session.bytes(for: req)
+        } catch let e as URLError where e.code == .timedOut {
+            throw Failure.timeout
+        } catch {
+            throw Failure.network
+        }
+        let http = response as? HTTPURLResponse
+        let code = http?.statusCode ?? 0
+        switch code {
+        case 200: break
+        case 401, 403:
+            if !notes, keyState != .invalid { keyState = .invalid }
+            throw Failure.invalidKey
+        case 429:
+            lastRetryAfter = Self.retryAfterSeconds(http?.value(forHTTPHeaderField: "Retry-After"))
+            throw Failure.rateLimited
+        default:
+            throw Failure.http(code)
+        }
+        let type = http?.value(forHTTPHeaderField: "Content-Type") ?? ""
+        if !type.contains("event-stream") {
+            var data = Data()
+            for try await b in bytes { data.append(b) }
+            guard let root = try JSONSerialization.jsonObject(with: data) as? [String: Any] else { throw Failure.parse }
+            if let whole = ((root["choices"] as? [[String: Any]])?.first?["message"] as? [String: Any])?["content"] as? String {
+                let t = whole.trimmingCharacters(in: .whitespacesAndNewlines)
+                if !t.isEmpty { onDelta(t) }
+            }
+            return root
+        }
+        var acc = ""
+        var finish: String?
+        var usage: [String: Any]?
+        for try await line in bytes.lines {
+            guard line.hasPrefix("data:") else { continue }
+            let raw = line.dropFirst(5).trimmingCharacters(in: .whitespaces)
+            if raw.isEmpty { continue }
+            if raw == "[DONE]" { break }
+            guard let obj = try? JSONSerialization.jsonObject(with: Data(raw.utf8)) as? [String: Any] else { continue }
+            if let u = obj["usage"] as? [String: Any] { usage = u }
+            let choice = (obj["choices"] as? [[String: Any]])?.first
+            if let fr = choice?["finish_reason"] as? String, !fr.isEmpty { finish = fr }
+            let delta = (choice?["delta"] as? [String: Any])?["content"] as? String
+                ?? (choice?["message"] as? [String: Any])?["content"] as? String
+            if let delta, !delta.isEmpty {
+                acc += delta
+                onDelta(acc)
+            }
+        }
+        var root: [String: Any] = [
+            "choices": [["message": ["content": acc], "finish_reason": finish ?? "stop"]],
+        ]
+        if let usage { root["usage"] = usage }
+        return root
+    }
 
     private func postChat(_ body: [String: Any], base: URL? = nil, key: String, timeout: TimeInterval,
                           notes: Bool = false) async throws -> [String: Any] {

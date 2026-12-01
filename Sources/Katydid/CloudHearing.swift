@@ -168,6 +168,9 @@ struct CloudSegmenter {
     static let pause = 0.6, maxLength = 8.0, minSpeech = 0.25, preRoll = 0.15, tail = 0.15, cutWindow = 2.0
     static let steady: Float = 2.0
 
+    var pauseAfter: Double = Self.pause
+    var maxDuration: Double = Self.maxLength
+
     private var pending: [Int16] = []
     private var current: [Int16] = []
     private var levels: [Float] = []
@@ -220,9 +223,9 @@ struct CloudSegmenter {
         current.append(contentsOf: frame)
         levels.append(level)
         if isLoud { quiet = 0; loud += 1 } else { quiet += 1 }
-        if Double(quiet * f) >= Self.pause * 16000 {
+        if Double(quiet * f) >= pauseAfter * 16000 {
             close(current.count - quiet * f + Int(Self.tail * 16000), emit: emit)
-        } else if Double(current.count) >= Self.maxLength * 16000 {
+        } else if Double(current.count) >= maxDuration * 16000 {
             let from = max(1, levels.count - Int(Self.cutWindow * 16000 / Double(f)))
             var cut = from
             for i in from..<levels.count where levels[i] < levels[cut] { cut = i }
@@ -274,12 +277,14 @@ final class CloudStream: RecognitionStream, @unchecked Sendable {
     private var calls: [Int: Task<Void, Never>] = [:]
     private var ended = false
 
-    init(format: AVAudioFormat? = nil, hear: @escaping Hear) {
+    init(format: AVAudioFormat? = nil, pause: Double = CloudSegmenter.pause, maxLength: Double = CloudSegmenter.maxLength, hear: @escaping Hear) {
         if let format, format.sampleRate == 16000, format.channelCount == 1, format.commonFormat == .pcmFormatInt16 {
             self.format = format
         } else {
             self.format = AVAudioFormat(commonFormat: .pcmFormatInt16, sampleRate: 16000, channels: 1, interleaved: true)!
         }
+        self.segmenter.pauseAfter = pause
+        self.segmenter.maxDuration = maxLength
         self.hear = hear
         (results, continuation) = AsyncThrowingStream.makeStream()
     }
