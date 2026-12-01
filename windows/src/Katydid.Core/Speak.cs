@@ -268,7 +268,7 @@ public sealed class SpeakEngine
 
         var clauses = Channel.CreateUnbounded<string>(new UnboundedChannelOptions { SingleReader = true });
         var voice = id[VoiceCatalog.CloudPrefix.Length..];
-        var spoken = 0;
+        var gate = new ClauseGate(heard.Value.Text, to);
         var began = false;
         var totalChunks = 0;
         var voiceLoop = Task.Run(async () =>
@@ -301,18 +301,13 @@ public sealed class SpeakEngine
         {
             Heard = delta;
             Changed?.Invoke();
-            var cut = NextClauseCut(delta, spoken);
-            if (cut > spoken)
-            {
-                var piece = delta[spoken..cut].Trim();
-                spoken = cut;
-                if (piece.Length > 0) clauses.Writer.TryWrite(piece);
-            }
+            foreach (var piece in gate.Feed(delta)) clauses.Writer.TryWrite(piece);
         });
-        if (finalText is { Length: > 0 } && finalText.Length > spoken)
+        if (gate.Why is { } why) Log.Debug($"speak: clauses held until the whole reply was checked ({why})");
+        if (!string.IsNullOrWhiteSpace(finalText))
         {
-            var tail = finalText[spoken..].Trim();
-            if (tail.Length > 0) clauses.Writer.TryWrite(tail);
+            if (gate.Rest(finalText) is not { } rest) Log.Debug("speak: the checked reply does not go on from what was spoken, the rest not sent");
+            else if (rest.Length > 0) clauses.Writer.TryWrite(rest);
         }
         clauses.Writer.TryComplete();
         await voiceLoop;

@@ -4188,4 +4188,75 @@ static class Tests
         }
         finally { LingClient.Spacing = old; }
     }
+
+    public static void ClauseGateSpeaksOnlyCheckedClauses()
+    {
+        const string said = "hello everyone, how are you doing today";
+        var gate = new ClauseGate(said, "it");
+        Equal("Ciao a tutti!", string.Join("|", gate.Feed("Ciao a tutti!")), "a clean clause passes");
+        Equal("Come state oggi?", string.Join("|", gate.Feed("Ciao a tutti! Come state oggi?")), "the next clause passes");
+        Equal("Bene.", gate.Rest("Ciao a tutti! Come state oggi? Bene."), "the rest of the checked reply");
+        Equal("", gate.Rest("Ciao a tutti! Come state oggi?"), "nothing left");
+        Equal(null, gate.Rest("Salve a tutti! Come state oggi?"), "a reply that does not go on from what was spoken");
+
+        Equal(0, new ClauseGate(said, "it").Feed("Here is the translation: Ciao a tutti! Come").Count, "a preamble on the same line");
+        var colon = new ClauseGate(said, "it");
+        Equal(0, colon.Feed("Here is the translation:").Count, "nothing cut yet");
+        Equal(0, colon.Feed("Here is the translation:\nCiao a tutti! Come").Count, "a preamble line");
+        Check(!colon.Open, "a preamble closes the gate");
+        Equal("Ciao a tutti! Come stai?", colon.Rest("Ciao a tutti! Come stai?"), "nothing spoken, the checked reply goes whole");
+        Equal(0, new ClauseGate(said, "it").Feed("Ecco la traduzione: Ciao a tutti!").Count, "an introduction in the target language");
+        Equal(0, new ClauseGate(said, "it").Feed("Ecco:\nCiao a tutti!").Count, "a short introduction line");
+        Equal(0, new ClauseGate(said, "it").Feed("\"Ciao a tutti!\" Come").Count, "a quoted reply");
+        Equal(0, new ClauseGate(said, "it").Feed("Translation: Ciao a tutti! Come").Count, "a labelled reply");
+        Equal(0, new ClauseGate(said, "it").Feed("Hello everyone, how are you? Ciao").Count, "the source repeated");
+        Equal(0, new ClauseGate(said, "it").Feed("Ciao 大家好! Come").Count, "another script");
+        Equal(0, new ClauseGate(said, "ru").Feed("Good morning to all! Как").Count, "Latin text for a Cyrillic target");
+        Equal(1, new ClauseGate(said, "ru").Feed("Доброе утро всем! Как").Count, "Cyrillic for a Cyrillic target");
+        Equal(0, new ClauseGate("大家好，今天怎么样", "en").Feed("大家好，今天怎么样？ Hello").Count, "Chinese for an English target");
+
+        var think = new ClauseGate(said, "it");
+        Equal(0, think.Feed("<think>\n\n").Count, "an empty think block waits");
+        Equal(1, think.Feed("Ciao a tutti! Come").Count, "the answer after it is spoken");
+        Check(think.Open, "the think block does not close the gate");
+
+        var over = new ClauseGate(said, "it");
+        Equal(1, over.Feed("Ciao a tutti! Come").Count, "first clause");
+        Equal(0, over.Feed("Salve a tutti! Come state?").Count, "a reply that starts over");
+        Check(!over.Open, "starting over closes the gate");
+    }
+
+    public static async Task LocalSpeechHoldsAPreambleBack()
+    {
+        var old = LingClient.Spacing; LingClient.Spacing = 0;
+        try
+        {
+            var fake = new Service((u, _) =>
+            {
+                if (u.EndsWith("audio/transcriptions")) return Status(200, "{\"text\":\"hello everyone how are you doing today\",\"language\":\"en\"}");
+                if (u.EndsWith("audio/speech"))
+                    return new HttpResponseMessage(HttpStatusCode.OK)
+                    {
+                        Content = new StringContent("data: {\"audio\":\"AQACAA==\"}\n\ndata: {\"type\":\"speech.audio.done\"}\n\n", Encoding.UTF8, "text/event-stream"),
+                    };
+                return new HttpResponseMessage(HttpStatusCode.OK)
+                {
+                    Content = new StringContent(
+                        "data: {\"choices\":[{\"delta\":{\"content\":\"Here is the translation:\\n\"}}]}\n\n"
+                        + "data: {\"choices\":[{\"delta\":{\"content\":\"Ciao a tutti! \"}}]}\n\n"
+                        + "data: {\"choices\":[{\"delta\":{\"content\":\"Come state oggi?\"},\"finish_reason\":\"stop\"}]}\n\n"
+                        + "data: [DONE]\n\n",
+                        Encoding.UTF8, "text/event-stream"),
+                };
+            });
+            var (ling, settings) = Using(fake, AIProvider.Local.Id, key: null);
+            settings.Speak = true; settings.SpeakFrom = "en"; settings.SpeakTo = "it";
+            var engine = new SpeakEngine(ling, new Translator(ling), new SessionStore(), settings, () => "it", () => null, new NoVoice());
+            var spoken = await engine.Speak(Wav.Bytes(Tone(1)), new Sink());
+            Equal("Ciao a tutti! Come state oggi?", spoken, "the checked translation");
+            var voiced = fake.Sent.Where(x => x.url.EndsWith("audio/speech")).Select(x => JsonNode.Parse(x.body)!["input"]!.GetValue<string>()).ToList();
+            Equal("Ciao a tutti! Come state oggi?", string.Join("|", voiced), "only the checked translation is voiced");
+        }
+        finally { LingClient.Spacing = old; }
+    }
 }
