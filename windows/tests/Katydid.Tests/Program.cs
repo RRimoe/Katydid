@@ -805,6 +805,34 @@ static class Tests
         Check(!ListenEngine.ConfirmsSentenceEnd("We can stop", "We can stop. Then"), "the earlier draft had no end");
     }
 
+    public static void DropsTheLineBeforeWhenTheModelRepeatsIt()
+    {
+        const string before = "Buongiorno a tutti e grazie per esservi uniti.";
+        Equal("Oggi parliamo del bilancio.", Translator.DropEcho(before + " Oggi parliamo del bilancio.", before), "the context translated again, in front");
+        Equal("Oggi parliamo del bilancio.", Translator.DropEcho("buongiorno a tutti, e grazie per esservi uniti — Oggi parliamo del bilancio.", before), "however it is spelled");
+        Equal("Oggi parliamo del bilancio.", Translator.DropEcho("Oggi parliamo del bilancio. " + before, before), "or after");
+        Equal(before, Translator.DropEcho(before, before), "a reply that is only the line before is left alone");
+        Equal("Oggi parliamo del bilancio.", Translator.DropEcho("Oggi parliamo del bilancio.", before), "an honest reply is kept");
+        Equal("Buongiorno a tutti.", Translator.DropEcho("Buongiorno a tutti. Buongiorno a tutti.", null, "Good morning everyone."), "a reply said twice");
+        Equal("Grazie, grazie.", Translator.DropEcho("Grazie, grazie.", null, "Thanks, thanks."), "unless the speaker said it twice");
+        Check(Translator.Echoing("Buongiorno a tu", before), "the start of an echo is held back while it streams");
+        Check(!Translator.Echoing("Oggi", before), "a new start isn't");
+    }
+
+    public static async Task LocalTranslationDoesNotRepeatTheLineBefore()
+    {
+        string Text(string t) => new JsonObject { ["choices"] = new JsonArray(new JsonObject { ["finish_reason"] = "stop", ["message"] = new JsonObject { ["content"] = t } }) }.ToJsonString();
+        var fake = new Service((_, _) => Status(200, Text("Buongiorno a tutti. Oggi parliamo del bilancio.")));
+        var (ling, _) = Using(fake, AIProvider.Local.Id, key: null);
+        var tr = new Translator(ling) { GoogleOff = true };
+        var shown = new List<string>();
+        Equal("Oggi parliamo del bilancio.", await tr.Translate("Today we talk about the budget.", "en", "it", Translator.Kind.Sentence,
+            before: "Good morning everyone.", beforeDst: "Buongiorno a tutti.", onDelta: shown.Add), "the echo dropped");
+        Check(shown.All(p => !p.StartsWith("Buongiorno")), "and never shown while it streams");
+        var prompt = JsonNode.Parse(fake.Sent[^1].body)!["messages"]![0]!["content"]!.GetValue<string>();
+        Check(prompt.Contains("already shown as: Buongiorno a tutti."), "told how the line before was translated");
+    }
+
     // MARK: Segmenter
 
     static short[] Tone(double seconds, double amp = 0.3, bool syllables = true, double wobble = 0) =>

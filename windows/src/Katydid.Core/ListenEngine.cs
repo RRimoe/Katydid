@@ -32,6 +32,7 @@ public sealed class ListenEngine
     string? lastDraftSrc, lastDraftBefore, lastDraftDst;
     DateTime lastSpeechAt = DateTime.MinValue, lastCutAt = DateTime.MinValue;
     readonly SortedDictionary<int, string> said = [];
+    readonly SortedDictionary<int, string> saidDst = [];
     (int Index, string Text, int Spoken)? sentenceDraft;
     bool askingSubject;
     int subjectAt;
@@ -174,7 +175,7 @@ public sealed class ListenEngine
         lock (gate)
         {
             done.Clear(); segments.Clear(); inFlight.Clear(); prints.Clear(); clusterer = new(); emitted.Clear();
-            said.Clear(); sentenceDraft = null; askingSubject = false; subjectAt = 0; translator.Subject = null;
+            said.Clear(); saidDst.Clear(); sentenceDraft = null; askingSubject = false; subjectAt = 0; translator.Subject = null;
             drafts.Clear(); draftTranslations.Clear(); drafting = false; draftedIndex = 0; draftedAt = 0; draftedTranslatedIndex = 0; draftedTranslatedAt = 0; slowDrafts = 0;
             CancelDraftTranslateLocked();
             lastDraftSrc = lastDraftBefore = lastDraftDst = null;
@@ -285,7 +286,7 @@ public sealed class ListenEngine
             try { text = await translator.Draft(Wav.Bytes(pcm), lang, skipVad: skipVad); }
             catch (LingException e) { Log.Debug($"listen: draft failed {e.Message}"); }
             bool translateDraft = false;
-            string? before = null;
+            string? before = null, beforeDst = null;
             CancellationToken draftCancel = default;
             lock (gate)
             {
@@ -319,6 +320,7 @@ public sealed class ListenEngine
                             draftTranslateCts = new CancellationTokenSource();
                             draftCancel = draftTranslateCts.Token;
                             before = said.Where(k => k.Key < index).Select(k => k.Value).LastOrDefault();
+                            beforeDst = BeforeDstLocked(index);
                             translateDraft = true;
                         }
                     }
@@ -330,7 +332,7 @@ public sealed class ListenEngine
                 var target = Target;
                 var src = lang ?? "auto";
                 var dst = await translator.Translate(text, src, target, Translator.Kind.Draft, Priority.Translate,
-                    before: before, cancel: draftCancel, onDelta: partial =>
+                    before: before, beforeDst: beforeDst, cancel: draftCancel, onDelta: partial =>
                     {
                         bool updated = false;
                         lock (gate)
@@ -401,6 +403,17 @@ public sealed class ListenEngine
     string? Before(int index)
     {
         lock (gate) return said.Where(s => s.Key < index).Select(s => s.Value).LastOrDefault();
+    }
+
+    string? BeforeDst(int index)
+    {
+        lock (gate) return BeforeDstLocked(index);
+    }
+
+    string? BeforeDstLocked(int index)
+    {
+        var key = said.Keys.Where(k => k < index).DefaultIfEmpty(0).Max();
+        return key > 0 && saidDst.TryGetValue(key, out var dst) ? dst : null;
     }
 
     void AskSubject()
@@ -524,7 +537,7 @@ public sealed class ListenEngine
             var started = DateTime.UtcNow;
             try
             {
-                heard = await translator.Hear(wav, Target, lang, said: t => Said(seg.Index, t), before: () => Before(seg.Index),
+                heard = await translator.Hear(wav, Target, lang, said: t => Said(seg.Index, t), before: () => Before(seg.Index), beforeDst: () => BeforeDst(seg.Index),
                     streamed: partial => Streamed(seg.Index, partial), cached: t => CachedDraft(seg.Index, t), skipVad: skipVad);
                 Interlocked.Exchange(ref serverErrors, 0);
                 Problem = null;
@@ -544,6 +557,11 @@ public sealed class ListenEngine
             lock (gate)
             {
                 done[seg.Index] = heard;
+                if (heard?.Translation is { } dst && heard.Original.Length > 0)
+                {
+                    saidDst[seg.Index] = dst;
+                    while (saidDst.Count > SubjectLines) saidDst.Remove(saidDst.Keys.First());
+                }
                 if (!RoomSide && heard?.Translation is { } tr && seg.Index >= nextToDeliver)
                     draftTranslations[seg.Index] = tr;
             }

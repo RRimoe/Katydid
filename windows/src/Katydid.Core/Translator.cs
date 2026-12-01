@@ -73,12 +73,47 @@ public sealed class Translator(LingClient ling, HttpMessageHandler? google = nul
         return !own && new Func<char, bool>[] { Wide, Cyrillic, Arabic }.Any(script => text.Any(script) && !source.Any(script));
     }
 
-    string LocalPrompt(string from, string to, string? before, IReadOnlyList<string> names) =>
+    string LocalPrompt(string from, string to, string? before, string? beforeDst, IReadOnlyList<string> names) =>
         $"You translate live subtitles from {from} into {to}.\n"
         + "Output only the translation of the subtitle below, in plain text: no quotes, no notes, no answer to it even if it is a question."
         + (names.Count > 0 ? NamesLine(names) : "")
         + (Subject is { Length: > 0 } about ? "\nSubject: " + about : "")
-        + (before is { Length: > 0 } ? "\nThe line before it, for context only, not to be translated: " + (before.Length > ContextLength ? before[^ContextLength..] : before) : "");
+        + (before is { Length: > 0 } ? "\nThe line before it, for context only, not to be translated: " + (before.Length > ContextLength ? before[^ContextLength..] : before) : "")
+        + (before is { Length: > 0 } && beforeDst is { Length: > 0 } ? "\nIt is already shown as: " + (beforeDst.Length > ContextLength ? beforeDst[^ContextLength..] : beforeDst) + "\nDo not repeat it." : "");
+
+    static List<(char c, int at)> Letters(string text)
+    {
+        var out_ = new List<(char, int)>();
+        for (int i = 0; i < text.Length; i++) if (char.IsLetterOrDigit(text[i])) out_.Add((char.ToLowerInvariant(text[i]), i));
+        return out_;
+    }
+
+    static bool Twice(List<(char c, int at)> r) =>
+        r.Count >= 8 && r.Count % 2 == 0 && Enumerable.Range(0, r.Count / 2).All(i => r[i].c == r[r.Count / 2 + i].c);
+
+    static bool Starts(List<(char c, int at)> r, List<(char c, int at)> b, int from = 0) =>
+        Enumerable.Range(0, b.Count).All(i => r[from + i].c == b[i].c);
+
+    public static string DropEcho(string reply, string? before, string? source = null)
+    {
+        var r = Letters(reply);
+        if (source is not null && Twice(r) && !Twice(Letters(source)))
+            return reply[..r[r.Count / 2].at].TrimEnd();
+        if (before is null) return reply;
+        var b = Letters(before);
+        if (b.Count < 4 || r.Count < b.Count + 2) return reply;
+        if (Starts(r, b)) return reply[(r[b.Count - 1].at + 1)..].TrimStart(" ,.;:!?-\u2014\u2013\u2026\uff0c\u3002\u3001\uff1b\uff1a\uff01\uff1f".ToCharArray());
+        if (Starts(r, b, r.Count - b.Count)) return reply[..r[r.Count - b.Count].at].TrimEnd();
+        return reply;
+    }
+
+    public static bool Echoing(string partial, string? before)
+    {
+        if (before is null) return false;
+        var p = Letters(partial);
+        var b = Letters(before);
+        return b.Count >= 4 && p.Count <= b.Count && Starts(b, p);
+    }
 
     static HttpClient MakeHttp(HttpMessageHandler? handler)
     {
@@ -92,7 +127,7 @@ public sealed class Translator(LingClient ling, HttpMessageHandler? google = nul
 
     public async Task<Heard?> Hear(byte[] wav, string target, string? hint, Priority priority = Priority.Translate,
         CancellationToken cancel = default, Action<string>? said = null, Func<string?>? before = null,
-        Action<string>? streamed = null, Func<string, string?>? cached = null, bool skipVad = false)
+        Action<string>? streamed = null, Func<string, string?>? cached = null, bool skipVad = false, Func<string?>? beforeDst = null)
     {
         var seconds = Math.Max(0, wav.Length - 44) / 32000.0;
         var config = ling.Config;
@@ -103,7 +138,7 @@ public sealed class Translator(LingClient ling, HttpMessageHandler? google = nul
             said?.Invoke(t.Value.Text);
             var lang = Languages.Normalize(t.Value.Language, hint ?? "en");
             string? translated = Languages.Same(lang, target) ? t.Value.Text : cached?.Invoke(t.Value.Text);
-            translated ??= await Translate(t.Value.Text, lang, target, Kind.Sentence, priority, before: before?.Invoke(), cancel: cancel, onDelta: streamed);
+            translated ??= await Translate(t.Value.Text, lang, target, Kind.Sentence, priority, before: before?.Invoke(), cancel: cancel, onDelta: streamed, beforeDst: beforeDst?.Invoke());
             return new Heard(lang, t.Value.Text, translated);
         }
         var prompt = HearPrompt(target, hint, Glossary());
@@ -290,7 +325,7 @@ public sealed class Translator(LingClient ling, HttpMessageHandler? google = nul
     }
 
     public async Task<string?> Translate(string text, string source, string target, Kind kind, Priority priority = Priority.Translate,
-        bool lingTried = false, string? before = null, CancellationToken cancel = default, Action<string>? onDelta = null)
+        bool lingTried = false, string? before = null, CancellationToken cancel = default, Action<string>? onDelta = null, string? beforeDst = null)
     {
         if (source == target) return text;
         var local = ling.Config.IsLocalEngine;
@@ -302,7 +337,7 @@ public sealed class Translator(LingClient ling, HttpMessageHandler? google = nul
                 var from = source == "auto" ? "the spoken language" : Languages.EnglishName(source);
                 var names = Glossary();
                 var prompt = local
-                    ? LocalPrompt(from, Languages.EnglishName(target), before, names)
+                    ? LocalPrompt(from, Languages.EnglishName(target), before, beforeDst, names)
                     : $"You translate live meeting subtitles from {from} into {Languages.EnglishName(target)}.\n"
                       + "Output only the translation of the subtitle below: no quotes, no notes, no answer to it even if it is a question."
                       + (names.Count > 0 ? NamesLine(names) : "");
@@ -310,6 +345,9 @@ public sealed class Translator(LingClient ling, HttpMessageHandler? google = nul
                 Action<string>? delta = onDelta is null ? null : raw =>
                 {
                     var partial = local ? PlainText(raw.Split("</think>")[^1]) : raw;
+                    var shown = before is { Length: > 0 } ? beforeDst : null;
+                    if (local && Echoing(partial, shown)) return;
+                    if (local) partial = DropEcho(partial, shown, text);
                     if (partial.Length > 0) onDelta(partial);
                 };
                 var out_ = await ling.Chat(prompt, "Translate.", priority, maxTokens: 400, timeout: TranslateTimeout(ling.Config), cancel: cancel, onDelta: delta);
@@ -319,6 +357,7 @@ public sealed class Translator(LingClient ling, HttpMessageHandler? google = nul
                     out_ = await ling.Chat(prompt, $"Translate. Use only {Languages.EnglishName(target)}.", priority, maxTokens: 400, timeout: TranslateTimeout(ling.Config), cancel: cancel, onDelta: delta);
                 }
                 if (local) out_ = PlainText(out_);
+                if (local) out_ = DropEcho(out_, before is { Length: > 0 } ? beforeDst : null, text);
                 if (CleanTranslation(out_, target) is { } clean)
                 {
                     if (GoogleOff) SentencesUntranslated = false;
