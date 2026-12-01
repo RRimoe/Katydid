@@ -27,9 +27,6 @@ impl AppState {
         let hw = hardware::detect(&manifest);
         let default_profile = hw.recommended_profile.clone();
         let token = new_token();
-        if let Err(e) = write_token_file(&data_dir, &token) {
-            eprintln!("katydid-sidecar: cannot write the access token: {e}");
-        }
         Arc::new(Self {
             manifest,
             manifest_source: source.to_string(),
@@ -41,6 +38,12 @@ impl AppState {
             shutdown: AtomicBool::new(false),
             token,
         })
+    }
+
+    fn publish_token(&self) {
+        if let Err(e) = write_token_file(&self.data_dir, &self.token) {
+            eprintln!("katydid-sidecar: cannot write the access token: {e}");
+        }
     }
 
     pub fn hardware_now(&self) -> HardwareInfo {
@@ -127,6 +130,7 @@ impl AppState {
 pub fn run_server(port: u16, state: Arc<AppState>) -> Result<(), String> {
     let addr = format!("127.0.0.1:{port}");
     let server = Server::http(&addr).map_err(|e| format!("Impossibile avviare HTTP su {addr}: {e}"))?;
+    state.publish_token();
     eprintln!("katydid-sidecar listening on http://{addr}");
 
     while !state.shutdown.load(Ordering::Relaxed) {
@@ -843,12 +847,35 @@ mod tests {
         let dir = std::env::temp_dir().join(format!("katydid-tok-{}", std::process::id()));
         let a = AppState::new(dir.clone(), false);
         let path = dir.join(TOKEN_FILE);
+        a.publish_token();
         assert_eq!(std::fs::read_to_string(&path).unwrap(), a.token);
         assert_eq!(a.token.len(), 64);
         assert_eq!(std::fs::metadata(&path).unwrap().permissions().mode() & 0o777, 0o600);
         let b = AppState::new(dir.clone(), false);
         assert_ne!(a.token, b.token);
+        b.publish_token();
         assert_eq!(std::fs::read_to_string(&path).unwrap(), b.token);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn a_second_sidecar_on_the_same_port_keeps_the_first_token() {
+        let dir = std::env::temp_dir().join(format!("katydid-two-{}", std::process::id()));
+        let path = dir.join(TOKEN_FILE);
+        let port = std::net::TcpListener::bind("127.0.0.1:0").unwrap().local_addr().unwrap().port();
+        let first = AppState::new(dir.clone(), false);
+        let running = Arc::clone(&first);
+        let server = thread::spawn(move || run_server(port, running));
+        for _ in 0..100 {
+            if std::fs::read_to_string(&path).is_ok_and(|t| t == first.token) {
+                break;
+            }
+            thread::sleep(std::time::Duration::from_millis(20));
+        }
+        assert!(run_server(port, AppState::new(dir.clone(), false)).is_err());
+        assert_eq!(std::fs::read_to_string(&path).unwrap(), first.token);
+        first.shutdown.store(true, Ordering::Relaxed);
+        server.join().unwrap().unwrap();
         let _ = std::fs::remove_dir_all(&dir);
     }
 
