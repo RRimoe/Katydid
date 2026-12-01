@@ -483,6 +483,7 @@ pub struct WorkerManager {
     pub stt: Option<SttBackend>,
     pub tts: Option<TtsBackend>,
     pub loaded_profile: Option<String>,
+    pub loaded_request: Option<String>,
     pub last_guard: Option<MemoryGuardResult>,
     pub last_activity: Instant,
 }
@@ -495,6 +496,7 @@ impl WorkerManager {
             stt: None,
             tts: None,
             loaded_profile: None,
+            loaded_request: None,
             last_guard: None,
             last_activity: Instant::now(),
         }
@@ -692,6 +694,27 @@ impl WorkerManager {
         }
     }
 
+    pub fn keep_alive(&mut self) -> bool {
+        let loaded = self.loaded_profile.is_some();
+        if loaded {
+            self.touch();
+        }
+        loaded
+    }
+
+    fn alive(&mut self) -> bool {
+        fn runs(w: &mut WorkerProcess) -> bool {
+            matches!(w.child.try_wait(), Ok(None))
+        }
+        let llm = self.llm.as_mut().is_some_and(runs);
+        let stt = match self.stt.as_mut() {
+            Some(SttBackend::WhisperServer(w)) => runs(w),
+            Some(_) => true,
+            None => false,
+        };
+        llm && stt
+    }
+
     pub fn touch(&mut self) {
         self.last_activity = Instant::now();
     }
@@ -709,6 +732,7 @@ impl WorkerManager {
         crate::tts::release();
         crate::stt::release();
         self.loaded_profile = None;
+        self.loaded_request = None;
         had_any
     }
 
@@ -718,6 +742,12 @@ impl WorkerManager {
         manifest: &Manifest,
         hw: &HardwareInfo,
     ) -> Result<MemoryGuardResult, String> {
+        if self.loaded_request.as_deref() == Some(requested) && self.alive() {
+            if let Some(guard) = self.last_guard.clone() {
+                self.touch();
+                return Ok(guard);
+            }
+        }
         let guard = hardware::guard_profile(requested, hw, manifest);
         if self.loaded_profile.as_deref() == Some(guard.effective_profile.as_str())
             && self.llm.is_some()
@@ -872,12 +902,12 @@ impl WorkerManager {
         }
         self.stt = Some(stt_backend);
 
-        if let Err(e) = wait_health(llm_port, "/health", Duration::from_secs(30)) {
+        if let Err(e) = wait_health(llm_port, "/health", Duration::from_secs(120)) {
             self.unload();
             return Err(format!("llama-server non pronto: {e}"));
         }
         if let Some(port) = stt_health_port {
-            if let Err(e) = wait_health(port, "/", Duration::from_secs(20)) {
+            if let Err(e) = wait_health(port, "/", Duration::from_secs(60)) {
                 self.unload();
                 return Err(format!("whisper-server non pronto: {e}"));
             }
@@ -885,6 +915,7 @@ impl WorkerManager {
 
         self.tts = self.resolve_tts_backend(&profile.tts_model, manifest, hw);
         self.loaded_profile = Some(guard.effective_profile.clone());
+        self.loaded_request = Some(requested.to_string());
         self.last_guard = Some(guard.clone());
         self.touch();
         Ok(guard)

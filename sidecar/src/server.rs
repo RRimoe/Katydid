@@ -66,7 +66,9 @@ impl AppState {
             return (false, Some(format!("Unknown profile {selected}")));
         };
         let download = self.download.lock().unwrap().clone();
-        let workers = self.workers.lock().unwrap();
+        let Ok(workers) = self.workers.try_lock() else {
+            return (true, None);
+        };
         if workers.profile_ready(profile, &self.manifest) && workers.runtime_binary("llama.cpp", &self.manifest).is_some() {
             return (true, None);
         }
@@ -324,6 +326,10 @@ pub fn handle_request(mut req: Request, state: Arc<AppState>) {
                 Ok(guard) => (200, json!({ "ok": true, "guard": guard })),
                 Err(msg) => (503, json!({ "ok": false, "error": msg })),
             }
+        }
+        (Method::Post, "/v1/katydid/keepalive") => {
+            let loaded = state.workers.try_lock().map(|mut w| w.keep_alive()).unwrap_or(true);
+            (200, json!({ "ok": true, "loaded": loaded }))
         }
         (Method::Post, "/v1/katydid/unload") => {
             let released = state.workers.lock().unwrap().unload();
