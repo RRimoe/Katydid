@@ -10,7 +10,7 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/RRimoe/Katydid/releases"><img src="https://img.shields.io/badge/Version-v0.3.0-00C885?style=for-the-badge&logoColor=091311" alt="Version v0.3.0"></a>
+  <a href="https://github.com/RRimoe/Katydid/releases"><img src="https://img.shields.io/badge/Version-v0.4.0-00C885?style=for-the-badge&logoColor=091311" alt="Version v0.4.0"></a>
   &nbsp;
   <a href="README.md"><img src="https://img.shields.io/badge/English-Active-1C212C?style=for-the-badge" alt="English"></a>
   &nbsp;
@@ -42,7 +42,8 @@ Instead of asking users to register API keys, configure local ports, or manually
 - **Zero-Config Local AI**: No API keys, no local URLs, no external AI apps required. Open Katydid, pick a hardware profile, and start listening.
 - **3 One-Click Hardware Profiles**: Pre-tuned Speech-to-Text (STT) + Translation/Notes (LLM) stacks for CPU laptops, 8 GB GPUs / Apple Silicon, and 12 GB+ GPUs.
 - **Automatic Hardware Acceleration**: Auto-detects **CUDA** (NVIDIA), **Metal** (Apple Silicon), **Vulkan**, or **CPU AVX2** at startup without manual flags.
-- **Dynamic Memory Guard (Anti-Swap)**: Checks free RAM and VRAM before every meeting, safely downgrades to a lighter profile if memory is tight, and unloads the models when the call ends.
+- **Dynamic Memory Guard (Anti-Swap)**: Checks free RAM and VRAM before every meeting, safely downgrades to a lighter profile if memory is tight, and unloads the models when the call ends. On Windows the models load when the app opens and stay in memory (about 4.5 GB with the Light profile) so listening starts at once; one switch turns that off.
+- **Meeting or Video (Windows)**: Video mode shows only the translation as it is written, without speakers or notes, for the lowest delay.
 - **Local mode**: With the Katydid local AI service and its offline switch on (both are the default), recognition, translation, notes, and voices run on your computer and Google Translate is never called. Records, recordings, and voiceprints are stored only on your computer. A few things still go online; see [What goes online](#what-goes-online).
 - **Built-in VAD & tuned defaults**: Voice Activity Detection filters silence before transcription; context windows (`2048`/`4096`), Flash Attention, and short translation prompts are pre-configured in the manifest.
 - **Katydid Dark Theme & Multilingual UI**: Cohesive dark UI across Windows, macOS, and Linux, fully localized in **Italian**, **English**, **Chinese**, **Japanese**, and **Korean**.

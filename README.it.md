@@ -10,7 +10,7 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/RRimoe/Katydid/releases"><img src="https://img.shields.io/badge/Versione-v0.3.0-00C885?style=for-the-badge&logoColor=091311" alt="Versione v0.3.0"></a>
+  <a href="https://github.com/RRimoe/Katydid/releases"><img src="https://img.shields.io/badge/Versione-v0.4.0-00C885?style=for-the-badge&logoColor=091311" alt="Versione v0.4.0"></a>
   &nbsp;
   <a href="README.it.md"><img src="https://img.shields.io/badge/Italiano-Attivo-1C212C?style=for-the-badge" alt="Italiano"></a>
   &nbsp;
@@ -42,7 +42,8 @@ Al posto di chiedere API Key, URL locali, porte o l'installazione manuale di sof
 - **AI Locale Zero-Config**: nessuna API Key, nessun indirizzo manuale, nessun tool esterno da configurare. Apri Katydid, scegli un profilo e inizia ad ascoltare.
 - **3 Profili Hardware 1-Click**: accoppiate leggere e pre-tarate di Trascrizione (STT) + Traduzione/Note (LLM) per laptop solo CPU, GPU da 8 GB / Apple Silicon e GPU da 12 GB+.
 - **Auto-rilevamento Accelerazione Hardware**: seleziona automaticamente **CUDA** (NVIDIA), **Metal** (Apple Silicon), **Vulkan** o **CPU AVX2** all'avvio.
-- **Gestione Dinamica della Memoria (Anti-Swap)**: controlla RAM e VRAM libere prima di ogni call, scala automaticamente su un profilo più leggero se la memoria scarseggia e rimuove i modelli dalla memoria quando chiudi la riunione.
+- **Gestione Dinamica della Memoria (Anti-Swap)**: controlla RAM e VRAM libere prima di ogni call, scala automaticamente su un profilo più leggero se la memoria scarseggia e rimuove i modelli dalla memoria quando chiudi la riunione. Su Windows i modelli si caricano all'apertura dell'app e restano in memoria (circa 4,5 GB con il profilo Leggero), così l'ascolto parte subito; un interruttore lo disattiva.
+- **Riunione o Video (Windows)**: la modalità Video mostra solo la traduzione mentre viene scritta, senza interlocutori né note, per il minimo ritardo.
 - **Modalità locale**: con il servizio AI locale di Katydid e il suo interruttore offline attivi (entrambi predefiniti), trascrizione, traduzione, note e voci girano sul tuo computer e Google Traduttore non viene mai chiamato. Registrazioni, archivio e impronte vocali restano solo sul tuo computer. Alcune cose vanno comunque online: vedi [Cosa va online](#cosa-va-online).
 - **VAD integrato e impostazioni pre-tarate**: il filtro Voice Activity Detection taglia i silenzi prima della trascrizione; context window ridotte (`2048`/`4096`), Flash Attention e prompt brevi per la traduzione sono già pre-impostati nel manifest.
 - **Tema Scuro Katydid & Interfaccia in Italiano**: interfaccia scura coerente su Windows, macOS e Linux, localizzata in **Italiano**, **Inglese**, **Cinese**, **Giapponese** e **Coreano**.

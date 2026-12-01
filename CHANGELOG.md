@@ -8,6 +8,10 @@ Katydid is a fork of [Cicada](https://github.com/wquguru/cicada) 1.11.0. Everyth
 release is in [Cicada's changelog](https://github.com/wquguru/cicada/blob/main/CHANGELOG.md); the
 sections below are Katydid's own.
 
+## Unreleased
+
+Local translation is much faster and better: Gemma 4 E2B in the light profile, speech recognition that stays loaded, translations that appear as they are written, and notes written after the meeting. On Windows a Video mode shows only the translation, and the models load when the app opens.
+
 ## 0.3.0 — 2026-11-30
 
 Katydid speaks with its own local voices: Kokoro-82M runs in the sidecar, so simultaneous interpreting no longer needs a cloud voice.
