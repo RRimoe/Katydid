@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "manifest_version": "2026.12.1",
+  "manifest_version": "2026.12.2",
   "remote_url": "https://raw.githubusercontent.com/RRimoe/Katydid/main/sidecar/models-manifest.json",
   "defaults": {
     "port": 18765,
@@ -27,12 +27,12 @@
       "description_en": "Tuned for laptops without a dedicated GPU. Low latency and minimal RAM footprint.",
       "stt_model": "parakeet-tdt-0.6b-v3",
       "stt_fallback": "whisper-large-v3-turbo-q5_0",
-      "llm_model": "ministral-3-3b-q4_k_m",
+      "llm_model": "gemma-4-e2b-q4_k_m",
       "tts_model": "kokoro-multi-lang-v1_0",
       "tts_extra_models": ["vits-piper-de_DE-kerstin-low", "vits-piper-de_DE-thorsten-medium", "vits-mimic3-ko_KO-kss_low"],
       "min_free_ram_mb": 4096,
       "min_free_vram_mb": 0,
-      "estimated_ram_mb": 3200,
+      "estimated_ram_mb": 4500,
       "llm_params": {
         "ctx_size": 8192,
         "flash_attn": true,
@@ -165,6 +165,19 @@
       "url": "https://huggingface.co/unsloth/gemma-4-E4B-it-GGUF/resolve/main/gemma-4-E4B-it-Q4_K_M.gguf",
       "size_bytes": 5000000000,
       "sha256": "",
+      "verify_hf_etag": true,
+      "extract_dir": "",
+      "languages": ["it", "en", "es", "fr", "de", "pt", "zh", "ja", "ko"]
+    },
+    {
+      "id": "gemma-4-e2b-q4_k_m",
+      "kind": "llm",
+      "engine": "llama.cpp",
+      "display_name": "Gemma 4 E2B (Q4_K_M)",
+      "filename": "gemma-4-E2B-it-Q4_K_M.gguf",
+      "url": "https://huggingface.co/unsloth/gemma-4-E2B-it-GGUF/resolve/main/gemma-4-E2B-it-Q4_K_M.gguf",
+      "size_bytes": 3106738272,
+      "sha256": "740185b21d22ceb83a11c3aa62ad5842ef32c70f6096d756bbee85a1e4ec34b8",
       "verify_hf_etag": true,
       "extract_dir": "",
       "languages": ["it", "en", "es", "fr", "de", "pt", "zh", "ja", "ko"]

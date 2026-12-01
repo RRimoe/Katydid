@@ -75,7 +75,7 @@ KOKORO_VOICES = (
 
 LOCAL = Provider(
     "katydid-local", "Katydid Locale", "http://127.0.0.1:18765/v1/", None,
-    text_models=(Model("qwen3.5-4b-q4_k_m"), Model("ministral-3-3b-q4_k_m"), Model("qwen3.5-9b-q4_k_m"), Model("gemma-4-e4b-q4_k_m")),
+    text_models=(Model("qwen3.5-4b-q4_k_m"), Model("gemma-4-e2b-q4_k_m"), Model("ministral-3-3b-q4_k_m"), Model("qwen3.5-9b-q4_k_m"), Model("gemma-4-e4b-q4_k_m")),
     hear_models=(Model("whisper-large-v3-turbo-q5_0"), Model("parakeet-tdt-0.6b-v3"), Model("whisper-large-v3-turbo-q8_0")),
     voice_models=(Model("kokoro-multi-lang-v1_0"),),
     voices=KOKORO_VOICES,

@@ -5,7 +5,7 @@ use std::sync::atomic::AtomicU64;
 
 static DIR_SEQ: AtomicU64 = AtomicU64::new(1);
 
-const LIGHT_LLM: &str = "ministral-3-3b-q4_k_m";
+const LIGHT_LLM: &str = "gemma-4-e2b-q4_k_m";
 const HIGH_LLM: &str = "qwen3.5-9b-q4_k_m";
 const PARAKEET: &str = "parakeet-tdt-0.6b-v3";
 const WHISPER_Q5: &str = "whisper-large-v3-turbo-q5_0";

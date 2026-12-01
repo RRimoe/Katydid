@@ -85,7 +85,7 @@ public sealed class SidecarClient
 
     public static (string SttModel, string LlmModel) ProfileModels(string? profile) => profile switch
     {
-        "light" => ("parakeet-tdt-0.6b-v3", "ministral-3-3b-q4_k_m"),
+        "light" => ("parakeet-tdt-0.6b-v3", "gemma-4-e2b-q4_k_m"),
         "high" => ("whisper-large-v3-turbo-q8_0", "qwen3.5-9b-q4_k_m"),
         _ => ("whisper-large-v3-turbo-q5_0", "qwen3.5-4b-q4_k_m"),
     };
