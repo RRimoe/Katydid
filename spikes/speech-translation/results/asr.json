@@ -9,7 +9,7 @@
      "end": 2.94,
      "audio_s": 2.64,
      "cut_wait_ms": 460,
-     "asr_ms": 238,
+     "asr_ms": 281,
      "text": "So, quick update on the outage from Tuesday night.",
      "wav": "results/segments/app/k8s_incident_00.wav"
     },
@@ -19,7 +19,7 @@
      "end": 10.23,
      "audio_s": 6.69,
      "cut_wait_ms": 1370,
-     "asr_ms": 627,
+     "asr_ms": 618,
      "text": "The root cause was a misconfigured readiness probe on the payment service, which meant Kubernetes kept routing traffic.",
      "wav": "results/segments/app/k8s_incident_01.wav"
     },
@@ -29,7 +29,7 @@
      "end": 12.39,
      "audio_s": 2.16,
      "cut_wait_ms": 510,
-     "asr_ms": 283,
+     "asr_ms": 284,
      "text": "to pods that were still warming their cache.",
      "wav": "results/segments/app/k8s_incident_02.wav"
     },
@@ -39,7 +39,7 @@
      "end": 18.93,
      "audio_s": 5.85,
      "cut_wait_ms": 470,
-     "asr_ms": 541,
+     "asr_ms": 499,
      "text": "Latency at the 99th percentile went from about 200 milliseconds to over 4 seconds.",
      "wav": "results/segments/app/k8s_incident_03.wav"
     },
@@ -49,7 +49,7 @@
      "end": 24.33,
      "audio_s": 4.95,
      "cut_wait_ms": 470,
-     "asr_ms": 424,
+     "asr_ms": 411,
      "text": "We rolled back at 1140 and the error budget for this quarter is now basically gone.",
      "wav": "results/segments/app/k8s_incident_04.wav"
     },
@@ -59,7 +59,7 @@
      "end": 29.7,
      "audio_s": 4.56,
      "cut_wait_ms": 500,
-     "asr_ms": 467,
+     "asr_ms": 413,
      "text": "Going forward, I'd like every service to have a startup probe, not just a liveness check.",
      "wav": "results/segments/app/k8s_incident_05.wav"
     },
@@ -69,7 +69,7 @@
      "end": 33.96,
      "audio_s": 3.81,
      "cut_wait_ms": 540,
-     "asr_ms": 354,
+     "asr_ms": 319,
      "text": "and we should add a canary stage to the deployment pipeline before Friday.",
      "wav": "results/segments/app/k8s_incident_06.wav"
     }
@@ -84,7 +84,7 @@
      "end": 4.65,
      "audio_s": 4.32,
      "cut_wait_ms": 450,
-     "asr_ms": 344,
+     "asr_ms": 333,
      "text": "Okay, let's look at the evaluation numbers for the new retrieval model.",
      "wav": "results/segments/app/ml_review_00.wav"
     },
@@ -94,7 +94,7 @@
      "end": 12.69,
      "audio_s": 7.47,
      "cut_wait_ms": 610,
-     "asr_ms": 569,
+     "asr_ms": 575,
      "text": "We fine-tuned the embedding model on about 40,000 labeled pairs, and recall at 10 improved from 62 to.",
      "wav": "results/segments/app/ml_review_01.wav"
     },
@@ -104,7 +104,7 @@
      "end": 15.03,
      "audio_s": 2.34,
      "cut_wait_ms": 470,
-     "asr_ms": 281,
+     "asr_ms": 247,
      "text": "to 71% on the held out set.",
      "wav": "results/segments/app/ml_review_02.wav"
     },
@@ -114,7 +114,7 @@
      "end": 22.92,
      "audio_s": 7.17,
      "cut_wait_ms": 480,
-     "asr_ms": 703,
+     "asr_ms": 645,
      "text": "The catch is that inference is roughly 30% slower because we doubled the context window to 8,000 tokens.",
      "wav": "results/segments/app/ml_review_03.wav"
     },
@@ -124,7 +124,7 @@
      "end": 29.85,
      "audio_s": 6.15,
      "cut_wait_ms": 450,
-     "asr_ms": 632,
+     "asr_ms": 618,
      "text": "If we quantize to N8, we probably get most of that back, but I haven't measured the accuracy drop yet.",
      "wav": "results/segments/app/ml_review_04.wav"
     },
@@ -134,7 +134,7 @@
      "end": 35.43,
      "audio_s": 5.13,
      "cut_wait_ms": 470,
-     "asr_ms": 418,
+     "asr_ms": 476,
      "text": "My suggestion is we ship it behind a feature flag and run in a B test for two weeks.",
      "wav": "results/segments/app/ml_review_05.wav"
     }
@@ -149,7 +149,7 @@
      "end": 2.67,
      "audio_s": 2.37,
      "cut_wait_ms": 530,
-     "asr_ms": 285,
+     "asr_ms": 210,
      "text": "Write about the Postgres migration.",
      "wav": "results/segments/app/db_migration_00.wav"
     },
@@ -159,7 +159,7 @@
      "end": 10.35,
      "audio_s": 7.23,
      "cut_wait_ms": 850,
-     "asr_ms": 764,
+     "asr_ms": 619,
      "text": "We're moving the orders table to a partitioned layout, one partition per month, because the vacuum jobs are taking almost six hours.",
      "wav": "results/segments/app/db_migration_01.wav"
     },
@@ -169,7 +169,7 @@
      "end": 12.09,
      "audio_s": 1.74,
      "cut_wait_ms": 510,
-     "asr_ms": 255,
+     "asr_ms": 221,
      "text": "and blocking the nightly backups.",
      "wav": "results/segments/app/db_migration_02.wav"
     },
@@ -179,7 +179,7 @@
      "end": 17.97,
      "audio_s": 5.31,
      "cut_wait_ms": 530,
-     "asr_ms": 442,
+     "asr_ms": 438,
      "text": "The plan is to use logical replication, so the old cluster stays ridable during the copy.",
      "wav": "results/segments/app/db_migration_03.wav"
     },
@@ -189,7 +189,7 @@
      "end": 26.49,
      "audio_s": 7.98,
      "cut_wait_ms": 110,
-     "asr_ms": 640,
+     "asr_ms": 702,
      "text": "Qdova needs a short right freeze, I'd estimate under five minutes. And we'll schedule it for Sunday at 3 in the morning, Central European time.",
      "wav": "results/segments/app/db_migration_04.wav"
     },
@@ -199,7 +199,7 @@
      "end": 31.5,
      "audio_s": 4.38,
      "cut_wait_ms": 500,
-     "asr_ms": 367,
+     "asr_ms": 448,
      "text": "Does anyone have objections or anything that depends on the old foreign keys?",
      "wav": "results/segments/app/db_migration_05.wav"
     }
@@ -214,7 +214,7 @@
      "end": 6.87,
      "audio_s": 6.87,
      "cut_wait_ms": 1230,
-     "asr_ms": 486,
+     "asr_ms": 482,
      "text": "One more thing before we wrap up the security audit. They found that two internal APIs still exist",
      "wav": "results/segments/app/security_noisy_00.wav"
     },
@@ -224,7 +224,7 @@
      "end": 14.25,
      "audio_s": 7.38,
      "cut_wait_ms": 650,
-     "asr_ms": 617,
+     "asr_ms": 583,
      "text": "Except tokens signed with the old RSA key. And one of the S3 buckets for log archives was readable.",
      "wav": "results/segments/app/security_noisy_01.wav"
     },
@@ -234,7 +234,7 @@
      "end": 21.57,
      "audio_s": 7.32,
      "cut_wait_ms": 730,
-     "asr_ms": 536,
+     "asr_ms": 558,
      "text": "by any authenticated AWS account. The bucket is fixed already, but rotating the signing key",
      "wav": "results/segments/app/security_noisy_02.wav"
     },
@@ -244,7 +244,7 @@
      "end": 29.49,
      "audio_s": 7.92,
      "cut_wait_ms": 110,
-     "asr_ms": 677,
+     "asr_ms": 631,
      "text": "touches the mobile apps. So we need a release of iOS, an Android with the new public key pinned, before we revoke the old one.",
      "wav": "results/segments/app/security_noisy_03.wav"
     },
@@ -254,7 +254,7 @@
      "end": 35.49,
      "audio_s": 6.0,
      "cut_wait_ms": 8,
-     "asr_ms": 587,
+     "asr_ms": 470,
      "text": "Let's target the end of the month and I'll open a ticket for each team today.",
      "wav": "results/segments/app/security_noisy_04.wav"
     }
@@ -271,7 +271,7 @@
      "end": 2.93,
      "audio_s": 2.78,
      "cut_wait_ms": 300,
-     "asr_ms": 293,
+     "asr_ms": 291,
      "text": "So, quick update on the outage from Tuesday night.",
      "wav": "results/segments/silero/k8s_incident_00.wav"
     },
@@ -281,7 +281,7 @@
      "end": 7.44,
      "audio_s": 4.06,
      "cut_wait_ms": 300,
-     "asr_ms": 380,
+     "asr_ms": 379,
      "text": "The root cause was a misconfigured readiness probe on the payment service.",
      "wav": "results/segments/silero/k8s_incident_01.wav"
     },
@@ -291,7 +291,7 @@
      "end": 12.31,
      "audio_s": 4.89,
      "cut_wait_ms": 300,
-     "asr_ms": 471,
+     "asr_ms": 431,
      "text": "which meant Kubernetes kept routing traffic to pods that were still warming their cache.",
      "wav": "results/segments/silero/k8s_incident_02.wav"
     },
@@ -301,7 +301,7 @@
      "end": 18.87,
      "audio_s": 5.95,
      "cut_wait_ms": 300,
-     "asr_ms": 572,
+     "asr_ms": 521,
      "text": "Latency at the 99th percentile went from about 200 milliseconds to over 4 seconds.",
      "wav": "results/segments/silero/k8s_incident_03.wav"
     },
@@ -311,7 +311,7 @@
      "end": 24.21,
      "audio_s": 5.05,
      "cut_wait_ms": 300,
-     "asr_ms": 410,
+     "asr_ms": 434,
      "text": "We rolled back at 1140 and the error budget for this quarter is now basically gone.",
      "wav": "results/segments/silero/k8s_incident_04.wav"
     },
@@ -321,7 +321,7 @@
      "end": 29.65,
      "audio_s": 4.67,
      "cut_wait_ms": 300,
-     "asr_ms": 423,
+     "asr_ms": 387,
      "text": "Going forward, I'd like every service to have a startup probe, not just a liveness check.",
      "wav": "results/segments/silero/k8s_incident_05.wav"
     },
@@ -331,7 +331,7 @@
      "end": 33.88,
      "audio_s": 4.06,
      "cut_wait_ms": 300,
-     "asr_ms": 360,
+     "asr_ms": 387,
      "text": "and we should add a canary stage to the deployment pipeline before Friday.",
      "wav": "results/segments/silero/k8s_incident_06.wav"
     }
@@ -346,7 +346,7 @@
      "end": 4.56,
      "audio_s": 4.41,
      "cut_wait_ms": 300,
-     "asr_ms": 325,
+     "asr_ms": 363,
      "text": "Okay let's look at the evaluation numbers for the new retrieval model.",
      "wav": "results/segments/silero/ml_review_00.wav"
     },
@@ -356,7 +356,7 @@
      "end": 9.65,
      "audio_s": 4.6,
      "cut_wait_ms": 300,
-     "asr_ms": 486,
+     "asr_ms": 422,
      "text": "We fine-tuned the embedding model on about 40,000 labeled pairs.",
      "wav": "results/segments/silero/ml_review_01.wav"
     },
@@ -366,7 +366,7 @@
      "end": 14.96,
      "audio_s": 5.27,
      "cut_wait_ms": 300,
-     "asr_ms": 587,
+     "asr_ms": 421,
      "text": "and recall at 10 improved from 62 to 71% on the held out set.",
      "wav": "results/segments/silero/ml_review_02.wav"
     },
@@ -376,7 +376,7 @@
      "end": 21.68,
      "audio_s": 5.86,
      "cut_wait_ms": 290,
-     "asr_ms": 596,
+     "asr_ms": 482,
      "text": "The catch is that inference is roughly 30% slower because we doubled the conte window to",
      "wav": "results/segments/silero/ml_review_03.wav"
     },
@@ -386,7 +386,7 @@
      "end": 22.84,
      "audio_s": 1.31,
      "cut_wait_ms": 100,
-     "asr_ms": 288,
+     "asr_ms": 172,
      "text": "eight thousand tokens.",
      "wav": "results/segments/silero/ml_review_04.wav"
     },
@@ -396,7 +396,7 @@
      "end": 29.79,
      "audio_s": 6.27,
      "cut_wait_ms": 100,
-     "asr_ms": 626,
+     "asr_ms": 501,
      "text": "If we quantize to N8, we probably get most of that back, but I haven't measured the accuracy drop yet.",
      "wav": "results/segments/silero/ml_review_05.wav"
     },
@@ -406,7 +406,7 @@
      "end": 35.35,
      "audio_s": 5.27,
      "cut_wait_ms": 300,
-     "asr_ms": 585,
+     "asr_ms": 424,
      "text": "My suggestion is we ship it behind a feature flag and run in a B test for two weeks.",
      "wav": "results/segments/silero/ml_review_06.wav"
     }
@@ -421,7 +421,7 @@
      "end": 2.58,
      "audio_s": 2.46,
      "cut_wait_ms": 300,
-     "asr_ms": 244,
+     "asr_ms": 215,
      "text": "Write about the Postgres migration.",
      "wav": "results/segments/silero/db_migration_00.wav"
     },
@@ -431,7 +431,7 @@
      "end": 7.22,
      "audio_s": 4.28,
      "cut_wait_ms": 300,
-     "asr_ms": 426,
+     "asr_ms": 352,
      "text": "We're moving the orders table to a partitioned layout, one partition per month.",
      "wav": "results/segments/silero/db_migration_01.wav"
     },
@@ -441,7 +441,7 @@
      "end": 12.02,
      "audio_s": 4.76,
      "cut_wait_ms": 300,
-     "asr_ms": 475,
+     "asr_ms": 433,
      "text": "Because the vacuum jobs are taking almost six hours and blocking the nightly backups.",
      "wav": "results/segments/silero/db_migration_02.wav"
     },
@@ -451,7 +451,7 @@
      "end": 17.91,
      "audio_s": 5.4,
      "cut_wait_ms": 300,
-     "asr_ms": 546,
+     "asr_ms": 453,
      "text": "The plan is to use logical replication so the old cluster stays ridable during the copy.",
      "wav": "results/segments/silero/db_migration_03.wav"
     },
@@ -461,7 +461,7 @@
      "end": 22.29,
      "audio_s": 3.93,
      "cut_wait_ms": 300,
-     "asr_ms": 370,
+     "asr_ms": 373,
      "text": "Qdova needs a short right freeze, I'd estimate under five minutes.",
      "wav": "results/segments/silero/db_migration_04.wav"
     },
@@ -471,7 +471,7 @@
      "end": 26.48,
      "audio_s": 4.03,
      "cut_wait_ms": 300,
-     "asr_ms": 394,
+     "asr_ms": 371,
      "text": "and we'll schedule it for Sunday at 3 in the morning, Central European time.",
      "wav": "results/segments/silero/db_migration_05.wav"
     },
@@ -481,7 +481,7 @@
      "end": 31.44,
      "audio_s": 4.47,
      "cut_wait_ms": 300,
-     "asr_ms": 454,
+     "asr_ms": 389,
      "text": "Does anyone have objections or anything that depends on the old foreign keys?",
      "wav": "results/segments/silero/db_migration_06.wav"
     }
@@ -496,7 +496,7 @@
      "end": 4.96,
      "audio_s": 4.66,
      "cut_wait_ms": 1490,
-     "asr_ms": 367,
+     "asr_ms": 421,
      "text": "One more thing before we wrap up. The security audit. They found that",
      "wav": "results/segments/silero/security_noisy_00.wav"
     },
@@ -506,7 +506,7 @@
      "end": 10.46,
      "audio_s": 5.65,
      "cut_wait_ms": 500,
-     "asr_ms": 531,
+     "asr_ms": 433,
      "text": "that two internal APIs still accept tokens signed with the old RSA key.",
      "wav": "results/segments/silero/security_noisy_01.wav"
     },
@@ -516,7 +516,7 @@
      "end": 15.78,
      "audio_s": 5.47,
      "cut_wait_ms": 680,
-     "asr_ms": 575,
+     "asr_ms": 486,
      "text": "And one of the S3 buckets for log archives was readable by any authenticated",
      "wav": "results/segments/silero/security_noisy_02.wav"
     },
@@ -526,7 +526,7 @@
      "end": 18.01,
      "audio_s": 2.38,
      "cut_wait_ms": 100,
-     "asr_ms": 317,
+     "asr_ms": 238,
      "text": "AWS account.",
      "wav": "results/segments/silero/security_noisy_03.wav"
     },
@@ -536,7 +536,7 @@
      "end": 22.78,
      "audio_s": 4.84,
      "cut_wait_ms": 1310,
-     "asr_ms": 527,
+     "asr_ms": 456,
      "text": "The bucket is fixed already, but rotating the signing key touches the mobile app.",
      "wav": "results/segments/silero/security_noisy_04.wav"
     },
@@ -546,7 +546,7 @@
      "end": 27.47,
      "audio_s": 4.84,
      "cut_wait_ms": 1310,
-     "asr_ms": 456,
+     "asr_ms": 438,
      "text": "So we need a release of iOS, an Android with the new public key",
      "wav": "results/segments/silero/security_noisy_05.wav"
     },
@@ -556,7 +556,7 @@
      "end": 31.92,
      "audio_s": 4.6,
      "cut_wait_ms": 1550,
-     "asr_ms": 517,
+     "asr_ms": 423,
      "text": "before we revoke the old one. Let's target the end of the month.",
      "wav": "results/segments/silero/security_noisy_06.wav"
     },
@@ -566,7 +566,7 @@
      "end": 35.1,
      "audio_s": 3.33,
      "cut_wait_ms": 100,
-     "asr_ms": 321,
+     "asr_ms": 336,
      "text": "And I'll open a ticket for each team today.",
      "wav": "results/segments/silero/security_noisy_07.wav"
     }
@@ -574,7 +574,7 @@
   }
  },
  "rss_mb": {
-  "after_load": 816,
-  "peak": 948
+  "after_load": 830,
+  "peak": 956
  }
 }

@@ -1,0 +1,352 @@
+{
+ "label": "C_qwen25omni3b_audio",
+ "model": "qwen2.5-omni-3b__Qwen2.5-Omni-3B-Q4_K_M.gguf",
+ "mmproj": "qwen2.5-omni-3b-mmproj__mmproj-Qwen2.5-Omni-3B-f16.gguf",
+ "segmenter": "silero",
+ "load_s": 16.6,
+ "clips": {
+  "k8s_incident": {
+   "original_wer": 0.082,
+   "segments": [
+    {
+     "i": 0,
+     "audio_s": 2.78,
+     "cut_wait_ms": 300,
+     "ttft_ms": 21151,
+     "llm_ms": 25545,
+     "original": "So, quick update on the outage from Tuesday night.",
+     "it": "Ecco un aggiornamento veloce sull'interruzione avvenuta la notte del martedì.",
+     "parakeet": "So, quick update on the outage from Tuesday night.",
+     "raw": null
+    },
+    {
+     "i": 1,
+     "audio_s": 4.06,
+     "cut_wait_ms": 300,
+     "ttft_ms": 19826,
+     "llm_ms": 24099,
+     "original": "The root cause was a misconfigured readiness probe on the payment service.",
+     "it": "La causa principale era un'indicazione di prontezza mal configurata sul servizio di pagamento.",
+     "parakeet": "The root cause was a misconfigured readiness probe on the payment service.",
+     "raw": null
+    },
+    {
+     "i": 2,
+     "audio_s": 4.89,
+     "cut_wait_ms": 300,
+     "ttft_ms": 21258,
+     "llm_ms": 27830,
+     "original": "Which meant kubernetes kept routing traffic to pods that were still warming their cache.",
+     "it": "ciò significava che Kubernetes continuava a dire ai nodi che stavano ancora riscaldando il loro cache di inviare traffico.",
+     "parakeet": "which meant Kubernetes kept routing traffic to pods that were still warming their cache.",
+     "raw": null
+    },
+    {
+     "i": 3,
+     "audio_s": 5.95,
+     "cut_wait_ms": 300,
+     "ttft_ms": 23556,
+     "llm_ms": 30021,
+     "original": "Latency at the 99th percentile went from about 200 milliseconds to over 4 seconds.",
+     "it": "",
+     "parakeet": "Latency at the 99th percentile went from about 200 milliseconds to over 4 seconds.",
+     "raw": "LANG: en\nORIGINAL: Latency at the 99th percentile went from about 200 milliseconds to over 4 seconds.\nTRANslazione: La latenza al 99º percentile è passata da circa 200 millisecondi a oltre 4 secondi."
+    },
+    {
+     "i": 4,
+     "audio_s": 5.05,
+     "cut_wait_ms": 300,
+     "ttft_ms": 20689,
+     "llm_ms": 26915,
+     "original": "We rolled back at 11:40 and the error budget for this quarter is now basically gone.",
+     "it": "Ci siamo ritirati alle 11:40 e il budget di errore per questo trimestre è quasi scomparso.",
+     "parakeet": "We rolled back at 1140 and the error budget for this quarter is now basically gone.",
+     "raw": null
+    },
+    {
+     "i": 5,
+     "audio_s": 4.67,
+     "cut_wait_ms": 300,
+     "ttft_ms": 19741,
+     "llm_ms": 25069,
+     "original": "Going forward, I'd like every service to have a startup probe, not just a liveness check.",
+     "it": "In futuro, vorrei che ogni servizio avesse un'interrogazione di avvio, non solo un controllino di vita.",
+     "parakeet": "Going forward, I'd like every service to have a startup probe, not just a liveness check.",
+     "raw": null
+    },
+    {
+     "i": 6,
+     "audio_s": 4.06,
+     "cut_wait_ms": 300,
+     "ttft_ms": 19983,
+     "llm_ms": 24427,
+     "original": "And we should add a canary stage to the deployment pipeline before Friday.",
+     "it": "E dovremmo aggiungere un stage canary alla pipeline di deploy prima della domenica.",
+     "parakeet": "and we should add a canary stage to the deployment pipeline before Friday.",
+     "raw": null
+    }
+   ]
+  },
+  "ml_review": {
+   "original_wer": 0.09,
+   "segments": [
+    {
+     "i": 0,
+     "audio_s": 4.41,
+     "cut_wait_ms": 300,
+     "ttft_ms": 19682,
+     "llm_ms": 23543,
+     "original": "Okay, let's look at the evaluation numbers for the new retrieval model.",
+     "it": "Bene, guardiamo le valutazioni del modello di recupero nuovo.",
+     "parakeet": "Okay let's look at the evaluation numbers for the new retrieval model.",
+     "raw": null
+    },
+    {
+     "i": 1,
+     "audio_s": 4.6,
+     "cut_wait_ms": 300,
+     "ttft_ms": 20802,
+     "llm_ms": 26839,
+     "original": "We fine-tuned the embedding model on about 40,000 labeled pairs.",
+     "it": "Abbiamo finetunato il modello di embedding su circa 40.000 coppie segnalate.",
+     "parakeet": "We fine-tuned the embedding model on about 40,000 labeled pairs.",
+     "raw": null
+    },
+    {
+     "i": 2,
+     "audio_s": 5.27,
+     "cut_wait_ms": 300,
+     "ttft_ms": 21236,
+     "llm_ms": 26781,
+     "original": "and recall at ten improved from sixty-two to seventy-one percent on the held-out set.",
+     "it": "e la ricordazione al decimo migliorò dal 62 al 71 percento sul set tenuto in conto.",
+     "parakeet": "and recall at 10 improved from 62 to 71% on the held out set.",
+     "raw": null
+    },
+    {
+     "i": 3,
+     "audio_s": 5.86,
+     "cut_wait_ms": 290,
+     "ttft_ms": 22126,
+     "llm_ms": 29638,
+     "original": "The catch is that inference is roughly 30% slower because we doubled the context window to 8.",
+     "it": "",
+     "parakeet": "The catch is that inference is roughly 30% slower because we doubled the conte window to",
+     "raw": "LANG: en\nORIGINAL: The catch is that inference is roughly 30% slower because we doubled the context window to 8.\nTRANslazione: Il problema è che l'inferenza è circa il 30% più lenta perché abbiamo doppia il vetro di contesto a 8."
+    },
+    {
+     "i": 4,
+     "audio_s": 1.31,
+     "cut_wait_ms": 100,
+     "ttft_ms": 21228,
+     "llm_ms": 23666,
+     "original": "'8000 tokens'",
+     "it": "'8000 tokeni'",
+     "parakeet": "eight thousand tokens.",
+     "raw": null
+    },
+    {
+     "i": 5,
+     "audio_s": 6.27,
+     "cut_wait_ms": 100,
+     "ttft_ms": 21090,
+     "llm_ms": 28047,
+     "original": "'If we quantize to int8, we probably get most of that back, but I haven't measured the accuracy drop yet.'",
+     "it": "'Se quantizziamo a int8, probabilmente otteniamo la maggior parte di ciò, ma non ho ancora misurato la scollatura di precisione.'",
+     "parakeet": "If we quantize to N8, we probably get most of that back, but I haven't measured the accuracy drop yet.",
+     "raw": null
+    },
+    {
+     "i": 6,
+     "audio_s": 5.27,
+     "cut_wait_ms": 300,
+     "ttft_ms": 21518,
+     "llm_ms": 27875,
+     "original": "My suggestion is we ship it behind a feature flag and run an A/B test for two weeks.",
+     "it": "Proposto è di spedire il prodotto dietro una bandiera di funzionalità e di eseguire un test A/B per due settimane.",
+     "parakeet": "My suggestion is we ship it behind a feature flag and run in a B test for two weeks.",
+     "raw": null
+    }
+   ]
+  },
+  "db_migration": {
+   "original_wer": 0.058,
+   "segments": [
+    {
+     "i": 0,
+     "audio_s": 2.46,
+     "cut_wait_ms": 300,
+     "ttft_ms": 20749,
+     "llm_ms": 23553,
+     "original": "Write about the post goes migration",
+     "it": "scrivere sullo spostamento del post goes",
+     "parakeet": "Write about the Postgres migration.",
+     "raw": null
+    },
+    {
+     "i": 1,
+     "audio_s": 4.28,
+     "cut_wait_ms": 300,
+     "ttft_ms": 20440,
+     "llm_ms": 25205,
+     "original": "We're moving the orders table to a partitioned layout, one partition per month.",
+     "it": "Stiamo spostando la tabella ordini in una layout partizionata, una partizione per mese.",
+     "parakeet": "We're moving the orders table to a partitioned layout, one partition per month.",
+     "raw": null
+    },
+    {
+     "i": 2,
+     "audio_s": 4.76,
+     "cut_wait_ms": 300,
+     "ttft_ms": 20489,
+     "llm_ms": 25119,
+     "original": "because the vacuum jobs are taking almost six hours and blocking the nightly backups",
+     "it": "perché le operazioni di aspirazione stanno occupando quasi sei ore e bloccando le backup notturne",
+     "parakeet": "Because the vacuum jobs are taking almost six hours and blocking the nightly backups.",
+     "raw": null
+    },
+    {
+     "i": 3,
+     "audio_s": 5.4,
+     "cut_wait_ms": 300,
+     "ttft_ms": 21168,
+     "llm_ms": 27316,
+     "original": "The plan is to use logical replication so the old cluster stays writable during the copy.",
+     "it": "Il piano prevede l'uso della replicazione logica per mantenere il cluster vecchio scrivibile durante il copia.",
+     "parakeet": "The plan is to use logical replication so the old cluster stays ridable during the copy.",
+     "raw": null
+    },
+    {
+     "i": 4,
+     "audio_s": 3.93,
+     "cut_wait_ms": 300,
+     "ttft_ms": 21134,
+     "llm_ms": 26654,
+     "original": "'Cudova needs a short write freeze, i'd estimate under five minutes.'",
+     "it": "'cudova ha bisogno di un breve congelamento di scrittura, stimolando meno di cinque minuti.'",
+     "parakeet": "Qdova needs a short right freeze, I'd estimate under five minutes.",
+     "raw": null
+    },
+    {
+     "i": 5,
+     "audio_s": 4.03,
+     "cut_wait_ms": 300,
+     "ttft_ms": 20378,
+     "llm_ms": 24883,
+     "original": "and we'll schedule it for Sunday at three in the morning central european time",
+     "it": "e lo schiuderemo per domenica alle tre del mattino, ora centrale europea",
+     "parakeet": "and we'll schedule it for Sunday at 3 in the morning, Central European time.",
+     "raw": null
+    },
+    {
+     "i": 6,
+     "audio_s": 4.47,
+     "cut_wait_ms": 300,
+     "ttft_ms": 20829,
+     "llm_ms": 25092,
+     "original": "Does anyone have objections or anything that depends on the old foreign keys?",
+     "it": "Qualcuno ha obiezioni o qualcosa che dipende dalle chiavi esterne vecchie?",
+     "parakeet": "Does anyone have objections or anything that depends on the old foreign keys?",
+     "raw": null
+    }
+   ]
+  },
+  "security_noisy": {
+   "original_wer": 0.033,
+   "segments": [
+    {
+     "i": 0,
+     "audio_s": 4.66,
+     "cut_wait_ms": 1490,
+     "ttft_ms": 20773,
+     "llm_ms": 25918,
+     "original": "One more thing before we wrap up the security audit. They found that",
+     "it": "Una ultima cosa prima di concludere l'audit di sicurezza. Hanno trovato che",
+     "parakeet": "One more thing before we wrap up. The security audit. They found that",
+     "raw": null
+    },
+    {
+     "i": 1,
+     "audio_s": 5.65,
+     "cut_wait_ms": 500,
+     "ttft_ms": 22114,
+     "llm_ms": 27064,
+     "original": "But two internal APIs still accept tokens signed with the old RSA key.",
+     "it": "",
+     "parakeet": "that two internal APIs still accept tokens signed with the old RSA key.",
+     "raw": "LANG: en\nORIGINAL: But two internal APIs still accept tokens signed with the old RSA key.\nTRANslazione: Ma due API interne accettano ancora token firmati con la vecchia chiave RSA."
+    },
+    {
+     "i": 2,
+     "audio_s": 5.47,
+     "cut_wait_ms": 680,
+     "ttft_ms": 24491,
+     "llm_ms": 31078,
+     "original": "And one of the S3 buckets for log archives was readable by any authenticated",
+     "it": "E uno dei bucket S3 per archivi di log era leggibile da qualsiasi utente autenticato",
+     "parakeet": "And one of the S3 buckets for log archives was readable by any authenticated",
+     "raw": null
+    },
+    {
+     "i": 3,
+     "audio_s": 2.38,
+     "cut_wait_ms": 100,
+     "ttft_ms": 22730,
+     "llm_ms": 24386,
+     "original": "AWS account",
+     "it": "account AWS",
+     "parakeet": "AWS account.",
+     "raw": null
+    },
+    {
+     "i": 4,
+     "audio_s": 4.84,
+     "cut_wait_ms": 1310,
+     "ttft_ms": 21906,
+     "llm_ms": 26754,
+     "original": "The bucket is fixed already, but rotating the signing key touches the mobile app.",
+     "it": "La ciotola è già fissata, ma ruotare la chiave di firma tocca l'app mobile.",
+     "parakeet": "The bucket is fixed already, but rotating the signing key touches the mobile app.",
+     "raw": null
+    },
+    {
+     "i": 5,
+     "audio_s": 4.84,
+     "cut_wait_ms": 1310,
+     "ttft_ms": 22573,
+     "llm_ms": 28598,
+     "original": "So we need a release of iOS and android with the new public key",
+     "it": "quindi abbiamo bisogno di una rilascio di iOS e android con la nuova chiave pubblica",
+     "parakeet": "So we need a release of iOS, an Android with the new public key",
+     "raw": null
+    },
+    {
+     "i": 6,
+     "audio_s": 4.6,
+     "cut_wait_ms": 1550,
+     "ttft_ms": 23106,
+     "llm_ms": 27697,
+     "original": "Before we revoke the old one, let's target the end of the month.",
+     "it": "Prima di revocare l'antico, cerchiamo di mirare alla fine del mese.",
+     "parakeet": "before we revoke the old one. Let's target the end of the month.",
+     "raw": null
+    },
+    {
+     "i": 7,
+     "audio_s": 3.33,
+     "cut_wait_ms": 100,
+     "ttft_ms": 21600,
+     "llm_ms": 25390,
+     "original": "and I'll open a ticket for each team today.",
+     "it": "e aprirò un ticket per ogni squadra oggi.",
+     "parakeet": "And I'll open a ticket for each team today.",
+     "raw": null
+    }
+   ]
+  }
+ },
+ "rss_mb": {
+  "loaded": 6533,
+  "peak": 7623
+ }
+}
