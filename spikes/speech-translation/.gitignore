@@ -1,0 +1,7 @@
+venv/
+models/
+dl/
+clips/*.wav
+results/segments/
+fetch.log
+__pycache__/
