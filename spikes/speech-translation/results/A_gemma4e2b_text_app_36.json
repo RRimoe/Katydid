@@ -1,0 +1,313 @@
+{
+ "label": "A_gemma4e2b_text_app_36",
+ "model": "gemma-4-e2b__gemma-4-E2B-it-Q4_K_M.gguf",
+ "mmproj": null,
+ "segmenter": "app_36",
+ "load_s": 2.0,
+ "clips": {
+  "k8s_incident": {
+   "original_wer": 0.082,
+   "segments": [
+    {
+     "i": 0,
+     "audio_s": 2.64,
+     "cut_wait_ms": 160,
+     "asr_ms": 216,
+     "ttft_ms": 283,
+     "llm_ms": 1581,
+     "original": "So, quick update on the outage from Tuesday night.",
+     "it": "Quindi, un rapido aggiornamento sull'interruzione di martedì sera."
+    },
+    {
+     "i": 1,
+     "audio_s": 3.99,
+     "cut_wait_ms": 170,
+     "asr_ms": 375,
+     "ttft_ms": 387,
+     "llm_ms": 1731,
+     "original": "The root cause was a misconfigured readiness probe on the payment service.",
+     "it": "La causa principale era un controllo di prontezza mal configurato sul servizio di pagamento."
+    },
+    {
+     "i": 2,
+     "audio_s": 4.71,
+     "cut_wait_ms": 210,
+     "asr_ms": 419,
+     "ttft_ms": 360,
+     "llm_ms": 2304,
+     "original": "which meant Kubernetes kept routing traffic to pods that were still warming their cache.",
+     "it": "il che significava che Kubernetes continuava a instradare il traffico ai pod che stavano ancora scaldando la loro cache."
+    },
+    {
+     "i": 3,
+     "audio_s": 5.85,
+     "cut_wait_ms": 170,
+     "asr_ms": 505,
+     "ttft_ms": 528,
+     "llm_ms": 2696,
+     "original": "Latency at the 99th percentile went from about 200 milliseconds to over 4 seconds.",
+     "it": "La latenza al 99° percentile è passata da circa 200 millisecondi a oltre 4 secondi."
+    },
+    {
+     "i": 4,
+     "audio_s": 4.98,
+     "cut_wait_ms": 170,
+     "asr_ms": 417,
+     "ttft_ms": 502,
+     "llm_ms": 2192,
+     "original": "We rolled back at 1140 and the error budget for this quarter is now basically gone.",
+     "it": "Abbiamo fatto un rollback a 1140 e il budget di errore per questo trimestre è praticamente finito."
+    },
+    {
+     "i": 5,
+     "audio_s": 4.56,
+     "cut_wait_ms": 200,
+     "asr_ms": 411,
+     "ttft_ms": 559,
+     "llm_ms": 2862,
+     "original": "Going forward, I'd like every service to have a startup probe, not just a liveness check.",
+     "it": "In futuro, vorrei che ogni servizio avesse una sonda di avvio, non solo un controllo di vivacità."
+    },
+    {
+     "i": 6,
+     "audio_s": 3.96,
+     "cut_wait_ms": 240,
+     "asr_ms": 330,
+     "ttft_ms": 553,
+     "llm_ms": 1931,
+     "original": "and we should add a canary stage to the deployment pipeline before Friday.",
+     "it": "e dovremmo aggiungere una fase canary al pipeline di deployment prima di venerdì."
+    }
+   ]
+  },
+  "ml_review": {
+   "original_wer": 0.13,
+   "segments": [
+    {
+     "i": 0,
+     "audio_s": 4.32,
+     "cut_wait_ms": 150,
+     "asr_ms": 348,
+     "ttft_ms": 317,
+     "llm_ms": 1607,
+     "original": "Okay, let's look at the evaluation numbers for the new retrieval model.",
+     "it": "Ok, vediamo i numeri di valutazione per il nuovo modello di recupero."
+    },
+    {
+     "i": 1,
+     "audio_s": 4.5,
+     "cut_wait_ms": 180,
+     "asr_ms": 392,
+     "ttft_ms": 424,
+     "llm_ms": 2516,
+     "original": "We fine-tuned the embedding model on about 40,000 labeled pairs.",
+     "it": "Abbiamo ottimizzato il modello di embedding su circa 40.000 coppie etichettate."
+    },
+    {
+     "i": 2,
+     "audio_s": 5.16,
+     "cut_wait_ms": 170,
+     "asr_ms": 393,
+     "ttft_ms": 539,
+     "llm_ms": 2768,
+     "original": "and recall at 10 improved from 62 to 71% on the held out set.",
+     "it": "e il richiamo al 10 è migliorato da 62 a 71% sul set di tenuta."
+    },
+    {
+     "i": 3,
+     "audio_s": 5.94,
+     "cut_wait_ms": 110,
+     "asr_ms": 458,
+     "ttft_ms": 549,
+     "llm_ms": 2856,
+     "original": "The catch is that inference is roughly 30% slower because we doubled the context window to",
+     "it": "Il problema è che l'inferenza è circa il 30% più lenta perché abbiamo raddoppiato la finestra di contesto a"
+    },
+    {
+     "i": 4,
+     "audio_s": 1.17,
+     "cut_wait_ms": 180,
+     "asr_ms": 116,
+     "ttft_ms": 372,
+     "llm_ms": 572,
+     "original": "eight thousand tokens.",
+     "it": "otto mila token"
+    },
+    {
+     "i": 5,
+     "audio_s": 5.76,
+     "cut_wait_ms": 240,
+     "asr_ms": 401,
+     "ttft_ms": 365,
+     "llm_ms": 2647,
+     "original": "If we quantize to N8, we probably get most of that back, but I haven't measured the accuracy drop.",
+     "it": "Se quantizziamo a N8, probabilmente riusciamo a recuperare la maggior parte di quello, ma non ho misurato la perdita di accuratezza."
+    },
+    {
+     "i": 6,
+     "audio_s": 5.22,
+     "cut_wait_ms": 170,
+     "asr_ms": 444,
+     "ttft_ms": 473,
+     "llm_ms": 2371,
+     "original": "My suggestion is we ship it behind a feature flag and run in a B test for two weeks.",
+     "it": "Il mio suggerimento è di rilasciarlo dietro un flag di funzionalità e di eseguirlo in un test B per due settimane."
+    }
+   ]
+  },
+  "db_migration": {
+   "original_wer": 0.058,
+   "segments": [
+    {
+     "i": 0,
+     "audio_s": 2.37,
+     "cut_wait_ms": 230,
+     "asr_ms": 222,
+     "ttft_ms": 269,
+     "llm_ms": 903,
+     "original": "Write about the Postgres migration.",
+     "it": "Scrivi sulla migrazione di Postgres."
+    },
+    {
+     "i": 1,
+     "audio_s": 4.08,
+     "cut_wait_ms": 230,
+     "asr_ms": 372,
+     "ttft_ms": 373,
+     "llm_ms": 1720,
+     "original": "We're moving the orders table to a partitioned layout, one partition per month.",
+     "it": "Stiamo spostando la tabella ordini in una struttura partizionata, una partizione al mese."
+    },
+    {
+     "i": 2,
+     "audio_s": 4.68,
+     "cut_wait_ms": 210,
+     "asr_ms": 405,
+     "ttft_ms": 366,
+     "llm_ms": 1827,
+     "original": "Because the vacuum jobs are taking almost six hours and blocking the nightly backups.",
+     "it": "Poiché i lavori di pulizia richiedono quasi sei ore e bloccano i backup notturni."
+    },
+    {
+     "i": 3,
+     "audio_s": 5.31,
+     "cut_wait_ms": 230,
+     "asr_ms": 456,
+     "ttft_ms": 471,
+     "llm_ms": 2120,
+     "original": "The plan is to use logical replication, so the old cluster stays ridable during the copy.",
+     "it": "Il piano è utilizzare la replicazione logica, in modo che il vecchio cluster rimanga utilizzabile durante la copia."
+    },
+    {
+     "i": 4,
+     "audio_s": 3.87,
+     "cut_wait_ms": 220,
+     "asr_ms": 314,
+     "ttft_ms": 428,
+     "llm_ms": 1840,
+     "original": "Qdova needs a short right freeze, I'd estimate under five minutes.",
+     "it": "Qdova ha bisogno di una breve pausa di arresto, stimerei meno di cinque minuti."
+    },
+    {
+     "i": 5,
+     "audio_s": 3.99,
+     "cut_wait_ms": 190,
+     "asr_ms": 375,
+     "ttft_ms": 359,
+     "llm_ms": 1748,
+     "original": "and we'll schedule it for Sunday at 3 in the morning, Central European Time.",
+     "it": "e la pianificheremo per domenica alle 3 del mattino, ora dell'Europa centrale."
+    },
+    {
+     "i": 6,
+     "audio_s": 4.38,
+     "cut_wait_ms": 200,
+     "asr_ms": 387,
+     "ttft_ms": 386,
+     "llm_ms": 1610,
+     "original": "Does anyone have objections or anything that depends on the old foreign keys?",
+     "it": "Qualcuno ha obiezioni o qualcosa che dipende dalle vecchie chiavi esterne?"
+    }
+   ]
+  },
+  "security_noisy": {
+   "original_wer": 0.022,
+   "segments": [
+    {
+     "i": 0,
+     "audio_s": 4.2,
+     "cut_wait_ms": 1800,
+     "asr_ms": 339,
+     "ttft_ms": 239,
+     "llm_ms": 1180,
+     "original": "One more thing before we wrap up. The security audit.",
+     "it": "Una cosa ancora prima di concludere. L'audit di sicurezza."
+    },
+    {
+     "i": 1,
+     "audio_s": 5.61,
+     "cut_wait_ms": 390,
+     "asr_ms": 370,
+     "ttft_ms": 375,
+     "llm_ms": 1780,
+     "original": "They found that two internal APIs still accept tokens signed with the old RSA.",
+     "it": "Hanno scoperto che due API interne accettano ancora token firmati con il vecchio RSA."
+    },
+    {
+     "i": 2,
+     "audio_s": 4.44,
+     "cut_wait_ms": 1650,
+     "asr_ms": 324,
+     "ttft_ms": 391,
+     "llm_ms": 1575,
+     "original": "key and one of the S3 buckets for log archives was readable",
+     "it": "la chiave e uno dei bucket S3 per gli archivi dei log erano leggibili"
+    },
+    {
+     "i": 3,
+     "audio_s": 4.41,
+     "cut_wait_ms": 1640,
+     "asr_ms": 326,
+     "ttft_ms": 410,
+     "llm_ms": 1096,
+     "original": "by any authenticated AWS account. The bucket",
+     "it": "da qualsiasi account AWS autenticato. Il bucket"
+    },
+    {
+     "i": 4,
+     "audio_s": 4.11,
+     "cut_wait_ms": 1930,
+     "asr_ms": 325,
+     "ttft_ms": 388,
+     "llm_ms": 1783,
+     "original": "is fixed already, but rotating the signing key touches the mobile app.",
+     "it": "è già fissato, ma ruotare la chiave di firma tocca l'app mobile."
+    },
+    {
+     "i": 5,
+     "audio_s": 5.85,
+     "cut_wait_ms": 180,
+     "asr_ms": 390,
+     "ttft_ms": 343,
+     "llm_ms": 1961,
+     "original": "So we need a release of iOS, an Android with the new public key pinned, before we revoke",
+     "it": "Quindi abbiamo bisogno di una versione di iOS, una di Android con la nuova chiave pubblica fissata, prima di revocare"
+    },
+    {
+     "i": 6,
+     "audio_s": 5.91,
+     "cut_wait_ms": 170,
+     "asr_ms": 381,
+     "ttft_ms": 435,
+     "llm_ms": 1930,
+     "original": "the old one. Let's target the end of the month and I'll open a ticket for each team today.",
+     "it": "quella vecchia. Puntiamo alla fine del mese e aprirò un ticket per ogni team oggi."
+    }
+   ]
+  }
+ },
+ "rss_mb": {
+  "loaded": 4461,
+  "peak": 4631
+ }
+}

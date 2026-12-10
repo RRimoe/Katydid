@@ -30,10 +30,10 @@ class PeakRss:
             time.sleep(0.05)
 
 
-def app_segments(repo, x):
+def app_segments(repo, x, pause=None, cap=None):
     sys.path.insert(0, str(repo / "linux"))
     from katydid.core.segmenter import Segmenter
-    seg = Segmenter()
+    seg = Segmenter(pause=pause, max_length=cap)
     pcm = array("h", (np.clip(x, -1, 1) * 32767).astype(np.int16).tobytes())
     out = []
     pos = [0]
@@ -105,6 +105,14 @@ def wer(ref, hyp):
     return d[len(h)] / max(1, len(r))
 
 
+MODES = {
+    "app": ("app", 0.6, 8.0),
+    "app_local": ("app", 0.4, 4.5),
+    "app_36": ("app", 0.3, 6.0),
+    "silero": ("silero", 0.3, 6.0),
+}
+
+
 def main():
     repo, models, clips, out = (Path(a) for a in sys.argv[1:5])
     out.mkdir(parents=True, exist_ok=True)
@@ -115,11 +123,13 @@ def main():
         tokens=str(p / "tokens.txt"), model_type="nemo_transducer", num_threads=4)
     loaded = psutil.Process().memory_info().rss
     refs = json.loads((clips / "references.json").read_text())
-    result = {}
-    for mode in ("app", "silero"):
+    result = json.loads((out / "asr.json").read_text()) if (out / "asr.json").exists() else {}
+    for mode in sys.argv[5:] or MODES:
         for name, ref in refs.items():
             x, _ = sf.read(clips / f"{name}.wav", dtype="float32")
-            segs = app_segments(repo, x) if mode == "app" else silero_segments(models / "silero_vad.onnx", x, 0.3, 6.0)
+            kind, pause, cap = MODES[mode]
+            segs = (app_segments(repo, x, pause, cap) if kind == "app"
+                    else silero_segments(models / "silero_vad.onnx", x, pause, cap))
             rows = []
             for k, (a, b, emitted, samples) in enumerate(segs):
                 t0 = time.perf_counter()

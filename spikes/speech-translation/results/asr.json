@@ -574,7 +574,711 @@
   }
  },
  "rss_mb": {
-  "after_load": 830,
-  "peak": 956
+  "after_load": 815,
+  "peak": 938
+ },
+ "app_local": {
+  "k8s_incident": {
+   "wer": 0.072,
+   "segments": [
+    {
+     "i": 0,
+     "start": 0.3,
+     "end": 2.94,
+     "audio_s": 2.64,
+     "cut_wait_ms": 360,
+     "asr_ms": 252,
+     "text": "So, quick update on the outage from Tuesday night.",
+     "wav": "results/segments/app_local/k8s_incident_00.wav"
+    },
+    {
+     "i": 1,
+     "start": 3.54,
+     "end": 7.47,
+     "audio_s": 3.93,
+     "cut_wait_ms": 630,
+     "asr_ms": 363,
+     "text": "The root cause was a misconfigured readiness probe on the payment service.",
+     "wav": "results/segments/app_local/k8s_incident_01.wav"
+    },
+    {
+     "i": 2,
+     "start": 7.47,
+     "end": 10.23,
+     "audio_s": 2.76,
+     "cut_wait_ms": 1770,
+     "asr_ms": 246,
+     "text": "Which meant Kubernetes kept routing traffic.",
+     "wav": "results/segments/app_local/k8s_incident_02.wav"
+    },
+    {
+     "i": 3,
+     "start": 10.23,
+     "end": 12.39,
+     "audio_s": 2.16,
+     "cut_wait_ms": 310,
+     "asr_ms": 243,
+     "text": "to pods that were still warming their cache.",
+     "wav": "results/segments/app_local/k8s_incident_03.wav"
+    },
+    {
+     "i": 4,
+     "start": 13.08,
+     "end": 17.55,
+     "audio_s": 4.47,
+     "cut_wait_ms": 50,
+     "asr_ms": 398,
+     "text": "Latency at the 99th percentile went from about 200 milliseconds",
+     "wav": "results/segments/app_local/k8s_incident_04.wav"
+    },
+    {
+     "i": 5,
+     "start": 17.58,
+     "end": 18.93,
+     "audio_s": 1.35,
+     "cut_wait_ms": 270,
+     "asr_ms": 153,
+     "text": "to over four seconds.",
+     "wav": "results/segments/app_local/k8s_incident_05.wav"
+    },
+    {
+     "i": 6,
+     "start": 19.35,
+     "end": 23.34,
+     "audio_s": 3.99,
+     "cut_wait_ms": 560,
+     "asr_ms": 349,
+     "text": "We rolled back at 1140 and the error budget for this quarter is now",
+     "wav": "results/segments/app_local/k8s_incident_06.wav"
+    },
+    {
+     "i": 7,
+     "start": 23.34,
+     "end": 24.33,
+     "audio_s": 0.99,
+     "cut_wait_ms": 270,
+     "asr_ms": 138,
+     "text": "basically gone.",
+     "wav": "results/segments/app_local/k8s_incident_07.wav"
+    },
+    {
+     "i": 8,
+     "start": 25.14,
+     "end": 29.61,
+     "audio_s": 4.47,
+     "cut_wait_ms": 90,
+     "asr_ms": 389,
+     "text": "Going forward, I'd like every service to have a startup probe, not just a liveness check.",
+     "wav": "results/segments/app_local/k8s_incident_08.wav"
+    },
+    {
+     "i": 9,
+     "start": 30.0,
+     "end": 33.96,
+     "audio_s": 3.96,
+     "cut_wait_ms": 340,
+     "asr_ms": 364,
+     "text": "and we should add a canary stage to the deployment pipeline before Friday.",
+     "wav": "results/segments/app_local/k8s_incident_09.wav"
+    }
+   ]
+  },
+  "ml_review": {
+   "wer": 0.14,
+   "segments": [
+    {
+     "i": 0,
+     "start": 0.33,
+     "end": 4.71,
+     "audio_s": 4.38,
+     "cut_wait_ms": 190,
+     "asr_ms": 331,
+     "text": "Okay, let's look at the evaluation numbers for the new retrieval model.",
+     "wav": "results/segments/app_local/ml_review_00.wav"
+    },
+    {
+     "i": 1,
+     "start": 5.22,
+     "end": 9.69,
+     "audio_s": 4.47,
+     "cut_wait_ms": 110,
+     "asr_ms": 377,
+     "text": "We fine-tuned the embedding model on about 40,000 labeled pairs.",
+     "wav": "results/segments/app_local/ml_review_01.wav"
+    },
+    {
+     "i": 2,
+     "start": 9.87,
+     "end": 12.69,
+     "audio_s": 2.82,
+     "cut_wait_ms": 1710,
+     "asr_ms": 297,
+     "text": "and recall at 10 improved from 62.",
+     "wav": "results/segments/app_local/ml_review_02.wav"
+    },
+    {
+     "i": 3,
+     "start": 12.69,
+     "end": 15.03,
+     "audio_s": 2.34,
+     "cut_wait_ms": 270,
+     "asr_ms": 275,
+     "text": "to 71% on the held out set.",
+     "wav": "results/segments/app_local/ml_review_03.wav"
+    },
+    {
+     "i": 4,
+     "start": 15.75,
+     "end": 19.41,
+     "audio_s": 3.66,
+     "cut_wait_ms": 890,
+     "asr_ms": 310,
+     "text": "The catch is that inference is roughly 30% slower.",
+     "wav": "results/segments/app_local/ml_review_04.wav"
+    },
+    {
+     "i": 5,
+     "start": 19.41,
+     "end": 22.92,
+     "audio_s": 3.51,
+     "cut_wait_ms": 280,
+     "asr_ms": 311,
+     "text": "because we doubled the context window to 8,000 tokens.",
+     "wav": "results/segments/app_local/ml_review_05.wav"
+    },
+    {
+     "i": 6,
+     "start": 23.7,
+     "end": 27.3,
+     "audio_s": 3.6,
+     "cut_wait_ms": 900,
+     "asr_ms": 276,
+     "text": "If we quantize to N8, we probably get most of that back.",
+     "wav": "results/segments/app_local/ml_review_06.wav"
+    },
+    {
+     "i": 7,
+     "start": 27.3,
+     "end": 29.85,
+     "audio_s": 2.55,
+     "cut_wait_ms": 350,
+     "asr_ms": 244,
+     "text": "but I haven't measured the accuracy drop yet.",
+     "wav": "results/segments/app_local/ml_review_07.wav"
+    },
+    {
+     "i": 8,
+     "start": 30.21,
+     "end": 33.21,
+     "audio_s": 3.0,
+     "cut_wait_ms": 1590,
+     "asr_ms": 254,
+     "text": "My suggestion is we ship it behind a feature flag.",
+     "wav": "results/segments/app_local/ml_review_08.wav"
+    },
+    {
+     "i": 9,
+     "start": 33.21,
+     "end": 35.43,
+     "audio_s": 2.22,
+     "cut_wait_ms": 270,
+     "asr_ms": 211,
+     "text": "and run in a B test for two weeks.",
+     "wav": "results/segments/app_local/ml_review_09.wav"
+    }
+   ]
+  },
+  "db_migration": {
+   "wer": 0.081,
+   "segments": [
+    {
+     "i": 0,
+     "start": 0.3,
+     "end": 2.67,
+     "audio_s": 2.37,
+     "cut_wait_ms": 330,
+     "asr_ms": 218,
+     "text": "Write about the Postgres migration.",
+     "wav": "results/segments/app_local/db_migration_00.wav"
+    },
+    {
+     "i": 1,
+     "start": 3.09,
+     "end": 7.17,
+     "audio_s": 4.08,
+     "cut_wait_ms": 330,
+     "asr_ms": 349,
+     "text": "We're moving the orders table to a partitioned layout, one partition per month.",
+     "wav": "results/segments/app_local/db_migration_01.wav"
+    },
+    {
+     "i": 2,
+     "start": 7.44,
+     "end": 11.76,
+     "audio_s": 4.32,
+     "cut_wait_ms": 240,
+     "asr_ms": 439,
+     "text": "Because the vacuum jobs are taking almost six hours and blocking the nightly backup.",
+     "wav": "results/segments/app_local/db_migration_02.wav"
+    },
+    {
+     "i": 3,
+     "start": 12.66,
+     "end": 15.72,
+     "audio_s": 3.06,
+     "cut_wait_ms": 1480,
+     "asr_ms": 338,
+     "text": "The plan is to use logical replication, so the old",
+     "wav": "results/segments/app_local/db_migration_03.wav"
+    },
+    {
+     "i": 4,
+     "start": 15.72,
+     "end": 17.97,
+     "audio_s": 2.25,
+     "cut_wait_ms": 330,
+     "asr_ms": 261,
+     "text": "cluster stays ridable during the carp.",
+     "wav": "results/segments/app_local/db_migration_04.wav"
+    },
+    {
+     "i": 5,
+     "start": 18.51,
+     "end": 22.38,
+     "audio_s": 3.87,
+     "cut_wait_ms": 320,
+     "asr_ms": 390,
+     "text": "Qdova needs a short right freeze, I'd estimate under five minutes.",
+     "wav": "results/segments/app_local/db_migration_05.wav"
+    },
+    {
+     "i": 6,
+     "start": 22.65,
+     "end": 26.61,
+     "audio_s": 3.96,
+     "cut_wait_ms": 290,
+     "asr_ms": 410,
+     "text": "and we'll schedule it for Sunday at 3 in the morning, Central European Time.",
+     "wav": "results/segments/app_local/db_migration_06.wav"
+    },
+    {
+     "i": 7,
+     "start": 27.12,
+     "end": 31.5,
+     "audio_s": 4.38,
+     "cut_wait_ms": 200,
+     "asr_ms": 391,
+     "text": "Does anyone have objections or anything that depends on the old foreign keys?",
+     "wav": "results/segments/app_local/db_migration_07.wav"
+    }
+   ]
+  },
+  "security_noisy": {
+   "wer": 0.054,
+   "segments": [
+    {
+     "i": 0,
+     "start": 0.0,
+     "end": 4.2,
+     "audio_s": 4.2,
+     "cut_wait_ms": 300,
+     "asr_ms": 336,
+     "text": "One more thing before we wrap up. The security audit.",
+     "wav": "results/segments/app_local/security_noisy_00.wav"
+    },
+    {
+     "i": 1,
+     "start": 4.2,
+     "end": 6.87,
+     "audio_s": 2.67,
+     "cut_wait_ms": 1830,
+     "asr_ms": 272,
+     "text": "They found that two internal APIs still exist.",
+     "wav": "results/segments/app_local/security_noisy_01.wav"
+    },
+    {
+     "i": 2,
+     "start": 6.87,
+     "end": 10.47,
+     "audio_s": 3.6,
+     "cut_wait_ms": 930,
+     "asr_ms": 296,
+     "text": "Except tokens signed with the old RSA key.",
+     "wav": "results/segments/app_local/security_noisy_02.wav"
+    },
+    {
+     "i": 3,
+     "start": 10.47,
+     "end": 14.25,
+     "audio_s": 3.78,
+     "cut_wait_ms": 750,
+     "asr_ms": 321,
+     "text": "And one of the S three buckets for log archives was readable.",
+     "wav": "results/segments/app_local/security_noisy_03.wav"
+    },
+    {
+     "i": 4,
+     "start": 14.25,
+     "end": 17.64,
+     "audio_s": 3.39,
+     "cut_wait_ms": 1160,
+     "asr_ms": 272,
+     "text": "by any authenticated AWS account.",
+     "wav": "results/segments/app_local/security_noisy_04.wav"
+    },
+    {
+     "i": 5,
+     "start": 17.64,
+     "end": 21.57,
+     "audio_s": 3.93,
+     "cut_wait_ms": 630,
+     "asr_ms": 323,
+     "text": "The bucket is fixed already, but rotating the signing key.",
+     "wav": "results/segments/app_local/security_noisy_05.wav"
+    },
+    {
+     "i": 6,
+     "start": 21.57,
+     "end": 25.59,
+     "audio_s": 4.02,
+     "cut_wait_ms": 510,
+     "asr_ms": 329,
+     "text": "touches the mobile apps. So we need a release of iOS.",
+     "wav": "results/segments/app_local/security_noisy_06.wav"
+    },
+    {
+     "i": 7,
+     "start": 25.59,
+     "end": 29.64,
+     "audio_s": 4.05,
+     "cut_wait_ms": 460,
+     "asr_ms": 317,
+     "text": "An Android with the new public key pinned before we revoke the old one.",
+     "wav": "results/segments/app_local/security_noisy_07.wav"
+    },
+    {
+     "i": 8,
+     "start": 29.64,
+     "end": 32.7,
+     "audio_s": 3.06,
+     "cut_wait_ms": 1500,
+     "asr_ms": 293,
+     "text": "Let's target the end of the month and I'll open a",
+     "wav": "results/segments/app_local/security_noisy_08.wav"
+    },
+    {
+     "i": 9,
+     "start": 32.7,
+     "end": 35.49,
+     "audio_s": 2.79,
+     "cut_wait_ms": 8,
+     "asr_ms": 228,
+     "text": "ticket for each team today.",
+     "wav": "results/segments/app_local/security_noisy_09.wav"
+    }
+   ]
+  }
+ },
+ "app_36": {
+  "k8s_incident": {
+   "wer": 0.082,
+   "segments": [
+    {
+     "i": 0,
+     "start": 0.3,
+     "end": 2.94,
+     "audio_s": 2.64,
+     "cut_wait_ms": 160,
+     "asr_ms": 216,
+     "text": "So, quick update on the outage from Tuesday night.",
+     "wav": "results/segments/app_36/k8s_incident_00.wav"
+    },
+    {
+     "i": 1,
+     "start": 3.54,
+     "end": 7.53,
+     "audio_s": 3.99,
+     "cut_wait_ms": 170,
+     "asr_ms": 375,
+     "text": "The root cause was a misconfigured readiness probe on the payment service.",
+     "wav": "results/segments/app_36/k8s_incident_01.wav"
+    },
+    {
+     "i": 2,
+     "start": 7.68,
+     "end": 12.39,
+     "audio_s": 4.71,
+     "cut_wait_ms": 210,
+     "asr_ms": 419,
+     "text": "which meant Kubernetes kept routing traffic to pods that were still warming their cache.",
+     "wav": "results/segments/app_36/k8s_incident_02.wav"
+    },
+    {
+     "i": 3,
+     "start": 13.08,
+     "end": 18.93,
+     "audio_s": 5.85,
+     "cut_wait_ms": 170,
+     "asr_ms": 505,
+     "text": "Latency at the 99th percentile went from about 200 milliseconds to over 4 seconds.",
+     "wav": "results/segments/app_36/k8s_incident_03.wav"
+    },
+    {
+     "i": 4,
+     "start": 19.35,
+     "end": 24.33,
+     "audio_s": 4.98,
+     "cut_wait_ms": 170,
+     "asr_ms": 417,
+     "text": "We rolled back at 1140 and the error budget for this quarter is now basically gone.",
+     "wav": "results/segments/app_36/k8s_incident_04.wav"
+    },
+    {
+     "i": 5,
+     "start": 25.14,
+     "end": 29.7,
+     "audio_s": 4.56,
+     "cut_wait_ms": 200,
+     "asr_ms": 411,
+     "text": "Going forward, I'd like every service to have a startup probe, not just a liveness check.",
+     "wav": "results/segments/app_36/k8s_incident_05.wav"
+    },
+    {
+     "i": 6,
+     "start": 30.0,
+     "end": 33.96,
+     "audio_s": 3.96,
+     "cut_wait_ms": 240,
+     "asr_ms": 330,
+     "text": "and we should add a canary stage to the deployment pipeline before Friday.",
+     "wav": "results/segments/app_36/k8s_incident_06.wav"
+    }
+   ]
+  },
+  "ml_review": {
+   "wer": 0.13,
+   "segments": [
+    {
+     "i": 0,
+     "start": 0.33,
+     "end": 4.65,
+     "audio_s": 4.32,
+     "cut_wait_ms": 150,
+     "asr_ms": 348,
+     "text": "Okay, let's look at the evaluation numbers for the new retrieval model.",
+     "wav": "results/segments/app_36/ml_review_00.wav"
+    },
+    {
+     "i": 1,
+     "start": 5.22,
+     "end": 9.72,
+     "audio_s": 4.5,
+     "cut_wait_ms": 180,
+     "asr_ms": 392,
+     "text": "We fine-tuned the embedding model on about 40,000 labeled pairs.",
+     "wav": "results/segments/app_36/ml_review_01.wav"
+    },
+    {
+     "i": 2,
+     "start": 9.87,
+     "end": 15.03,
+     "audio_s": 5.16,
+     "cut_wait_ms": 170,
+     "asr_ms": 393,
+     "text": "and recall at 10 improved from 62 to 71% on the held out set.",
+     "wav": "results/segments/app_36/ml_review_02.wav"
+    },
+    {
+     "i": 3,
+     "start": 15.75,
+     "end": 21.69,
+     "audio_s": 5.94,
+     "cut_wait_ms": 110,
+     "asr_ms": 458,
+     "text": "The catch is that inference is roughly 30% slower because we doubled the context window to",
+     "wav": "results/segments/app_36/ml_review_03.wav"
+    },
+    {
+     "i": 4,
+     "start": 21.75,
+     "end": 22.92,
+     "audio_s": 1.17,
+     "cut_wait_ms": 180,
+     "asr_ms": 116,
+     "text": "eight thousand tokens.",
+     "wav": "results/segments/app_36/ml_review_04.wav"
+    },
+    {
+     "i": 5,
+     "start": 23.7,
+     "end": 29.46,
+     "audio_s": 5.76,
+     "cut_wait_ms": 240,
+     "asr_ms": 401,
+     "text": "If we quantize to N8, we probably get most of that back, but I haven't measured the accuracy drop.",
+     "wav": "results/segments/app_36/ml_review_05.wav"
+    },
+    {
+     "i": 6,
+     "start": 30.21,
+     "end": 35.43,
+     "audio_s": 5.22,
+     "cut_wait_ms": 170,
+     "asr_ms": 444,
+     "text": "My suggestion is we ship it behind a feature flag and run in a B test for two weeks.",
+     "wav": "results/segments/app_36/ml_review_06.wav"
+    }
+   ]
+  },
+  "db_migration": {
+   "wer": 0.058,
+   "segments": [
+    {
+     "i": 0,
+     "start": 0.3,
+     "end": 2.67,
+     "audio_s": 2.37,
+     "cut_wait_ms": 230,
+     "asr_ms": 222,
+     "text": "Write about the Postgres migration.",
+     "wav": "results/segments/app_36/db_migration_00.wav"
+    },
+    {
+     "i": 1,
+     "start": 3.09,
+     "end": 7.17,
+     "audio_s": 4.08,
+     "cut_wait_ms": 230,
+     "asr_ms": 372,
+     "text": "We're moving the orders table to a partitioned layout, one partition per month.",
+     "wav": "results/segments/app_36/db_migration_01.wav"
+    },
+    {
+     "i": 2,
+     "start": 7.41,
+     "end": 12.09,
+     "audio_s": 4.68,
+     "cut_wait_ms": 210,
+     "asr_ms": 405,
+     "text": "Because the vacuum jobs are taking almost six hours and blocking the nightly backups.",
+     "wav": "results/segments/app_36/db_migration_02.wav"
+    },
+    {
+     "i": 3,
+     "start": 12.66,
+     "end": 17.97,
+     "audio_s": 5.31,
+     "cut_wait_ms": 230,
+     "asr_ms": 456,
+     "text": "The plan is to use logical replication, so the old cluster stays ridable during the copy.",
+     "wav": "results/segments/app_36/db_migration_03.wav"
+    },
+    {
+     "i": 4,
+     "start": 18.51,
+     "end": 22.38,
+     "audio_s": 3.87,
+     "cut_wait_ms": 220,
+     "asr_ms": 314,
+     "text": "Qdova needs a short right freeze, I'd estimate under five minutes.",
+     "wav": "results/segments/app_36/db_migration_04.wav"
+    },
+    {
+     "i": 5,
+     "start": 22.62,
+     "end": 26.61,
+     "audio_s": 3.99,
+     "cut_wait_ms": 190,
+     "asr_ms": 375,
+     "text": "and we'll schedule it for Sunday at 3 in the morning, Central European Time.",
+     "wav": "results/segments/app_36/db_migration_05.wav"
+    },
+    {
+     "i": 6,
+     "start": 27.12,
+     "end": 31.5,
+     "audio_s": 4.38,
+     "cut_wait_ms": 200,
+     "asr_ms": 387,
+     "text": "Does anyone have objections or anything that depends on the old foreign keys?",
+     "wav": "results/segments/app_36/db_migration_06.wav"
+    }
+   ]
+  },
+  "security_noisy": {
+   "wer": 0.022,
+   "segments": [
+    {
+     "i": 0,
+     "start": 0.0,
+     "end": 4.2,
+     "audio_s": 4.2,
+     "cut_wait_ms": 1800,
+     "asr_ms": 339,
+     "text": "One more thing before we wrap up. The security audit.",
+     "wav": "results/segments/app_36/security_noisy_00.wav"
+    },
+    {
+     "i": 1,
+     "start": 4.2,
+     "end": 9.81,
+     "audio_s": 5.61,
+     "cut_wait_ms": 390,
+     "asr_ms": 370,
+     "text": "They found that two internal APIs still accept tokens signed with the old RSA.",
+     "wav": "results/segments/app_36/security_noisy_01.wav"
+    },
+    {
+     "i": 2,
+     "start": 9.81,
+     "end": 14.25,
+     "audio_s": 4.44,
+     "cut_wait_ms": 1650,
+     "asr_ms": 324,
+     "text": "key and one of the S3 buckets for log archives was readable",
+     "wav": "results/segments/app_36/security_noisy_02.wav"
+    },
+    {
+     "i": 3,
+     "start": 14.25,
+     "end": 18.66,
+     "audio_s": 4.41,
+     "cut_wait_ms": 1640,
+     "asr_ms": 326,
+     "text": "by any authenticated AWS account. The bucket",
+     "wav": "results/segments/app_36/security_noisy_03.wav"
+    },
+    {
+     "i": 4,
+     "start": 18.66,
+     "end": 22.77,
+     "audio_s": 4.11,
+     "cut_wait_ms": 1930,
+     "asr_ms": 325,
+     "text": "is fixed already, but rotating the signing key touches the mobile app.",
+     "wav": "results/segments/app_36/security_noisy_04.wav"
+    },
+    {
+     "i": 5,
+     "start": 22.77,
+     "end": 28.62,
+     "audio_s": 5.85,
+     "cut_wait_ms": 180,
+     "asr_ms": 390,
+     "text": "So we need a release of iOS, an Android with the new public key pinned, before we revoke",
+     "wav": "results/segments/app_36/security_noisy_05.wav"
+    },
+    {
+     "i": 6,
+     "start": 28.62,
+     "end": 34.53,
+     "audio_s": 5.91,
+     "cut_wait_ms": 170,
+     "asr_ms": 381,
+     "text": "the old one. Let's target the end of the month and I'll open a ticket for each team today.",
+     "wav": "results/segments/app_36/security_noisy_06.wav"
+    }
+   ]
+  }
  }
 }
