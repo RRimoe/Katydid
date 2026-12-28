@@ -702,7 +702,7 @@ sealed class Controller
 
     public async Task PreloadAsync()
     {
-        if (!Settings.LocalPreload || !Settings.Onboarded || released || LocalLoading || Settings.AiProvider != AIProvider.Local.Id) return;
+        if (!Settings.LocalPreload || !Settings.Onboarded || released || LocalLoading || Dubs.Busy || Settings.AiProvider != AIProvider.Local.Id) return;
         await Sidecar.RefreshStatusAsync();
         if (LocalReady || Sidecar.Status?.Profiles.Any(p => p.Installed) != true) return;
         await LoadSidecarForCallAsync();

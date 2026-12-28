@@ -17,6 +17,7 @@ sealed class DubCenter
     bool asking;
 
     public DubList? List { get; private set; }
+    public bool Busy => List?.Jobs.Any(j => j.Active) == true;
     public event Action? Changed;
 
     public DubCenter(Controller app)
@@ -33,12 +34,14 @@ sealed class DubCenter
         {
             if (await app.Sidecar.DubsAsync() is not { } list) return;
             List = list;
+            var worked = followed.Count > 0;
             foreach (var job in list.Jobs)
             {
                 if (job.Active) followed.Add(job.Id);
                 else if (followed.Remove(job.Id)) Tell(job);
             }
-            if (list.Jobs.Any(j => j.Active)) timer.Start(); else timer.Stop();
+            if (Busy) timer.Start(); else timer.Stop();
+            if (worked && !Busy) _ = app.PreloadAsync();
             Changed?.Invoke();
         }
         finally { asking = false; }
