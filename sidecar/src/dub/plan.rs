@@ -6,6 +6,8 @@ use serde_json::Value;
 pub const SENTENCE_GAP: f64 = 0.7;
 pub const MERGE_GAP: f64 = 0.45;
 pub const THOUGHT_GAP: f64 = 1.2;
+const BROKEN_GAP: f64 = 1.5;
+const FRAGMENT_WORDS: usize = 2;
 pub const SHORT_LINE: f64 = 1.4;
 const FASTEST_SPEECH: f64 = 10.0;
 pub const MAX_LINE: f64 = 11.0;
@@ -194,7 +196,11 @@ pub fn merge_short(lines: Vec<Line>) -> Vec<Line> {
             let close = line.start - prev.end <= MERGE_GAP;
             let short = prev.seconds() < SHORT_LINE || line.seconds() < SHORT_LINE;
             let unfinished = line.start - prev.end <= THOUGHT_GAP && !ends_sentence(&prev.text) && goes_on(&line.text);
-            if prev.speaker == line.speaker && (unfinished || (close && short)) && line.end - prev.start <= MAX_LINE {
+            let same = prev.speaker == line.speaker;
+            if (broken(prev, &line) || (same && (unfinished || (close && short)))) && line.end - prev.start <= MAX_LINE {
+                if line.seconds() > prev.seconds() {
+                    prev.speaker = line.speaker;
+                }
                 prev.end = line.end;
                 prev.text = scripts::joined([prev.text.as_str(), &line.text]);
                 continue;
@@ -215,6 +221,17 @@ pub fn compact_speakers(lines: &mut [Line]) -> usize {
         l.speaker = index;
     }
     order.len()
+}
+
+fn broken(prev: &Line, line: &Line) -> bool {
+    let continues = line.text.chars().find(|c| c.is_alphabetic()).is_some_and(char::is_lowercase);
+    let fragment = word_count(&prev.text).min(word_count(&line.text)) <= FRAGMENT_WORDS;
+    continues && fragment && !ends_sentence(&prev.text) && line.start - prev.end <= BROKEN_GAP
+}
+
+fn word_count(text: &str) -> usize {
+    let plain = normalized(text);
+    if plain.chars().any(scripts::unspaced) { plain.chars().filter(|c| *c != ' ').count().div_ceil(2) } else { plain.split_whitespace().count() }
 }
 
 pub fn room_after(lines: &[Line], index: usize, total: f64) -> f64 {
@@ -573,6 +590,17 @@ mod tests {
         assert_eq!(best_option(&options, 2.4, 0.0, 6.0), Some(1));
         assert_eq!(best_option(&options, 4.8, 0.3, 6.0), Some(0));
         assert_eq!(best_option(&[], 2.0, 0.0, 6.0), None);
+    }
+
+    #[test]
+    fn a_sentence_broken_by_a_pause_is_one_line() {
+        let line = |start, end, speaker, text: &str| Line { start, end, speaker, text: text.into(), ..Default::default() };
+        let merged = merge_short(vec![line(0.0, 0.7, 2, "I'm"), line(2.0, 3.3, 1, "searching for someone."), line(3.5, 5.0, 0, "Someone very dear.")]);
+        assert_eq!(merged.len(), 2);
+        assert_eq!((merged[0].speaker, merged[0].end, merged[0].text.as_str()), (1, 3.3, "I'm searching for someone."));
+        assert_eq!(merge_short(vec![line(0.0, 0.7, 2, "I'm"), line(2.5, 3.3, 1, "searching for someone.")]).len(), 2);
+        assert_eq!(merge_short(vec![line(0.0, 0.7, 0, "Why?"), line(1.0, 2.6, 1, "because.")]).len(), 2);
+        assert_eq!(merge_short(vec![line(0.0, 2.0, 0, "この動物の"), line(2.5, 4.0, 1, "羽毛は")]).len(), 2);
     }
 
     #[test]
