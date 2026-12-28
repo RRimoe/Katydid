@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "manifest_version": "2026.12.2",
+  "manifest_version": "2026.12.3",
   "remote_url": "https://raw.githubusercontent.com/RRimoe/Katydid/main/sidecar/models-manifest.json",
   "defaults": {
     "port": 18765,
@@ -124,8 +124,8 @@
       "display_name": "NVIDIA Parakeet TDT 0.6B v3 (INT8)",
       "filename": "sherpa-onnx-nemo-parakeet-tdt-0.6b-v3-int8.tar.bz2",
       "url": "https://github.com/k2-fsa/sherpa-onnx/releases/download/asr-models/sherpa-onnx-nemo-parakeet-tdt-0.6b-v3-int8.tar.bz2",
-      "size_bytes": 487211443,
-      "sha256": "1495e91b59d7fc53ddca91f3431758ec99f8fa253fdb0e1e851be0f72b14b0f9",
+      "size_bytes": 488140948,
+      "sha256": "45894326b0394a80b928be7f80dad937e94275acd0ebbd8de356c95f4d539f9d",
       "verify_hf_etag": true,
       "extract_dir": "parakeet-tdt-0.6b-v3",
       "languages": ["it", "en", "es", "fr", "de", "pt"]
@@ -215,8 +215,8 @@
       "display_name": "Kokoro 82M Multilingual TTS",
       "filename": "kokoro-multi-lang-v1_0.tar.bz2",
       "url": "https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/kokoro-multi-lang-v1_0.tar.bz2",
-      "size_bytes": 349886476,
-      "sha256": "60703707bc05ccd48d60e1eb723f38b07d6e474795a0b6a588d7220400e0f7a4",
+      "size_bytes": 349894751,
+      "sha256": "554078e536e7f426be00f3bda601307dbc26b3baa3607af962abe61fe167c25c",
       "verify_hf_etag": false,
       "extract_dir": "kokoro-multi-lang-v1_0",
       "languages": ["it", "en", "es", "fr", "pt", "ja", "zh"]
