@@ -120,6 +120,33 @@ class SidecarClient:
     def unload_after_meeting(self) -> dict | None:
         return self._post("/v1/katydid/unload", {})
 
+    def dubs(self) -> dict | None:
+        return self._get("/v1/katydid/dub", 10.0)
+
+    def start_dub(self, source: str, target: str, quality: str, folder: str) -> str | None:
+        return self._dub("", {"source": source, "target": target, "quality": quality, "output_dir": folder})
+
+    def dub_action(self, action: str, job_id: str) -> str | None:
+        return self._dub("/" + action, {"id": job_id})
+
+    def _dub(self, path: str, payload: dict) -> str | None:
+        headers = {"Content-Type": "application/json", **auth_headers()}
+        req = urllib.request.Request(self._url("/v1/katydid/dub" + path), data=json.dumps(payload).encode("utf-8"),
+                                     headers=headers, method="POST")
+        try:
+            with _DIRECT.open(req, timeout=30.0):
+                return None
+        except urllib.error.HTTPError as e:
+            try:
+                error = json.loads(e.read().decode("utf-8")).get("error")
+            except (ValueError, AttributeError, OSError):
+                error = None
+            if isinstance(error, dict):
+                error = error.get("message")
+            return error if isinstance(error, str) and error else "internal"
+        except (OSError, ValueError):
+            return "internal"
+
     def shutdown(self) -> None:
         self._post("/v1/katydid/shutdown", {}, timeout=2.0)
         if self._proc and self._proc.poll() is None:

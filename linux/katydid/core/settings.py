@@ -53,6 +53,9 @@ class AppSettings:
         "endWithApp": True,
         "silenceEnd": "prompt",
         "silenceMinutes": 10,
+        "dubTarget": "",
+        "dubQuality": "balanced",
+        "dubFolder": "",
     }
 
     SOURCES = ("system", "room", "both")

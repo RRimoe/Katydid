@@ -92,6 +92,7 @@ class Tray:
             item(L("停止说") if self.app.speak.active else L("开始说"), self.app.toggle_speaking)
         item(L("显示实时纪要"), self.app.show_notes)
         item(L("打开会议记录"), self.app.show_records)
+        item(L("给视频配音"), self.app.show_dub)
         item(L("设置…"), self.app.show_settings)
         menu.append(Gtk.SeparatorMenuItem())
         item(LF("退出 %@", L("Katydid")), self.app.quit)

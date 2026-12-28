@@ -117,6 +117,10 @@ class Controller:
         self.share_dialog = None
         self.records_window = None
         self.settings_window = None
+        self.dub_window = None
+        from ..core.dubbing import DubQueue
+        self.dubs = DubQueue(self.sidecar, lambda f: threading.Thread(target=f, daemon=True).start(),
+                             on_change=self.changed, on_end=lambda job: GLib.idle_add(lambda: self._dub_ended(job) and False))
         self.onboarding = None
         self.tray = None
         self._queued = False
@@ -159,6 +163,7 @@ class Controller:
     def _tick(self) -> bool:
         if self.tray is not None and self.listen.listening:
             self.tray.tick()
+        self.dubs.poll()
         self.check_problem()
         return True
 
@@ -258,6 +263,8 @@ class Controller:
                 self.records_window.refresh()
             if self.onboarding is not None:
                 self.onboarding.refresh()
+            if self.dub_window is not None and self.dub_window.get_visible():
+                self.dub_window.refresh()
             if self.tray is not None:
                 self.tray.update()
             if self.settings_window is not None:
@@ -275,6 +282,31 @@ class Controller:
             self.application.add_window(self.notes_window)
         self.notes_window.refresh()
         self.notes_window.show_all()
+
+    def show_dub(self) -> None:
+        if self.dub_window is None:
+            from .dub_window import DubWindow
+            self.dub_window = DubWindow(self)
+            self.application.add_window(self.dub_window)
+        self.dub_window.show_all()
+        self.dub_window.refresh()
+        self.dub_window.present()
+        self.dub_window.set_focus(None)
+
+        def load():
+            if self.sidecar.ensure_running():
+                self.dubs.refresh()
+        threading.Thread(target=load, daemon=True).start()
+
+    def _dub_ended(self, job: dict) -> None:
+        if self.dub_window is not None and self.dub_window.is_active():
+            return
+        from ..core import dubbing
+        done = job.get("state") == "done"
+        n = Gio.Notification.new(L("视频配音好了") if done else L("视频没能配音"))
+        n.set_body(job.get("title") or "" if done else dubbing.problem(job.get("error")))
+        n.set_default_action("app.dub")
+        self.application.send_notification("dub-" + job["id"], n)
 
     def _records(self):
         if self.records_window is None:
@@ -662,12 +694,19 @@ class Controller:
         self.fixes.meeting_started()
         if self.settings.aiProvider == "katydid-local":
             prof = self.settings.localProfile
-            threading.Thread(target=lambda: self.sidecar.ensure_running() and self.sidecar.load_for_meeting(prof), daemon=True).start()
+            threading.Thread(target=self._prepare_meeting, args=(prof,), daemon=True).start()
+        else:
+            threading.Thread(target=self.dubs.hold, daemon=True).start()
         self.listen.start(source, kind, mic=kind == "room")
         if room is not None:
             self.listen.start_room(*room)
         self.show_notes()
         self.changed()
+
+    def _prepare_meeting(self, profile: str) -> None:
+        self.dubs.hold()
+        if self.sidecar.ensure_running():
+            self.sidecar.load_for_meeting(profile)
 
     def _may_start(self, source, kind: str) -> bool:
         from ..core import aicheck
@@ -881,6 +920,7 @@ class Controller:
                 self.namer.guess(sid, force=True)
             if self.settings.aiProvider == "katydid-local":
                 self.sidecar.unload_after_meeting()
+            self.dubs.release()
             self.changed()
             GLib.idle_add(lambda: self.updates.meeting_ended() and False)
         threading.Thread(target=run, daemon=True).start()
@@ -1031,6 +1071,7 @@ class App(Gtk.Application):
         for name, action in (("install-update", lambda: self.controller.updates.install()),
                              ("ai-settings", lambda: self.controller.show_settings(ai=True)),
                              ("folder-settings", lambda: self.controller.show_settings(general=True)),
+                             ("dub", lambda: self.controller.show_dub()),
                              ("update-notes", lambda: self.controller.updates.open_notes())):
             a = Gio.SimpleAction.new(name, None)
             a.connect("activate", lambda _a, _p, f=action: f())
