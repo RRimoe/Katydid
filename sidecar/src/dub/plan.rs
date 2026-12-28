@@ -9,6 +9,8 @@ pub const THOUGHT_GAP: f64 = 1.2;
 const BROKEN_GAP: f64 = 1.5;
 const FRAGMENT_WORDS: usize = 2;
 const BRIEF_WORDS: usize = 3;
+const LOW_VOICE: f32 = 145.0;
+const HIGH_VOICE: f32 = 155.0;
 pub const SHORT_LINE: f64 = 1.4;
 const FASTEST_SPEECH: f64 = 10.0;
 pub const MAX_LINE: f64 = 11.0;
@@ -246,6 +248,26 @@ pub fn padded(option: &str, original: &str) -> bool {
 
 pub fn natural_chars(text: &str, target: &str) -> Option<usize> {
     scripts::latin(text).then(|| (syllables(text) as f64 * 1.5 * chars_per_syllable(target)) as usize)
+}
+
+fn gender(pitch: Option<f32>) -> Option<(&'static str, &'static str)> {
+    match pitch? {
+        p if p >= HIGH_VOICE => Some(("a woman or a girl", "feminine")),
+        p if p <= LOW_VOICE => Some(("a man", "masculine")),
+        _ => None,
+    }
+}
+
+pub fn who_talks(number: usize, speaker: Option<f32>, listener: Option<f32>, target: &str) -> String {
+    let every = |word, forms| format!("every {target} word about \"{word}\" is {forms}");
+    match (gender(speaker), gender(listener)) {
+        (Some((me, mine)), Some((you, yours))) => {
+            format!(" Speaker {number} is {me} and talks to {you}: {}, {}.", every("I", mine), every("you", yours))
+        }
+        (Some((me, mine)), None) => format!(" Speaker {number} is {me}: {}.", every("I", mine)),
+        (None, Some((you, yours))) => format!(" Speaker {number} talks to {you}: {}.", every("you", yours)),
+        (None, None) => String::new(),
+    }
 }
 
 pub fn room_after(lines: &[Line], index: usize, total: f64) -> f64 {
@@ -626,6 +648,16 @@ mod tests {
         assert!(!padded("Vieni. Subito.", "Come here. Now.") && !padded("Sì. Certo.", "はい"));
         assert!(brief("ありがとう") && !brief("この動物の羽毛は栗色です"));
         assert_eq!((natural_chars("A dragon?", "it"), natural_chars("はい", "it")), (Some(12), None));
+    }
+
+    #[test]
+    fn the_translator_knows_how_a_voice_sounds() {
+        assert_eq!(
+            who_talks(1, Some(95.0), Some(205.0), "Italian"),
+            " Speaker 1 is a man and talks to a woman or a girl: every Italian word about \"I\" is masculine, every Italian word about \"you\" is feminine."
+        );
+        assert_eq!(who_talks(2, Some(205.0), Some(150.0), "Italian"), " Speaker 2 is a woman or a girl: every Italian word about \"I\" is feminine.");
+        assert!(who_talks(1, Some(150.0), None, "Italian").is_empty());
     }
 
     #[test]
