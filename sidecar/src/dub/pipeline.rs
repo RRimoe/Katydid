@@ -209,7 +209,7 @@ impl Pipeline {
         let mut cmd = Command::new(self.tool("ffmpeg")?);
         cmd.args(["-nostdin", "-hide_banner", "-loglevel", "error", "-y", "-i"])
             .arg(self.p.media.as_ref().expect("the media was just set"))
-            .args(["-map", "0:a:0", "-vn", "-af", "aresample=async=1:first_pts=0", "-ac", "2", "-ar"])
+            .args(["-map", "0:a:0", "-vn", "-af", "aresample=async=1:min_hard_comp=0.02:first_pts=0", "-ac", "2", "-ar"])
             .arg(RATE.to_string())
             .args(["-c:a", "pcm_s16le"])
             .arg(&audio);
