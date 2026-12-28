@@ -65,11 +65,16 @@ pub fn needed(best_separation: bool, from_link: bool, hw: &HardwareInfo) -> Vec<
         .iter()
         .filter(|f| f.os.is_empty() || (f.os == hw.os && f.arch == hw.arch))
         .filter(|f| match f.role.as_str() {
-            "ffmpeg" | "speakers" | "voice" | "voice-codec" => true,
+            "ffmpeg" | "language" | "language-decoder" | "speakers" | "voice" | "voice-codec" => true,
             "deno" => from_link,
             role => role == separate,
         })
         .collect()
+}
+
+pub fn listeners(timed: bool) -> Vec<&'static DubFile> {
+    let wanted = |f: &&DubFile| matches!(f.role.as_str(), "listen" | "listen-audio") || (timed && f.role == "listen-times");
+    manifest().files.iter().filter(wanted).collect()
 }
 
 pub fn missing_bytes(data_dir: &Path, best_separation: bool, hw: &HardwareInfo) -> u64 {
@@ -207,6 +212,7 @@ mod tests {
         for role in ["voice", "voice-codec"] {
             assert_eq!(manifest().files.iter().filter(|f| f.role == role).count(), 1, "{role}");
         }
+        assert_eq!((listeners(true).len(), listeners(false).len()), (3, 2));
         assert!(target_supported("it"));
         assert!(!target_supported("ja"));
     }

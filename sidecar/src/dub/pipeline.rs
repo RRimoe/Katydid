@@ -3,7 +3,7 @@ use super::plan::{self, Line, Take};
 use super::run::{self, Finished};
 use super::timing::{self, Sound};
 use super::voice::{Sample, VoiceServer};
-use super::{awake, speakers, tools, Failure, Project, Speaker};
+use super::{awake, scripts, speakers, tools, Failure, Project, Speaker};
 use crate::downloader::{self, DownloadProgress};
 use crate::hardware::HardwareInfo;
 use crate::manifest::ModelSpec;
@@ -25,6 +25,9 @@ const SEPARATE_SECONDS: u64 = 120;
 const SEPARATE_PAD: u64 = 1;
 const LISTEN_SECONDS: f64 = 24.0;
 const LISTEN_BATCH: usize = 6;
+const LANGUAGE_SAMPLES: usize = 9;
+const LANGUAGE_SECONDS: f64 = 9.0;
+const EAR_PAD: f64 = 0.12;
 const REFERENCE_SECONDS: f64 = 10.0;
 const OWN_VOICE_SECONDS: f64 = 1.0;
 const OWN_LINE_SECONDS: f64 = 2.4;
@@ -110,8 +113,13 @@ impl Pipeline {
         if !needed.iter().any(|f| f.role == "ffmpeg") {
             return Err(Failure::new("unsupported_system", format!("{} {}", self.hw.os, self.hw.arch)));
         }
-        let missing: Vec<_> = needed.into_iter().filter(|f| !f.installed(&self.state.data_dir)).collect();
-        let listener = missing_listener(&self.state);
+        self.install(needed, missing_listener(&self.state))?;
+        let _ = fs::remove_dir_all(self.state.data_dir.join(OLD_VOICES));
+        self.save()
+    }
+
+    fn install(&mut self, files: Vec<&'static tools::DubFile>, listener: Option<ModelSpec>) -> Step<()> {
+        let missing: Vec<_> = files.into_iter().filter(|f| !f.installed(&self.state.data_dir)).collect();
         let total: u64 = missing.iter().map(|f| f.size_bytes).sum::<u64>() + listener.as_ref().map_or(0, |m| m.size_bytes);
         let mut before = 0;
         let data_dir = self.state.data_dir.clone();
@@ -128,8 +136,7 @@ impl Pipeline {
                 downloader::extract_archive(&archive, &models.join(&model.extract_dir))
             })?;
         }
-        let _ = fs::remove_dir_all(data_dir.join(OLD_VOICES));
-        self.save()
+        Ok(())
     }
 
     fn download(
@@ -399,6 +406,13 @@ impl Pipeline {
             .into_iter()
             .filter(|(a, b)| levels[(a / 0.02) as usize..((b / 0.02) as usize).min(levels.len())].iter().any(|&l| l > 0.004))
             .collect();
+        self.recognize_language(&mut voice, &levels, &chunks)?;
+        let (wide, timed) = (scripts::wide(&self.p.spoken), scripts::timed(&self.p.spoken));
+        if wide {
+            self.install(tools::listeners(timed), None)?;
+        }
+        let sound = Sound::new(&levels, LEVEL_STEP);
+        let chunks = if wide && !timed { Vec::new() } else { chunks };
         let mut words = Vec::new();
         for (n, batch) in chunks.chunks(LISTEN_BATCH).enumerate() {
             self.show("listen", 22.0 + 5.0 * (n * LISTEN_BATCH) as f64 / chunks.len() as f64);
@@ -411,19 +425,19 @@ impl Pipeline {
                 w.finish()?;
                 names.push(name);
             }
-            for (result, (start, _)) in self.transcribe(&names)?.iter().zip(batch) {
+            let results = if timed { self.transcribe_timed(&names)? } else { self.transcribe(&names)? };
+            for (result, (start, _)) in results.iter().zip(batch) {
                 words.extend(plan::words_from_asr(result, *start));
             }
             for name in &names {
                 let _ = fs::remove_file(self.dir.join(name));
             }
         }
-        if words.is_empty() {
+        self.show("listen", 27.0);
+        let mut lines = if wide && !timed { sound.turns() } else { plan::build_lines(&words, &sound) };
+        if lines.is_empty() {
             return Err(Failure::new("no_speech", "no words were recognized"));
         }
-        self.show("listen", 27.0);
-        let sound = Sound::new(&levels, LEVEL_STEP);
-        let mut lines = plan::build_lines(&words, &sound);
         sound.settle(&mut lines);
         let mut lines = sound.gather(lines);
         let voices = self.voices(&lines.iter().map(|l| ("voice16.wav", l.start, l.end)).collect::<Vec<_>>())?;
@@ -432,6 +446,9 @@ impl Pipeline {
             line.speaker = speaker;
         }
         let mut lines = plan::merge_short(lines);
+        if wide {
+            lines = self.listen_again(&mut voice, lines)?;
+        }
         for line in &mut lines {
             line.phrases = sound.phrases(line.start, line.end);
             if let (Some(first), Some(last)) = (line.phrases.first(), line.phrases.last()) {
@@ -444,6 +461,80 @@ impl Pipeline {
         self.references()?;
         self.p.heard = true;
         self.save()
+    }
+
+    fn recognize_language(&mut self, voice: &mut WavReader, levels: &[f32], chunks: &[(f64, f64)]) -> Step<()> {
+        if !self.p.spoken.is_empty() {
+            return Ok(());
+        }
+        let loud = |start: f64| levels.iter().skip((start / LEVEL_STEP) as usize).take((LANGUAGE_SECONDS / LEVEL_STEP) as usize).sum::<f32>();
+        let mut heard = Vec::new();
+        let mut starts: Vec<f64> = Vec::new();
+        for &(a, b) in chunks {
+            let parts = ((b - a) / LANGUAGE_SECONDS).round().max(1.0) as usize;
+            starts.extend((0..parts).map(|n| a + n as f64 * LANGUAGE_SECONDS));
+        }
+        for group in starts.chunks(starts.len().div_ceil(LANGUAGE_SAMPLES).max(1)) {
+            self.check()?;
+            let Some(start) = group.iter().copied().max_by(|&a, &b| loud(a).total_cmp(&loud(b))) else { continue };
+            let samples = voice.read((start * 16000.0) as u64, (LANGUAGE_SECONDS * 16000.0) as usize)?;
+            let mut w = WavWriter::resume(&self.dir.join("language.wav"), 1, 16000, 0)?;
+            w.write(&samples)?;
+            w.finish()?;
+            let mut cmd = self.sherpa("sherpa-onnx-offline-language-identification")?;
+            cmd.arg(format!("--whisper-encoder={}", self.relative(&self.tool("language")?)))
+                .arg(format!("--whisper-decoder={}", self.relative(&self.tool("language-decoder")?)))
+                .arg(format!("--num-threads={}", self.threads()))
+                .arg("language.wav");
+            let r = self.exec(cmd, |_| {})?;
+            if !r.ok {
+                return Err(Failure::new("internal", r.errors));
+            }
+            heard.extend(r.output.iter().rev().map(|l| l.trim().to_string()).find(|l| !l.is_empty()));
+        }
+        let _ = fs::remove_file(self.dir.join("language.wav"));
+        eprintln!("katydid-sidecar: dub {} languages heard: {}", self.p.id, heard.join(" "));
+        self.p.spoken = scripts::majority(&heard).unwrap_or_default();
+        self.save()
+    }
+
+    fn listen_again(&mut self, voice: &mut WavReader, lines: Vec<Line>) -> Step<Vec<Line>> {
+        self.rest_translator();
+        let mut server = None;
+        let mut out = Vec::new();
+        let count = lines.len();
+        for (n, mut line) in lines.into_iter().enumerate() {
+            self.show("listen", 27.0 + 3.0 * n as f64 / count as f64);
+            let from = (line.start - EAR_PAD).max(0.0);
+            let seconds = line.end + EAR_PAD - from;
+            let samples: Vec<f32> = voice.read_mono(from, seconds)?;
+            let wav = crate::tts::encode_wav_i16(&samples, 16000);
+            let mut heard = Err(String::new());
+            for _ in 0..2 {
+                self.check()?;
+                if server.as_mut().is_none_or(|s: &mut VoiceServer| !s.alive()) {
+                    server = Some(self.model_server("listen", "listen-audio")?);
+                }
+                let Some(ready) = server.as_ref() else { break };
+                heard = ready.hear(&wav, seconds);
+                if heard.is_ok() {
+                    break;
+                }
+            }
+            match heard {
+                Ok(text) if scripts::believable(&text, &line.text, seconds) => line.text = text,
+                Ok(_) => {}
+                Err(e) if line.text.is_empty() => return Err(Failure::new("internal", e)),
+                Err(e) => eprintln!("katydid-sidecar: dub line {n}: {e}"),
+            }
+            if line.text.chars().any(char::is_alphanumeric) {
+                out.push(line);
+            }
+        }
+        if out.is_empty() {
+            return Err(Failure::new("no_speech", "no words were recognized"));
+        }
+        Ok(out)
     }
 
     fn voices(&self, spans: &[(&str, f64, f64)]) -> Step<Vec<Option<Vec<f32>>>> {
@@ -479,6 +570,22 @@ impl Pipeline {
             .arg("--model-type=nemo_transducer")
             .arg(format!("--num-threads={}", stt_threads("parakeet", self.hw.cpu_cores)))
             .args(names);
+        self.results(cmd, names.len())
+    }
+
+    fn transcribe_timed(&self, names: &[String]) -> Step<Vec<Value>> {
+        let model = self.tool("listen-times")?;
+        let mut cmd = self.sherpa("sherpa-onnx-offline")?;
+        cmd.arg(format!("--tokens={}", self.relative(&model.with_file_name("tokens.txt"))))
+            .arg(format!("--sense-voice-model={}", self.relative(&model)))
+            .arg("--sense-voice-use-itn=true")
+            .arg(format!("--sense-voice-language={}", self.p.spoken))
+            .arg(format!("--num-threads={}", self.threads()))
+            .args(names);
+        self.results(cmd, names.len())
+    }
+
+    fn results(&self, cmd: Command, count: usize) -> Step<Vec<Value>> {
         let r = self.exec(cmd, |_| {})?;
         let results: Vec<Value> = r
             .output
@@ -486,8 +593,8 @@ impl Pipeline {
             .filter(|l| l.starts_with('{'))
             .filter_map(|l| serde_json::from_str(l).ok())
             .collect();
-        if !r.ok || results.len() != names.len() {
-            return Err(Failure::new("internal", format!("{} of {} transcribed. {}", results.len(), names.len(), r.errors)));
+        if !r.ok || results.len() != count {
+            return Err(Failure::new("internal", format!("{} of {} transcribed. {}", results.len(), count, r.errors)));
         }
         Ok(results)
     }
@@ -532,9 +639,9 @@ impl Pipeline {
                 }
                 sample.extend(self.piece(&mut vocals, clean, line.start, line.end)?);
                 sample.extend(std::iter::repeat_n(0.0, RATE as usize / 5));
-                said.push(&line.text);
+                said.push(line.text.as_str());
             }
-            let said = said.join(" ");
+            let said = scripts::joined(said);
             level_out(&mut sample);
             let name = format!("voices/{index}.wav");
             fs::write(self.dir.join(&name), crate::tts::encode_wav_i16(&sample, RATE)).map_err(|e| Failure::from(e.to_string()))?;
@@ -554,6 +661,10 @@ impl Pipeline {
         Ok(())
     }
 
+    fn readable(&self) -> bool {
+        !scripts::wide(&self.p.language) || scripts::cloned_with_text(&self.p.language)
+    }
+
     fn sample(&self, index: usize, take: usize) -> Step<(Sample, bool)> {
         let line = &self.p.lines[index];
         if line.from_itself(take) && line.seconds() >= OWN_LINE_SECONDS && line.seconds() <= plan::MAX_LINE {
@@ -563,12 +674,12 @@ impl Pipeline {
             if clean >= CLEAN_VOICE {
                 let mut own = self.piece(&mut vocals, clean, line.start, line.end)?;
                 level_out(&mut own);
-                return Ok((Sample { wav: crate::tts::encode_wav_i16(&own, RATE), text: Some(line.text.clone()) }, true));
+                return Ok((Sample { wav: crate::tts::encode_wav_i16(&own, RATE), text: self.readable().then(|| line.text.clone()) }, true));
             }
         }
         let speaker = &self.p.speakers[line.speaker];
         let wav = fs::read(self.dir.join(speaker.reference.as_deref().unwrap_or("voices/0.wav"))).map_err(|e| Failure::from(e.to_string()))?;
-        let by_ear = take > self.p.quality.takes() || speaker.said.is_empty();
+        let by_ear = take > self.p.quality.takes() || speaker.said.is_empty() || !self.readable();
         Ok((Sample { wav, text: (!by_ear).then(|| speaker.said.clone()) }, false))
     }
 
@@ -609,8 +720,9 @@ impl Pipeline {
             return Ok(());
         }
         let spoken: Vec<&str> = self.p.lines.iter().map(|l| l.text.as_str()).collect();
-        let heard = plan::detect_language(&spoken.join(" "));
-        if heard == Some(self.p.target.as_str()) {
+        let sure = scripts::wide(&self.p.spoken).then(|| self.p.spoken.clone());
+        let heard = sure.or_else(|| plan::detect_language(&spoken.join(" ")).map(str::to_string));
+        if heard.as_deref() == Some(self.p.target.as_str()) {
             return Err(Failure::new("same_language", self.p.target.clone()));
         }
         let mut transcript = String::new();
@@ -627,7 +739,8 @@ impl Pipeline {
         let reply = self.ask(&system, &transcript, 400, 0.2)?;
         let (language, notes) = parse_study(&reply);
         self.p.language = match heard {
-            Some(code) => code.to_string(),
+            Some(code) => code,
+            None if !self.p.spoken.is_empty() && self.p.spoken != self.p.target => self.p.spoken.clone(),
             None if language == self.p.target => "und".to_string(),
             None => language,
         };
@@ -646,7 +759,14 @@ impl Pipeline {
             if !self.p.lines[i].options.is_empty() {
                 continue;
             }
-            let options = self.versions(i, None)?;
+            let options = if scripts::wordless(&self.p.lines[i].text) {
+                Vec::new()
+            } else {
+                match self.versions(i, None)? {
+                    none if none.is_empty() => self.versions(i, None)?,
+                    some => some,
+                }
+            };
             let line = &self.p.lines[i];
             let rate = self.p.speakers[line.speaker].rate;
             let choice = plan::best_option(&options, line.seconds(), plan::room_after(&self.p.lines, i, wav), rate);
@@ -668,9 +788,18 @@ impl Pipeline {
         let wanted = self.p.quality.options();
         let rate = self.p.speakers[line.speaker].rate;
         let chars = |seconds: f64| ((seconds * rate * plan::chars_per_syllable(&self.p.target)) as usize).max(4);
+        let manners = if scripts::wide(&self.p.language) {
+            format!(
+                "The original is not a European language: never invent a name; words like senpai, oppa, ajusshi, onii-chan or shifu are ways to address \
+                 someone, so say what a native {target} speaker would say or leave them out; replace set phrases such as greetings and table manners with \
+                 the usual {target} ones; work out from the context who is speaking and to whom. "
+            )
+        } else {
+            String::new()
+        };
         let system = format!(
             "You write dubbing scripts in {target}. A voice actor will speak your text over the original video, in the same time as the original line. \
-             Translate the meaning, not word by word, the way a native speaker would really say it. Keep names, register and emotion. \
+             Translate the meaning, not word by word, the way a native speaker would really say it. Keep names, register and emotion. {manners}\
              Write numbers and symbols as spoken words. Reply ONLY with the {target} text: no notes, no quotes, no speaker names, no stage directions."
         );
         let mut user = String::new();
@@ -707,8 +836,11 @@ impl Pipeline {
                 ));
             }
         }
+        user.push_str(&format!(" Write in {target} only."));
         let reply = self.ask(&system, &user, 60 + wanted.max(2) * 220, if wanted == 1 { 0.2 } else { 0.5 })?;
-        Ok(plan::parse_options(&reply, &line.text, wanted.max(2)).into_iter().take(wanted.max(2)).collect())
+        let mut options = plan::parse_options(&reply, &line.text, wanted.max(2));
+        options.retain(|o| plan::could_be(o, &self.p.target));
+        Ok(options)
     }
 
     fn speak(&mut self) -> Step<()> {
@@ -804,7 +936,7 @@ impl Pipeline {
             .ok_or_else(|| Failure::new("models_missing", crate::tts::C_API_LIBRARY))
     }
 
-    fn voice_server(&self) -> Step<VoiceServer> {
+    fn model_server(&self, model: &str, codec: &str) -> Step<VoiceServer> {
         let (binary, _) = self
             .state
             .workers
@@ -812,7 +944,7 @@ impl Pipeline {
             .unwrap_or_else(|e| e.into_inner())
             .runtime_binary("llama.cpp", &self.state.manifest)
             .ok_or_else(|| Failure::new("models_missing", "llama.cpp is not installed"))?;
-        let (model, codec) = (self.tool("voice")?, self.tool("voice-codec")?);
+        let (model, codec) = (self.tool(model)?, self.tool(codec)?);
         let start = |gpu| VoiceServer::start(&binary, &model, &codec, self.hw.cpu_cores.clamp(2, 8), gpu);
         let gpu = matches!(self.hw.accelerator.as_str(), "cuda" | "metal" | "vulkan");
         let server = if gpu { start(true).or_else(|_| start(false)) } else { start(false) };
@@ -833,7 +965,7 @@ impl Pipeline {
         for retry in 0..2 {
             self.check()?;
             if server.as_mut().is_none_or(|s| !s.alive()) {
-                *server = Some(self.voice_server()?);
+                *server = Some(self.model_server("voice", "voice-codec")?);
             }
             let Some(ready) = server.as_ref() else { break };
             let seed = (take * 10 + retry + 1) as u32;
@@ -1007,7 +1139,7 @@ impl Pipeline {
         let original: Vec<(f64, f64, &str)> = lines.iter().map(|l| (l.start, l.end, l.text.as_str())).collect();
         let translated: Vec<(f64, f64, &str)> = lines
             .iter()
-            .map(|l| (l.start, l.end, if l.translated { l.translation.as_str() } else { l.text.as_str() }))
+            .map(|l| (l.start, l.end, if l.translated { l.translation.as_str() } else if scripts::wordless(&l.text) { "" } else { l.text.as_str() }))
             .collect();
         for (name, entries) in [("original.srt", &original), ("translated.srt", &translated)] {
             fs::write(self.dir.join(name), plan::srt(entries)).map_err(|e| Failure::from(e.to_string()))?;

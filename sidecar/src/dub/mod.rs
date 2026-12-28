@@ -3,6 +3,7 @@ mod awake;
 mod pipeline;
 pub mod plan;
 mod run;
+pub mod scripts;
 pub mod speakers;
 pub mod timing;
 pub mod tools;
@@ -123,6 +124,8 @@ pub struct Project {
     pub context: String,
     #[serde(default)]
     pub heard: bool,
+    #[serde(default)]
+    pub spoken: String,
     #[serde(default)]
     pub worked: f64,
     #[serde(default)]
@@ -321,6 +324,7 @@ impl DubManager {
             language: String::new(),
             context: String::new(),
             heard: false,
+            spoken: String::new(),
             worked: 0.0,
             speakers: Vec::new(),
             lines: Vec::new(),

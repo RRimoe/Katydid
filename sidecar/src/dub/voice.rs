@@ -13,6 +13,7 @@ use std::time::Duration;
 const READY_TIMEOUT: Duration = Duration::from_secs(120);
 const LINE_TIMEOUT: Duration = Duration::from_secs(600);
 const FRAMES_PER_SECOND: f64 = 12.5;
+const TOKENS_HEARD_PER_SECOND: f64 = 14.0;
 const LONGEST_REPLY: u64 = 64 * 1024 * 1024;
 
 pub struct Sample {
@@ -49,6 +50,18 @@ impl VoiceServer {
 
     pub fn alive(&mut self) -> bool {
         matches!(self.child.try_wait(), Ok(None))
+    }
+
+    pub fn hear(&self, wav: &[u8], seconds: f64) -> Result<String, String> {
+        let body = json!({
+            "messages": [{ "role": "user", "content": [{ "type": "input_audio", "input_audio": { "data": encode_base64(wav), "format": "wav" } }] }],
+            "temperature": 0,
+            "max_tokens": (seconds * TOKENS_HEARD_PER_SECOND) as u64 + 24,
+        });
+        let reply = post(&format!("http://127.0.0.1:{}/v1/chat/completions", self.port), body)?;
+        let reply: serde_json::Value = serde_json::from_slice(&reply).map_err(|e| e.to_string())?;
+        let text = reply["choices"][0]["message"]["content"].as_str().unwrap_or("");
+        Ok(text.rsplit("<asr_text>").next().unwrap_or("").trim().to_string())
     }
 
     pub fn say(&self, text: &str, language: &str, voice: &Sample, seed: u32, longest: f64, scratch: &Path, stop: &dyn Fn() -> bool) -> Result<(u32, Vec<f32>), String> {

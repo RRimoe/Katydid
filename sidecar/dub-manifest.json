@@ -150,6 +150,53 @@
    "size_bytes": 632375040,
    "sha256": "abf4cea37a6be59066204f3b781936a2da7aade064c2d273e90e74a429455502",
    "license": "Apache-2.0"
+  },
+  {
+   "role": "language",
+   "label": "Whisper tiny",
+   "url": "https://huggingface.co/csukuangfj/sherpa-onnx-whisper-tiny/resolve/65176e2deb88badc814a94058666cadccc29b61c/tiny-encoder.int8.onnx",
+   "path": "models/dub/whisper-tiny-encoder.int8.onnx",
+   "size_bytes": 12937772,
+   "sha256": "d24fb083ae3b1041fc24e97971d60e280c9342201fbb67b0ab428a8b4a51a434",
+   "license": "MIT"
+  },
+  {
+   "role": "language-decoder",
+   "label": "Whisper tiny",
+   "url": "https://huggingface.co/csukuangfj/sherpa-onnx-whisper-tiny/resolve/65176e2deb88badc814a94058666cadccc29b61c/tiny-decoder.int8.onnx",
+   "path": "models/dub/whisper-tiny-decoder.int8.onnx",
+   "size_bytes": 89855401,
+   "sha256": "d2fece8dd42771f1df975c6c0445770d0c292bf7547c2cae04a6c0cc57540925",
+   "license": "MIT"
+  },
+  {
+   "role": "listen",
+   "label": "Qwen3-ASR 1.7B",
+   "url": "https://huggingface.co/ggml-org/Qwen3-ASR-1.7B-GGUF/resolve/3b2c29585c2180452ccb14d3b6b58127f352400d/Qwen3-ASR-1.7B-Q8_0.gguf",
+   "path": "models/dub/Qwen3-ASR-1.7B-Q8_0.gguf",
+   "size_bytes": 2165035232,
+   "sha256": "cd5f5ce9d7c9c03ff47d54d7f2726e63a39e61e3001640c5d08b6e4d3aed1e6d",
+   "license": "Apache-2.0"
+  },
+  {
+   "role": "listen-audio",
+   "label": "Qwen3-ASR audio",
+   "url": "https://huggingface.co/ggml-org/Qwen3-ASR-1.7B-GGUF/resolve/3b2c29585c2180452ccb14d3b6b58127f352400d/mmproj-Qwen3-ASR-1.7B-Q8_0.gguf",
+   "path": "models/dub/mmproj-Qwen3-ASR-1.7B-Q8_0.gguf",
+   "size_bytes": 355709376,
+   "sha256": "24eaf9a96fa94fe36ed0c1de68d44cccdb3f2229ee614e5b1b5bab951bc37883",
+   "license": "Apache-2.0"
+  },
+  {
+   "role": "listen-times",
+   "label": "SenseVoice Small",
+   "url": "https://github.com/k2-fsa/sherpa-onnx/releases/download/asr-models/sherpa-onnx-sense-voice-zh-en-ja-ko-yue-int8-2024-07-17.tar.bz2",
+   "path": "models/dub/sherpa-onnx-sense-voice-zh-en-ja-ko-yue-int8-2024-07-17.tar.bz2",
+   "extract_to": "models/dub/sense-voice",
+   "check": "models/dub/sense-voice/sherpa-onnx-sense-voice-zh-en-ja-ko-yue-int8-2024-07-17/model.int8.onnx",
+   "size_bytes": 163002883,
+   "sha256": "7d1efa2138a65b0b488df37f8b89e3d91a60676e416f515b952358d83dfd347e",
+   "license": "FunASR Model License"
   }
  ]
 }

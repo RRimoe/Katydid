@@ -89,10 +89,10 @@ Additional pre-configured models available in the manifest include **Gemma 4 E4B
 
 ## Dub a video
 
-Open **Dub a video** from the tray panel on Windows, the menu bar panel or the File menu on Mac, or the tray menu on Linux. It takes a link (any site `yt-dlp` supports, without signing in) or a video file, and dubs into Italian, English, Spanish, French, German, or Portuguese. The lines have to be in one of the 25 European languages Parakeet recognizes.
+Open **Dub a video** from the tray panel on Windows, the menu bar panel or the File menu on Mac, or the tray menu on Linux. It takes a link (any site `yt-dlp` supports, without signing in) or a video file, and dubs into Italian, English, Spanish, French, German, or Portuguese. It recognizes the language of the video by itself: 25 European languages, Japanese, Korean, Chinese and Cantonese, plus Thai, Vietnamese, Indonesian, Malay, Hindi, Filipino, Arabic, Persian, Turkish and Macedonian, which have been tested less. The first video in one of the non-European ones downloads about 2.7 GB more.
 
 1. The voices are separated from the music and effects.
-2. Each line is transcribed, matched to who says it, and timed on the actual sound of the voice, pauses included.
+2. Each line is transcribed, matched to who says it, and timed on the actual sound of the voice, pauses included. Screams and laughs without words keep the original voice.
 3. The local LLM writes translations meant to last as long as the original line, and Katydid picks the best fit.
 4. Qwen3-TTS clones each person's voice from the video and speaks the line. Katydid keeps the take that is clear, sounds most like the original person, and lands on time; a line that runs too long or too short is rewritten.
 5. Each phrase starts where the original phrase starts, and the new voices are mixed with the original music into a `Katydid` folder in your videos.
@@ -104,6 +104,9 @@ Open **Dub a video** from the tray panel on Windows, the menu bar panel or the F
 | [yt-dlp](https://github.com/yt-dlp/yt-dlp) and [Deno](https://github.com/denoland/deno) | Downloading a link | Unlicense, MIT |
 | [FFmpeg](https://ffmpeg.org) | Reading and writing media (downloaded, run as a separate program) | GPL-3.0 |
 | [Spleeter](https://github.com/deezer/spleeter), UVR MDX-Net | Separating voices from music | MIT |
+| [Whisper tiny](https://github.com/openai/whisper) | Recognizing the language | MIT |
+| [Qwen3-ASR 1.7B](https://huggingface.co/Qwen/Qwen3-ASR-1.7B) | Transcribing Asian and other non-European languages (downloaded only when needed) | Apache-2.0 |
+| [SenseVoice Small](https://github.com/FunAudioLLM/SenseVoice) | Timing the words in Japanese, Korean, Chinese and Cantonese (downloaded only when needed) | FunASR Model License |
 | [WeSpeaker](https://github.com/wenet-e2e/wespeaker) ResNet34-LM | Telling speakers apart | CC BY 4.0 |
 | [Qwen3-TTS](https://github.com/QwenLM/Qwen3-TTS) 1.7B | Cloned voices (1.7 GB) | Apache 2.0 |
 

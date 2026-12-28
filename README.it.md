@@ -89,10 +89,10 @@ Nel manifest sono inoltre pre-configurati **Gemma 4 E4B** (`Q4_K_M`), **Ministra
 
 ## Doppia un video
 
-Apri **Doppia un video** dal pannello nella barra delle applicazioni su Windows, dal pannello nella barra dei menu o dal menu File su Mac, dal menu dell'icona su Linux. Accetta un link (qualsiasi sito supportato da `yt-dlp`, senza accesso) o un file video e doppia in italiano, inglese, spagnolo, francese, tedesco o portoghese. Le battute devono essere in una delle 25 lingue europee riconosciute da Parakeet.
+Apri **Doppia un video** dal pannello nella barra delle applicazioni su Windows, dal pannello nella barra dei menu o dal menu File su Mac, dal menu dell'icona su Linux. Accetta un link (qualsiasi sito supportato da `yt-dlp`, senza accesso) o un file video e doppia in italiano, inglese, spagnolo, francese, tedesco o portoghese. Riconosce da solo la lingua del video: 25 lingue europee, giapponese, coreano, cinese e cantonese, più thailandese, vietnamita, indonesiano, malese, hindi, filippino, arabo, persiano, turco e macedone, provate meno. Il primo video in una di quelle non europee scarica circa 2,7 GB in più.
 
 1. Le voci vengono separate da musica ed effetti.
-2. Ogni battuta viene trascritta, abbinata a chi la dice e misurata sul suono reale della voce, pause comprese.
+2. Ogni battuta viene trascritta, abbinata a chi la dice e misurata sul suono reale della voce, pause comprese. Urla e risate senza parole tengono la voce originale.
 3. L'LLM locale scrive traduzioni pensate per durare quanto la battuta originale e Katydid sceglie quella che ci sta meglio.
 4. Qwen3-TTS clona dal video la voce di ogni persona e recita la battuta. Katydid tiene la prova che è chiara, somiglia di più alla persona originale e sta nei tempi; una battuta troppo lunga o troppo corta viene riscritta.
 5. Ogni frase parte dove parte quella originale, e le nuove voci vengono mixate con la musica originale in una cartella `Katydid` tra i tuoi video.
@@ -104,6 +104,9 @@ Apri **Doppia un video** dal pannello nella barra delle applicazioni su Windows,
 | [yt-dlp](https://github.com/yt-dlp/yt-dlp) e [Deno](https://github.com/denoland/deno) | Scaricare un link | Unlicense, MIT |
 | [FFmpeg](https://ffmpeg.org) | Leggere e scrivere i file video (scaricato, eseguito come programma separato) | GPL-3.0 |
 | [Spleeter](https://github.com/deezer/spleeter), UVR MDX-Net | Separare le voci dalla musica | MIT |
+| [Whisper tiny](https://github.com/openai/whisper) | Riconoscere la lingua | MIT |
+| [Qwen3-ASR 1.7B](https://huggingface.co/Qwen/Qwen3-ASR-1.7B) | Trascrivere le lingue asiatiche e le altre non europee (scaricato solo quando serve) | Apache-2.0 |
+| [SenseVoice Small](https://github.com/FunAudioLLM/SenseVoice) | Trovare il momento esatto delle parole in giapponese, coreano, cinese e cantonese (scaricato solo quando serve) | FunASR Model License |
 | [WeSpeaker](https://github.com/wenet-e2e/wespeaker) ResNet34-LM | Riconoscere chi parla | CC BY 4.0 |
 | [Qwen3-TTS](https://github.com/QwenLM/Qwen3-TTS) 1.7B | Voci clonate (1,7 GB) | Apache 2.0 |
 

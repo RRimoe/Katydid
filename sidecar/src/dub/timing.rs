@@ -1,3 +1,4 @@
+use super::scripts;
 use super::plan::{ends_sentence, tempo_for, Line, Word, SENTENCE_GAP};
 
 const REACH: f64 = 0.45;
@@ -7,6 +8,8 @@ const TURN_GAP: f64 = 0.32;
 const TURN_SLACK: f64 = 0.15;
 const GHOST: f64 = 0.16;
 const GHOST_REACH: f64 = 1.5;
+const LONGEST_TURN: f64 = 8.0;
+const SHORTEST_TURN: f64 = 0.3;
 const AROUND: f64 = 1.5;
 const BELOW_PEAK: f32 = 28.0;
 const SILENCE: f32 = -62.0;
@@ -132,11 +135,23 @@ impl Sound {
             let voiced: f64 = self.phrases(line.start, line.end).iter().map(|p| p.1 - p.0).sum();
             match out.last_mut() {
                 Some(prev) if voiced < GHOST && line.start - prev.end < GHOST_REACH && !ends_sentence(&prev.text) => {
-                    prev.text = format!("{} {}", prev.text, line.text);
+                    prev.text = scripts::joined([prev.text.as_str(), &line.text]);
                 }
                 _ => out.push(line),
             }
         }
+        out
+    }
+
+    pub fn turns(&self) -> Vec<Line> {
+        let mut out: Vec<Line> = Vec::new();
+        for (start, end) in self.phrases(0.0, self.levels.len() as f64 * self.step) {
+            match out.last_mut() {
+                Some(prev) if start - prev.end < TURN_GAP && end - prev.start <= LONGEST_TURN => prev.end = end,
+                _ => out.push(Line { start, end, ..Default::default() }),
+            }
+        }
+        out.retain(|l| l.end - l.start >= SHORTEST_TURN);
         out
     }
 
@@ -315,6 +330,14 @@ mod tests {
         let lines = s.gather(lines);
         assert_eq!((lines.len(), lines[0].text.as_str()), (1, "This is pretty freaky."));
         assert_eq!(s.gather(vec![said(0.1, 0.9, "No."), said(1.9, 2.3, "Go.")]).len(), 2);
+    }
+
+    #[test]
+    fn turns_follow_the_pauses() {
+        let s = sound(&[(0.5, 0.0), (1.0, 0.1), (0.28, 0.0), (1.0, 0.1), (0.6, 0.0), (0.2, 0.1), (0.6, 0.0), (1.0, 0.1), (0.5, 0.0)]);
+        let got: Vec<Span> = s.turns().iter().map(|l| (l.start, l.end)).collect();
+        assert_eq!(got.len(), 2, "{got:?}");
+        assert!(close(got[0].0, 0.5) && close(got[0].1, 2.78) && close(got[1].0, 4.18), "{got:?}");
     }
 
     #[test]

@@ -1,9 +1,11 @@
+use super::scripts;
 use super::timing::{Sound, Span};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
 pub const SENTENCE_GAP: f64 = 0.7;
 pub const MERGE_GAP: f64 = 0.45;
+pub const THOUGHT_GAP: f64 = 1.2;
 pub const SHORT_LINE: f64 = 1.4;
 const FASTEST_SPEECH: f64 = 10.0;
 pub const MAX_LINE: f64 = 11.0;
@@ -108,8 +110,9 @@ pub fn words_from_asr(result: &Value, offset: f64) -> Vec<Word> {
         };
         let start = offset + start;
         let end = start + lengths.get(i).and_then(|v| v.as_f64()).unwrap_or(0.08);
-        let begins = token.starts_with(' ') || token.starts_with('▁') || words.is_empty();
         let piece = token.trim_start_matches([' ', '▁']);
+        let sign = piece.chars().next().is_some_and(|c| scripts::unspaced(c) && c.is_alphanumeric());
+        let begins = sign || token.starts_with(' ') || token.starts_with('▁') || words.is_empty();
         if begins {
             words.push(Word { start, end, text: piece.to_string() });
         } else if let Some(w) = words.last_mut() {
@@ -144,7 +147,7 @@ fn split_long(words: Vec<Word>) -> Vec<Vec<Word>> {
         .max_by(|&a, &b| {
             let score = |i: usize| {
                 let gap = words[i].start - words[i - 1].end;
-                let comma = if words[i - 1].text.ends_with([',', ';', ':']) { 0.6 } else { 0.0 };
+                let comma = if words[i - 1].text.ends_with([',', ';', ':', '、', '，']) { 0.6 } else { 0.0 };
                 let off_center = ((words[i].start - begin) / total - 0.5).abs();
                 gap + comma - off_center * 1.5
             };
@@ -174,10 +177,14 @@ pub fn build_lines(words: &[Word], sound: &Sound) -> Vec<Line> {
         .flat_map(split_long)
         .filter_map(|unit| {
             let (first, last) = (unit.first()?, unit.last()?);
-            let text = unit.iter().map(|w| w.text.as_str()).collect::<Vec<_>>().join(" ");
+            let text = scripts::joined(unit.iter().map(|w| w.text.as_str()));
             Some(Line { start: first.start, end: last.end, text, ..Default::default() })
         })
         .collect()
+}
+
+fn goes_on(text: &str) -> bool {
+    text.chars().find(|c| c.is_alphabetic()).is_some_and(|c| !c.is_uppercase())
 }
 
 pub fn merge_short(lines: Vec<Line>) -> Vec<Line> {
@@ -186,9 +193,10 @@ pub fn merge_short(lines: Vec<Line>) -> Vec<Line> {
         if let Some(prev) = out.last_mut() {
             let close = line.start - prev.end <= MERGE_GAP;
             let short = prev.seconds() < SHORT_LINE || line.seconds() < SHORT_LINE;
-            if prev.speaker == line.speaker && close && short && line.end - prev.start <= MAX_LINE {
+            let unfinished = line.start - prev.end <= THOUGHT_GAP && !ends_sentence(&prev.text) && goes_on(&line.text);
+            if prev.speaker == line.speaker && (unfinished || (close && short)) && line.end - prev.start <= MAX_LINE {
                 prev.end = line.end;
-                prev.text = format!("{} {}", prev.text, line.text);
+                prev.text = scripts::joined([prev.text.as_str(), &line.text]);
                 continue;
             }
         }
@@ -327,6 +335,9 @@ const COMMON_WORDS: [(&str, &str); 9] = [
 ];
 
 pub fn detect_language(text: &str) -> Option<&'static str> {
+    if let Some(code) = scripts::from_script(text) {
+        return Some(code);
+    }
     let cyrillic = text.chars().filter(|c| ('а'..='я').contains(&c.to_ascii_lowercase()) || ('А'..='Я').contains(c)).count();
     if cyrillic * 2 > text.chars().filter(|c| c.is_alphabetic()).count() {
         return Some(if text.contains(['і', 'ї', 'є']) { "uk" } else { "ru" });
@@ -345,6 +356,10 @@ pub fn detect_language(text: &str) -> Option<&'static str> {
     enough.then_some(scores[0].1)
 }
 
+pub fn could_be(text: &str, target: &str) -> bool {
+    text.split_whitespace().count() < 4 || detect_language(text).is_none_or(|code| code == target)
+}
+
 pub fn iso639_2(code: &str) -> &str {
     match code {
         "it" => "ita",
@@ -353,6 +368,18 @@ pub fn iso639_2(code: &str) -> &str {
         "fr" => "fra",
         "de" => "deu",
         "pt" => "por",
+        "ja" => "jpn",
+        "ko" => "kor",
+        "zh" => "zho",
+        "th" => "tha",
+        "vi" => "vie",
+        "id" => "ind",
+        "ms" => "msa",
+        "hi" => "hin",
+        "tl" => "fil",
+        "ar" => "ara",
+        "fa" => "fas",
+        "tr" => "tur",
         "" => "und",
         other => other,
     }
@@ -391,7 +418,8 @@ pub fn parse_options(reply: &str, original: &str, count: usize) -> Vec<String> {
         if plain.is_empty() || option.ends_with(':') || (plain == source && words > 2) {
             continue;
         }
-        if option.chars().count() > original.chars().count() * 3 + 40 {
+        let dense = if scripts::latin(original) { 3 } else { 6 };
+        if !scripts::latin(&option) || option.chars().count() > original.chars().count() * dense + 40 {
             continue;
         }
         if !out.iter().any(|o| normalized(o) == plain) {
@@ -506,6 +534,21 @@ mod tests {
         let merged = merge_short(vec![line(0.0, 0.4, 0, "Fine."), line(0.6, 2.4, 0, "I'm scared."), line(2.5, 3.0, 1, "Me too."), line(5.0, 5.5, 1, "Go.")]);
         assert_eq!(merged.iter().map(|l| l.text.as_str()).collect::<Vec<_>>(), ["Fine. I'm scared.", "Me too.", "Go."]);
         assert_eq!(merged[0].end, 2.4);
+    }
+
+    #[test]
+    fn a_sentence_cut_by_a_pause_becomes_one_line_again() {
+        let line = |start, end, text: &str| Line { start, end, text: text.into(), ..Default::default() };
+        let merged = merge_short(vec![line(0.0, 2.6, "この動物の"), line(3.4, 5.4, "羽毛は"), line(6.0, 8.0, "栗色です。"), line(8.9, 10.5, "そう")]);
+        assert_eq!(merged.iter().map(|l| l.text.as_str()).collect::<Vec<_>>(), ["この動物の羽毛は栗色です。", "そう"]);
+        assert_eq!(merge_short(vec![line(0.0, 2.0, "of the Phantom"), line(3.0, 5.0, "We are done")]).len(), 2);
+    }
+
+    #[test]
+    fn a_reply_in_another_language_is_noticed() {
+        assert!(!could_be("The philosophers focused on the Bible and it was written in Latin.", "it"));
+        assert!(could_be("I filosofi si sono concentrati sulla Bibbia, che era scritta in latino.", "it"));
+        assert!(could_be("Ok, Tom.", "it"));
     }
 
     #[test]
