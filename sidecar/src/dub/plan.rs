@@ -1,15 +1,17 @@
+use super::timing::{Sound, Span};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
 pub const SENTENCE_GAP: f64 = 0.7;
 pub const MERGE_GAP: f64 = 0.45;
 pub const SHORT_LINE: f64 = 1.4;
-const SHORT_TALK: f64 = 1.8;
 const FASTEST_SPEECH: f64 = 10.0;
 pub const MAX_LINE: f64 = 11.0;
-pub const MAX_TEMPO: f64 = 1.35;
+pub const MAX_TEMPO: f64 = 1.3;
 pub const GOOD_TEMPO: f64 = 1.12;
-pub const MIN_TEMPO: f64 = 0.92;
+pub const MIN_TEMPO: f64 = 0.88;
+const TOO_SHORT: f64 = 0.72;
+const CLEAR_ENOUGH: f64 = 0.8;
 pub const LINE_SPACING: f64 = 0.08;
 pub const MAX_OVERRUN: f64 = 0.8;
 
@@ -18,6 +20,32 @@ pub struct Word {
     pub start: f64,
     pub end: f64,
     pub text: String,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+pub struct Take {
+    pub audio: String,
+    pub text: String,
+    pub seconds: f64,
+    pub drift: f64,
+    #[serde(default)]
+    pub own: bool,
+    #[serde(default)]
+    pub clarity: Option<f64>,
+    #[serde(default)]
+    pub likeness: Option<f64>,
+}
+
+impl Take {
+    pub fn clear(&self) -> bool {
+        self.clarity.is_none_or(|c| c >= CLEAR_ENOUGH)
+    }
+
+    pub fn score(&self) -> f64 {
+        let clarity = self.clarity.unwrap_or(1.0);
+        let muddled = if self.clear() { 0.0 } else { 1.0 };
+        clarity.min(0.95) + self.likeness.unwrap_or(0.0) * 0.8 - self.drift * 0.7 - muddled
+    }
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
@@ -33,18 +61,39 @@ pub struct Line {
     #[serde(default)]
     pub translated: bool,
     #[serde(default)]
-    pub audio: Option<String>,
+    pub phrases: Vec<Span>,
     #[serde(default)]
-    pub audio_seconds: f64,
+    pub tried: usize,
     #[serde(default)]
-    pub tempo: f64,
-    #[serde(default)]
-    pub match_score: Option<f64>,
+    pub takes: Vec<Take>,
 }
 
 impl Line {
     pub fn seconds(&self) -> f64 {
         (self.end - self.start).max(0.1)
+    }
+
+    pub fn best(&self) -> Option<&Take> {
+        self.takes.iter().max_by(|a, b| a.score().total_cmp(&b.score()))
+    }
+
+    pub fn from_itself(&self, take: usize) -> bool {
+        if take < 2 {
+            return take == 0;
+        }
+        let best = |own: bool| {
+            let scores = self.takes.iter().filter(|t| t.own == own).map(Take::score);
+            scores.fold(f64::NEG_INFINITY, f64::max)
+        };
+        best(true) >= best(false)
+    }
+
+    pub fn spans(&self) -> Vec<Span> {
+        if self.phrases.is_empty() {
+            vec![(self.start, self.end)]
+        } else {
+            self.phrases.clone()
+        }
     }
 }
 
@@ -75,7 +124,7 @@ pub fn words_from_asr(result: &Value, offset: f64) -> Vec<Word> {
     words
 }
 
-fn ends_sentence(word: &str) -> bool {
+pub fn ends_sentence(word: &str) -> bool {
     let t = word.trim_end_matches(['"', '\'', '”', '’', ')', '»']);
     t.ends_with(['.', '!', '?', '…', '。', '！', '？']) && !is_abbreviation(t)
 }
@@ -109,13 +158,14 @@ fn split_long(words: Vec<Word>) -> Vec<Vec<Word>> {
     out
 }
 
-pub fn build_lines(words: &[Word]) -> Vec<Line> {
+pub fn build_lines(words: &[Word], sound: &Sound) -> Vec<Line> {
+    let breaks = sound.breaks(words);
     let mut units: Vec<Vec<Word>> = Vec::new();
     let mut cur: Vec<Word> = Vec::new();
     for (i, w) in words.iter().enumerate() {
         cur.push(w.clone());
         let gap = words.get(i + 1).map(|n| n.start - w.end).unwrap_or(f64::MAX);
-        if ends_sentence(&w.text) || gap >= SENTENCE_GAP {
+        if ends_sentence(&w.text) || gap >= SENTENCE_GAP || breaks[i] {
             units.push(std::mem::take(&mut cur));
         }
     }
@@ -125,7 +175,7 @@ pub fn build_lines(words: &[Word]) -> Vec<Line> {
         .filter_map(|unit| {
             let (first, last) = (unit.first()?, unit.last()?);
             let text = unit.iter().map(|w| w.text.as_str()).collect::<Vec<_>>().join(" ");
-            Some(Line { start: first.start, end: last.end, text, tempo: 1.0, ..Default::default() })
+            Some(Line { start: first.start, end: last.end, text, ..Default::default() })
         })
         .collect()
 }
@@ -214,14 +264,6 @@ pub fn shortest_seconds(text: &str) -> f64 {
     (syllables(text) as f64 / FASTEST_SPEECH).max(0.15)
 }
 
-pub fn tail_after_end(expected: f64) -> f64 {
-    if expected < SHORT_TALK {
-        (expected * 1.2).clamp(0.5, 1.2)
-    } else {
-        0.24
-    }
-}
-
 pub fn updated_rate(old: f64, text: &str, seconds: f64) -> f64 {
     let count = syllables(text);
     if count < 5 || seconds < shortest_seconds(text) {
@@ -256,8 +298,8 @@ pub fn tempo_for(seconds: f64, slot: f64, room: f64) -> f64 {
     }
 }
 
-pub fn needs_shorter(seconds: f64, slot: f64, room: f64) -> bool {
-    seconds / (slot + room) > GOOD_TEMPO
+pub fn fits(seconds: f64, slot: f64, room: f64) -> bool {
+    seconds / (slot + room) <= GOOD_TEMPO && (seconds / slot >= TOO_SHORT || slot < SHORT_LINE)
 }
 
 pub fn language_name(code: &str) -> &'static str {
@@ -433,7 +475,6 @@ mod tests {
         assert!(shortest_seconds("Mi hai rotto il cuore.") > 0.6);
         assert_eq!(shortest_seconds("Dai."), 0.15);
         assert_eq!(updated_rate(6.0, "Mi hai rotto il cuore.", 0.4), 6.0);
-        assert!(tail_after_end(0.6) > tail_after_end(4.0));
     }
 
     #[test]
@@ -451,7 +492,7 @@ mod tests {
     #[test]
     fn lines_follow_sentences_and_pauses() {
         let words = [w(0.0, 0.5, "You're"), w(0.5, 1.8, "late."), w(1.9, 2.4, "I"), w(2.4, 3.0, "know"), w(6.0, 6.5, "Go"), w(6.5, 7.0, "now")];
-        let lines = build_lines(&words);
+        let lines = build_lines(&words, &Sound::new(&[], 0.02));
         assert_eq!(lines.iter().map(|l| (l.start, l.end, l.text.as_str())).collect::<Vec<_>>(), [
             (0.0, 1.8, "You're late."),
             (1.9, 3.0, "I know"),
@@ -470,7 +511,7 @@ mod tests {
     #[test]
     fn endless_sentences_are_split() {
         let words: Vec<Word> = (0..60).map(|i| w(i as f64 * 0.5, i as f64 * 0.5 + 0.45, "word")).collect();
-        let lines = build_lines(&words);
+        let lines = build_lines(&words, &Sound::new(&[], 0.02));
         assert!(lines.len() >= 3);
         assert!(lines.iter().all(|l| l.seconds() <= MAX_LINE));
         assert_eq!(lines.iter().map(|l| l.text.split(' ').count()).sum::<usize>(), 60);
@@ -498,8 +539,24 @@ mod tests {
         assert!((tempo_for(2.2, 2.0, 0.0) - 1.1).abs() < 1e-9);
         assert_eq!(tempo_for(9.0, 2.0, 0.0), MAX_TEMPO);
         assert_eq!(tempo_for(0.5, 2.0, 0.0), MIN_TEMPO);
-        assert!(needs_shorter(3.0, 2.0, 0.2));
-        assert!(!needs_shorter(2.3, 2.0, 0.2));
+        assert!(!fits(3.0, 2.0, 0.2) && !fits(1.2, 2.0, 0.2));
+        assert!(fits(2.3, 2.0, 0.2) && fits(1.8, 2.0, 0.2) && fits(0.5, 1.0, 0.2));
+    }
+
+    #[test]
+    fn the_best_take_is_clear_first_then_alike_and_on_time() {
+        let take = |clarity, likeness, drift| Take { clarity: Some(clarity), likeness: Some(likeness), drift, ..Default::default() };
+        let line = Line { takes: vec![take(0.5, 0.9, 0.0), take(0.95, 0.3, 0.1), take(1.0, 0.6, 0.1), take(1.0, 0.6, 0.5)], ..Default::default() };
+        assert_eq!(line.best(), Some(&line.takes[2]));
+        assert_eq!(Line { start: 1.0, end: 2.0, ..Default::default() }.spans(), [(1.0, 2.0)]);
+    }
+
+    #[test]
+    fn later_takes_imitate_the_sample_that_worked() {
+        let take = |own, likeness| Take { own, clarity: Some(1.0), likeness: Some(likeness), ..Default::default() };
+        let line = |a, b| Line { takes: vec![take(true, a), take(false, b)], ..Default::default() };
+        assert!(line(0.1, 0.6).from_itself(0) && !line(0.6, 0.1).from_itself(1));
+        assert!(line(0.6, 0.1).from_itself(2) && !line(0.1, 0.6).from_itself(3));
     }
 
     #[test]

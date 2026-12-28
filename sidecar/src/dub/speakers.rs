@@ -20,12 +20,16 @@ pub fn run_worker(args: &[String]) -> i32 {
 }
 
 fn compare(args: &[String]) -> Result<(), String> {
-    let [library, model, threads, wav, spans] = args else { return Err("wrong arguments".into()) };
+    let [library, model, threads, spans] = args else { return Err("wrong arguments".into()) };
     let embedder = SpeakerEmbedder::load(Path::new(library), Path::new(model), threads.parse().unwrap_or(2))?;
-    let mut wav = WavReader::open(Path::new(wav))?;
     let spans = fs::read_to_string(spans).map_err(|e| e.to_string())?;
-    let spans: Vec<(f64, f64)> = serde_json::from_str(&spans).map_err(|e| e.to_string())?;
-    for (start, end) in spans {
+    let spans: Vec<(String, f64, f64)> = serde_json::from_str(&spans).map_err(|e| e.to_string())?;
+    let mut open: Option<(String, WavReader)> = None;
+    for (name, start, end) in spans {
+        if open.as_ref().is_none_or(|(n, _)| *n != name) {
+            open = Some((name.clone(), WavReader::open(Path::new(&name))?));
+        }
+        let Some((_, wav)) = open.as_mut() else { continue };
         let samples = wav.read_mono(start, (end - start).min(12.0))?;
         let voice = embedder.embed(&samples, wav.rate);
         println!("{TAG}{}", serde_json::to_string(&voice).map_err(|e| e.to_string())?);
@@ -46,7 +50,7 @@ fn unit(v: Vec<f32>) -> Option<Vec<f32>> {
     (norm > 0.0 && norm.is_finite()).then(|| v.iter().map(|x| x / norm).collect())
 }
 
-fn dot(a: &[f32], b: &[f32]) -> f32 {
+pub fn dot(a: &[f32], b: &[f32]) -> f32 {
     a.iter().zip(b).map(|(x, y)| x * y).sum()
 }
 

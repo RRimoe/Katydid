@@ -56,9 +56,6 @@ fn main() {
     if args.get(1).map(String::as_str) == Some(stt::WORKER_ARG) {
         std::process::exit(stt::run_worker(&args[2..]));
     }
-    if args.get(1).map(String::as_str) == Some(dub::voice::WORKER_ARG) {
-        std::process::exit(dub::voice::run_worker(&args[2..]));
-    }
     if args.get(1).map(String::as_str) == Some(dub::speakers::WORKER_ARG) {
         std::process::exit(dub::speakers::run_worker(&args[2..]));
     }

@@ -563,7 +563,6 @@ pub(crate) mod native {
     use super::{version_supported, WorkerConfig};
     use std::ffi::{c_char, c_void, CStr, CString};
 
-    const POCKET_FRAMES_PER_SECOND: f64 = 12.5;
 
     #[repr(C)]
     struct VitsConfig {
@@ -625,18 +624,6 @@ pub(crate) mod native {
     }
 
     #[repr(C)]
-    struct PocketConfig {
-        lm_flow: *const c_char,
-        lm_main: *const c_char,
-        encoder: *const c_char,
-        decoder: *const c_char,
-        text_conditioner: *const c_char,
-        vocab_json: *const c_char,
-        token_scores_json: *const c_char,
-        voice_embedding_cache_capacity: i32,
-    }
-
-    #[repr(C)]
     struct TtsConfig {
         vits: VitsConfig,
         num_threads: i32,
@@ -646,7 +633,6 @@ pub(crate) mod native {
         kokoro: KokoroConfig,
         kitten: KittenConfig,
         zipvoice: ZipvoiceConfig,
-        pocket: PocketConfig,
         zeroed_tail: [u64; 512],
     }
 
@@ -714,27 +700,6 @@ pub(crate) mod native {
             })
         }
 
-        pub fn load_pocket(library: &std::path::Path, dir: &std::path::Path, threads: i32) -> Result<Self, String> {
-            let file = |name: &str| cstr(&dir.join(name).to_string_lossy());
-            let lm_flow = file("lm_flow.int8.onnx")?;
-            let lm_main = file("lm_main.int8.onnx")?;
-            let encoder = file("encoder.onnx")?;
-            let decoder = file("decoder.int8.onnx")?;
-            let text_conditioner = file("text_conditioner.onnx")?;
-            let vocab = file("vocab.json")?;
-            let scores = file("token_scores.json")?;
-            Self::open(library, threads, |c| {
-                c.pocket.lm_flow = lm_flow.as_ptr();
-                c.pocket.lm_main = lm_main.as_ptr();
-                c.pocket.encoder = encoder.as_ptr();
-                c.pocket.decoder = decoder.as_ptr();
-                c.pocket.text_conditioner = text_conditioner.as_ptr();
-                c.pocket.vocab_json = vocab.as_ptr();
-                c.pocket.token_scores_json = scores.as_ptr();
-                c.pocket.voice_embedding_cache_capacity = 50;
-            })
-        }
-
         fn open(library: &std::path::Path, threads: i32, fill: impl FnOnce(&mut TtsConfig)) -> Result<Self, String> {
             let lib = sys::open_with_deps(library)?;
             unsafe {
@@ -788,23 +753,6 @@ pub(crate) mod native {
                 g.speed = if speed > 0.0 { speed } else { 1.0 };
                 g.sid = sid;
                 g.extra = extra.as_ref().map_or(std::ptr::null(), |s| s.as_ptr());
-                self.run(&text_c, &g)
-            }
-        }
-
-        pub fn generate_like(&self, text: &str, voice: &[f32], voice_rate: u32, seed: i32, tail: f64, longest: f64) -> Result<(u32, Vec<f32>), String> {
-            let text_c = cstr(text)?;
-            let frames = (longest * POCKET_FRAMES_PER_SECOND).ceil() as i32;
-            let extra = cstr(&serde_json::json!({ "seed": seed, "max_frames": frames, "frames_after_eos": (tail * POCKET_FRAMES_PER_SECOND).ceil() as i32, "max_reference_audio_len": 12.0 }).to_string())?;
-            unsafe {
-                let mut g: GenerationConfig = std::mem::zeroed();
-                g.silence_scale = 1.0;
-                g.speed = 1.0;
-                g.num_steps = 5;
-                g.reference_audio = voice.as_ptr();
-                g.reference_audio_len = voice.len() as i32;
-                g.reference_sample_rate = voice_rate as i32;
-                g.extra = extra.as_ptr();
                 self.run(&text_c, &g)
             }
         }

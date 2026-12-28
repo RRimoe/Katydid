@@ -76,8 +76,8 @@ public static class Dubbing
     public static string QualityHint(string quality) => quality switch
     {
         "fast" => L("每句只译一版，最快完成。"),
-        "cinema" => L("人声和配乐分得最干净，每句多试几版；最慢。"),
-        _ => L("每句试几版译文，选时长最合适的。"),
+        "cinema" => L("人声和配乐分得最干净，每句最多配六遍音，留下最像原声的；最慢。"),
+        _ => L("每句试几版译文、最多配三遍音，留下最像原声又合拍的。"),
     };
 
     public static string StageName(string stage) => stage switch

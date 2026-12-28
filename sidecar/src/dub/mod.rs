@@ -3,6 +3,7 @@ mod pipeline;
 pub mod plan;
 mod run;
 pub mod speakers;
+pub mod timing;
 pub mod tools;
 pub mod voice;
 
@@ -45,16 +46,23 @@ impl Quality {
 
     pub fn rewrites(self) -> usize {
         match self {
-            Self::Fast => 0,
-            Self::Balanced => 1,
-            Self::Cinema => 3,
+            Self::Fast | Self::Balanced => 1,
+            Self::Cinema => 2,
         }
     }
 
     pub fn takes(self) -> usize {
         match self {
-            Self::Fast | Self::Balanced => 2,
-            Self::Cinema => 3,
+            Self::Fast => 1,
+            Self::Balanced => 3,
+            Self::Cinema => 6,
+        }
+    }
+
+    pub fn likeness(self) -> f64 {
+        match self {
+            Self::Fast | Self::Balanced => 0.45,
+            Self::Cinema => 0.6,
         }
     }
 
@@ -76,6 +84,8 @@ pub enum JobState {
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct Speaker {
     pub reference: Option<String>,
+    #[serde(default)]
+    pub said: String,
     pub seconds: f64,
     pub pitch: Option<f32>,
     pub rate: f64,
@@ -236,7 +246,7 @@ impl DubManager {
             .targets
             .iter()
             .map(|t| {
-                let size = |best| listener + tools::missing_bytes(&state.data_dir, t, best, &hw);
+                let size = |best| listener + tools::missing_bytes(&state.data_dir, best, &hw);
                 (t.clone(), json!({ "fast": size(false), "balanced": size(false), "cinema": size(true) }))
             })
             .collect();

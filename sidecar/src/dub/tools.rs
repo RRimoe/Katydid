@@ -58,23 +58,22 @@ pub fn target_supported(target: &str) -> bool {
     manifest().targets.iter().any(|t| t == target)
 }
 
-pub fn needed(target: &str, best_separation: bool, from_link: bool, hw: &HardwareInfo) -> Vec<&'static DubFile> {
-    let voice = format!("voice-{target}");
+pub fn needed(best_separation: bool, from_link: bool, hw: &HardwareInfo) -> Vec<&'static DubFile> {
     let separate = if best_separation { "separate-best" } else { "separate-fast" };
     manifest()
         .files
         .iter()
         .filter(|f| f.os.is_empty() || (f.os == hw.os && f.arch == hw.arch))
         .filter(|f| match f.role.as_str() {
-            "ffmpeg" | "speakers" => true,
+            "ffmpeg" | "speakers" | "voice" | "voice-codec" => true,
             "deno" => from_link,
-            role => role == voice || role == separate,
+            role => role == separate,
         })
         .collect()
 }
 
-pub fn missing_bytes(data_dir: &Path, target: &str, best_separation: bool, hw: &HardwareInfo) -> u64 {
-    let files: u64 = needed(target, best_separation, true, hw)
+pub fn missing_bytes(data_dir: &Path, best_separation: bool, hw: &HardwareInfo) -> u64 {
+    let files: u64 = needed(best_separation, true, hw)
         .iter()
         .filter(|f| !f.installed(data_dir))
         .map(|f| f.size_bytes)
@@ -204,10 +203,9 @@ mod tests {
     }
 
     #[test]
-    fn each_target_has_a_complete_voice() {
-        for t in &manifest().targets {
-            let n = manifest().files.iter().filter(|f| f.role == format!("voice-{t}")).count();
-            assert_eq!(n, 7, "{t}");
+    fn the_voice_is_one_model_for_every_language() {
+        for role in ["voice", "voice-codec"] {
+            assert_eq!(manifest().files.iter().filter(|f| f.role == role).count(), 1, "{role}");
         }
         assert!(target_supported("it"));
         assert!(!target_supported("ja"));

@@ -155,6 +155,16 @@ pub fn trim_silence(samples: &[f32], rate: u32) -> &[f32] {
     &samples[start..end]
 }
 
+pub fn fade_edges(samples: &mut [f32], frames: usize) {
+    let frames = frames.min(samples.len() / 2);
+    let last = samples.len();
+    for i in 0..frames {
+        let gain = i as f32 / frames as f32;
+        samples[i] *= gain;
+        samples[last - 1 - i] *= gain;
+    }
+}
+
 pub fn quiet_cuts(levels: &[f32], frame_seconds: f64, longest: f64) -> Vec<(f64, f64)> {
     let mut out = Vec::new();
     let max = (longest / frame_seconds) as usize;

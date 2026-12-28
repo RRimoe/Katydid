@@ -1036,7 +1036,7 @@ pub fn stt_threads(engine: &str, cpu_cores: usize) -> usize {
     (cpu_cores / 2).clamp(2, max)
 }
 
-fn allocate_port() -> Result<u16, String> {
+pub(crate) fn allocate_port() -> Result<u16, String> {
     let listener = TcpListener::bind("127.0.0.1:0").map_err(|e| format!("bind port failed: {e}"))?;
     listener
         .local_addr()
@@ -1044,7 +1044,7 @@ fn allocate_port() -> Result<u16, String> {
         .map_err(|e| format!("local_addr failed: {e}"))
 }
 
-fn wait_health(port: u16, path: &str, timeout: Duration) -> Result<(), String> {
+pub(crate) fn wait_health(port: u16, path: &str, timeout: Duration) -> Result<(), String> {
     let deadline = Instant::now() + timeout;
     let url = format!("http://127.0.0.1:{port}{path}");
     let agent = ureq::AgentBuilder::new()

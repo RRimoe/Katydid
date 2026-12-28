@@ -1,7 +1,8 @@
 use super::audio::{self, Placed, VoiceGate, WavReader, WavWriter};
-use super::plan::{self, Line};
+use super::plan::{self, Line, Take};
 use super::run::{self, Finished};
-use super::voice::VoiceWorker;
+use super::timing::{self, Sound};
+use super::voice::{Sample, VoiceServer};
 use super::{speakers, tools, Failure, Project, Speaker};
 use crate::downloader::{self, DownloadProgress};
 use crate::hardware::HardwareInfo;
@@ -25,8 +26,16 @@ const SEPARATE_PAD: u64 = 1;
 const LISTEN_SECONDS: f64 = 24.0;
 const LISTEN_BATCH: usize = 6;
 const REFERENCE_SECONDS: f64 = 10.0;
-const OWN_VOICE_SECONDS: f64 = 2.0;
-const CLEAR_ENOUGH: f64 = 0.8;
+const OWN_VOICE_SECONDS: f64 = 1.0;
+const OWN_LINE_SECONDS: f64 = 2.4;
+const CLEAN_VOICE: f64 = 0.7;
+const QUIET_MUSIC: f64 = 0.97;
+const EXTRA_TAKES: usize = 2;
+const ON_TIME: f64 = 0.15;
+const LATEST_START: f64 = 0.5;
+const PIECE_FADE: f64 = 0.008;
+const LEVEL_STEP: f64 = 0.02;
+const OLD_VOICES: &str = "models/dub/pocket";
 const CONTEXT_CHARS: usize = 6000;
 const GATE_PAD: f64 = 0.1;
 
@@ -87,7 +96,7 @@ impl Pipeline {
     fn setup(&mut self) -> Step<()> {
         self.show("setup", 0.0);
         self.profile_models()?;
-        let needed = tools::needed(&self.p.target, self.p.quality.best_separation(), self.p.is_link, &self.hw);
+        let needed = tools::needed(self.p.quality.best_separation(), self.p.is_link, &self.hw);
         if !needed.iter().any(|f| f.role == "ffmpeg") {
             return Err(Failure::new("unsupported_system", format!("{} {}", self.hw.os, self.hw.arch)));
         }
@@ -109,6 +118,7 @@ impl Pipeline {
                 downloader::extract_archive(&archive, &models.join(&model.extract_dir))
             })?;
         }
+        let _ = fs::remove_dir_all(data_dir.join(OLD_VOICES));
         self.save()
     }
 
@@ -189,7 +199,7 @@ impl Pipeline {
         let mut cmd = Command::new(self.tool("ffmpeg")?);
         cmd.args(["-nostdin", "-hide_banner", "-loglevel", "error", "-y", "-i"])
             .arg(self.p.media.as_ref().expect("the media was just set"))
-            .args(["-map", "0:a:0", "-vn", "-ac", "2", "-ar"])
+            .args(["-map", "0:a:0", "-vn", "-af", "aresample=async=1:first_pts=0", "-ac", "2", "-ar"])
             .arg(RATE.to_string())
             .args(["-c:a", "pcm_s16le"])
             .arg(&audio);
@@ -358,7 +368,6 @@ impl Pipeline {
             return Err(Failure::new("internal", r.errors));
         }
         let mut voice = WavReader::open(&self.dir.join("voice16.wav"))?;
-        let total = voice.seconds();
         let frame = 320usize;
         let mut levels = Vec::with_capacity((voice.frames / frame as u64) as usize + 1);
         let mut at = 0;
@@ -395,24 +404,32 @@ impl Pipeline {
             return Err(Failure::new("no_speech", "no words were recognized"));
         }
         self.show("listen", 27.0);
-        let mut lines = plan::build_lines(&words);
-        let voices = self.voices(&lines)?;
+        let sound = Sound::new(&levels, LEVEL_STEP);
+        let mut lines = plan::build_lines(&words, &sound);
+        sound.settle(&mut lines);
+        let mut lines = sound.gather(lines);
+        let voices = self.voices(&lines.iter().map(|l| ("voice16.wav", l.start, l.end)).collect::<Vec<_>>())?;
         let seconds: Vec<f64> = lines.iter().map(Line::seconds).collect();
         for (line, speaker) in lines.iter_mut().zip(speakers::group(&voices, &seconds)) {
             line.speaker = speaker;
         }
         let mut lines = plan::merge_short(lines);
+        for line in &mut lines {
+            line.phrases = sound.phrases(line.start, line.end);
+            if let (Some(first), Some(last)) = (line.phrases.first(), line.phrases.last()) {
+                (line.start, line.end) = (first.0, last.1);
+            }
+        }
         let count = plan::compact_speakers(&mut lines);
         self.p.lines = lines;
         self.p.speakers = vec![Speaker { rate: plan::default_rate(&self.p.target), ..Default::default() }; count];
-        self.references(total)?;
+        self.references()?;
         self.p.heard = true;
         self.save()
     }
 
-    fn voices(&self, lines: &[Line]) -> Step<Vec<Option<Vec<f32>>>> {
-        let spans: Vec<(f64, f64)> = lines.iter().map(|l| (l.start, l.end)).collect();
-        let text = serde_json::to_string(&spans).map_err(|e| Failure::from(e.to_string()))?;
+    fn voices(&self, spans: &[(&str, f64, f64)]) -> Step<Vec<Option<Vec<f32>>>> {
+        let text = serde_json::to_string(spans).map_err(|e| Failure::from(e.to_string()))?;
         fs::write(self.dir.join("spans.json"), text).map_err(|e| Failure::from(e.to_string()))?;
         let exe = std::env::current_exe().map_err(|e| Failure::from(e.to_string()))?;
         let mut cmd = Command::new(exe);
@@ -421,12 +438,12 @@ impl Pipeline {
             .arg(self.sherpa_library()?)
             .arg(self.tool("speakers")?)
             .arg(self.threads().to_string())
-            .args(["voice16.wav", "spans.json"]);
+            .arg("spans.json");
         let r = self.exec(cmd, |_| {})?;
         let _ = fs::remove_file(self.dir.join("spans.json"));
         let voices = speakers::parse_output(&r.output);
-        if !r.ok || voices.len() != lines.len() {
-            return Err(Failure::new("internal", format!("{} of {} voices compared. {}", voices.len(), lines.len(), r.errors)));
+        if !r.ok || voices.len() != spans.len() {
+            return Err(Failure::new("internal", format!("{} of {} voices compared. {}", voices.len(), spans.len(), r.errors)));
         }
         Ok(voices)
     }
@@ -457,52 +474,84 @@ impl Pipeline {
         Ok(results)
     }
 
-    fn references(&mut self, total: f64) -> Step<()> {
+    fn clean(vocals: &mut WavReader, music: &mut WavReader, start: f64, seconds: f64) -> Step<f64> {
+        let voice = audio::voiced_rms(&vocals.read_mono(start, seconds)?, RATE);
+        let noise = audio::rms(&music.read_mono(start, seconds)?);
+        Ok((voice / (voice + noise).max(1e-6)) as f64)
+    }
+
+    fn piece(&self, vocals: &mut WavReader, clean: f64, start: f64, end: f64) -> Step<Vec<f32>> {
+        let from = (start - 0.04).max(0.0);
+        let seconds = end + 0.08 - from;
+        Ok(if clean >= QUIET_MUSIC {
+            WavReader::open(&self.dir.join("audio.wav"))?.read_mono(from, seconds)?
+        } else {
+            vocals.read_mono(from, seconds)?
+        })
+    }
+
+    fn references(&mut self) -> Step<()> {
         let mut vocals = WavReader::open(&self.dir.join("vocals.wav"))?;
         let mut music = WavReader::open(&self.dir.join("music.wav"))?;
         fs::create_dir_all(self.dir.join("voices")).map_err(|e| Failure::from(e.to_string()))?;
         for index in 0..self.p.speakers.len() {
             self.check()?;
-            let mut scored: Vec<(f64, f64, f64)> = Vec::new();
+            let mut scored: Vec<(f64, f64, usize)> = Vec::new();
             let mut spoken = 0.0;
-            for l in self.p.lines.iter().filter(|l| l.speaker == index) {
-                let seconds = l.seconds().min(REFERENCE_SECONDS);
+            for (i, l) in self.p.lines.iter().enumerate().filter(|(_, l)| l.speaker == index) {
                 spoken += l.seconds();
-                let voice = audio::rms(&vocals.read_mono(l.start, seconds)?);
-                let noise = audio::rms(&music.read_mono(l.start, seconds)?);
-                let clean = (voice / (voice + noise).max(1e-6)) as f64;
-                scored.push((seconds.min(6.0) * (0.3 + clean), l.start, seconds));
+                let clean = Self::clean(&mut vocals, &mut music, l.start, l.seconds().min(REFERENCE_SECONDS))?;
+                scored.push((l.seconds().min(6.0) * clean * clean, clean, i));
             }
             scored.sort_by(|a, b| b.0.total_cmp(&a.0));
             let mut sample: Vec<f32> = Vec::new();
-            for (_, start, seconds) in scored {
+            let mut said: Vec<&str> = Vec::new();
+            for (n, (_, clean, i)) in scored.into_iter().enumerate() {
+                let line = &self.p.lines[i];
                 let have = sample.len() as f64 / RATE as f64;
-                if have >= 5.0 || have + seconds > REFERENCE_SECONDS + 0.5 {
+                if have >= 5.0 || (n > 0 && have + line.seconds() > REFERENCE_SECONDS + 0.5) {
                     break;
                 }
-                let piece = vocals.read_mono((start - 0.05).max(0.0), (seconds + 0.15).min(total))?;
-                sample.extend_from_slice(audio::trim_silence(&piece, RATE));
-                sample.extend(std::iter::repeat_n(0.0, RATE as usize / 8));
+                sample.extend(self.piece(&mut vocals, clean, line.start, line.end)?);
+                sample.extend(std::iter::repeat_n(0.0, RATE as usize / 5));
+                said.push(&line.text);
             }
-            let level = audio::voiced_rms(&sample, RATE);
-            if level > 0.0 {
-                let gain = (0.12 / level).min(8.0);
-                sample.iter_mut().for_each(|s| *s = (*s * gain).clamp(-0.98, 0.98));
-            }
+            let said = said.join(" ");
+            level_out(&mut sample);
             let name = format!("voices/{index}.wav");
             fs::write(self.dir.join(&name), crate::tts::encode_wav_i16(&sample, RATE)).map_err(|e| Failure::from(e.to_string()))?;
             let speaker = &mut self.p.speakers[index];
             speaker.seconds = spoken;
             speaker.pitch = audio::pitch(&sample, RATE);
             speaker.reference = Some(name);
+            speaker.said = said;
         }
         let known = self.p.speakers.clone();
         for speaker in self.p.speakers.iter_mut().filter(|s| s.seconds < OWN_VOICE_SECONDS) {
             if let Some(donor) = closest_voice(speaker, &known) {
                 speaker.reference = donor.reference.clone();
+                speaker.said = donor.said.clone();
             }
         }
         Ok(())
+    }
+
+    fn sample(&self, index: usize, take: usize) -> Step<(Sample, bool)> {
+        let line = &self.p.lines[index];
+        if line.from_itself(take) && line.seconds() >= OWN_LINE_SECONDS && line.seconds() <= plan::MAX_LINE {
+            let mut vocals = WavReader::open(&self.dir.join("vocals.wav"))?;
+            let mut music = WavReader::open(&self.dir.join("music.wav"))?;
+            let clean = Self::clean(&mut vocals, &mut music, line.start, line.seconds())?;
+            if clean >= CLEAN_VOICE {
+                let mut own = self.piece(&mut vocals, clean, line.start, line.end)?;
+                level_out(&mut own);
+                return Ok((Sample { wav: crate::tts::encode_wav_i16(&own, RATE), text: Some(line.text.clone()) }, true));
+            }
+        }
+        let speaker = &self.p.speakers[line.speaker];
+        let wav = fs::read(self.dir.join(speaker.reference.as_deref().unwrap_or("voices/0.wav"))).map_err(|e| Failure::from(e.to_string()))?;
+        let by_ear = take > self.p.quality.takes() || speaker.said.is_empty();
+        Ok((Sample { wav, text: (!by_ear).then(|| speaker.said.clone()) }, false))
     }
 
     fn ask(&self, system: &str, user: &str, max_tokens: usize, temperature: f64) -> Step<String> {
@@ -595,7 +644,7 @@ impl Pipeline {
         Ok(())
     }
 
-    fn versions(&self, index: usize, too_long: Option<(&str, f64)>) -> Step<Vec<String>> {
+    fn versions(&self, index: usize, misfit: Option<(&str, f64)>) -> Step<Vec<String>> {
         let line = &self.p.lines[index];
         let target = plan::language_name(&self.p.target);
         let wanted = self.p.quality.options();
@@ -623,19 +672,22 @@ impl Pipeline {
         }
         user.push_str(&format!("Line to translate, said by speaker {} in {:.1} seconds:\n{}\n\n", line.speaker + 1, line.seconds(), line.text));
         let fits = chars(line.seconds());
-        match too_long {
+        match misfit {
             None if wanted == 1 => user.push_str(&format!("Write one {target} translation of about {fits} characters.")),
             None => user.push_str(&format!(
                 "Write {wanted} different {target} translations, one per line, numbered. The first is the most natural; the others say the same with a \
                  different length, all close to {fits} characters."
             )),
-            Some((text, seconds)) => user.push_str(&format!(
-                "This {target} version is too long: \"{text}\". It takes {seconds:.1} seconds instead of {:.1}. Write {} shorter {target} versions, one per \
-                 line, numbered, with the same meaning and at most {} characters each.",
-                line.seconds(),
-                wanted.max(2),
-                ((text.chars().count() as f64) * line.seconds() / seconds) as usize
-            )),
+            Some((text, seconds)) => {
+                let (problem, change, bound) = if seconds > line.seconds() { ("long", "shorter", "at most") } else { ("short", "longer", "about") };
+                user.push_str(&format!(
+                    "This {target} version is too {problem}: \"{text}\". It takes {seconds:.1} seconds instead of {:.1}. Write {} {change} {target} versions, \
+                     one per line, numbered, with the same meaning and {bound} {} characters each.",
+                    line.seconds(),
+                    wanted.max(2),
+                    ((text.chars().count() as f64) * line.seconds() / seconds) as usize
+                ));
+            }
         }
         let reply = self.ask(&system, &user, 60 + wanted.max(2) * 220, if wanted == 1 { 0.2 } else { 0.5 })?;
         Ok(plan::parse_options(&reply, &line.text, wanted.max(2)).into_iter().take(wanted.max(2)).collect())
@@ -645,23 +697,69 @@ impl Pipeline {
         self.show("voice", 55.0);
         fs::create_dir_all(self.dir.join("lines")).map_err(|e| Failure::from(e.to_string()))?;
         let total = WavReader::open(&self.dir.join("audio.wav"))?.seconds();
-        let mut worker = self.voice_worker()?;
-        let todo: Vec<usize> = (0..self.p.lines.len()).filter(|&i| self.p.lines[i].translated).collect();
-        for (n, &i) in todo.iter().enumerate() {
-            self.check()?;
-            self.show("voice", 55.0 + 33.0 * n as f64 / todo.len() as f64);
-            if self.p.lines[i].audio.is_none() {
-                self.speak_line(&mut worker, i, total)?;
+        let takes = self.p.quality.takes();
+        let rounds = takes + EXTRA_TAKES;
+        for take in 0..rounds {
+            let todo: Vec<usize> = (0..self.p.lines.len())
+                .filter(|&i| {
+                    let l = &self.p.lines[i];
+                    l.translated && l.tried <= take && !(take > 0 && self.good(i, total, take < takes))
+                })
+                .collect();
+            if todo.is_empty() {
+                continue;
+            }
+            if take > 0 && take <= self.p.quality.rewrites() {
+                self.rewrite(&todo, total)?;
+            }
+            self.rest_translator();
+            let mut server = None;
+            for (n, &i) in todo.iter().enumerate() {
+                self.check()?;
+                let stage = if take < takes { "voice" } else { "check" };
+                self.show(stage, 55.0 + 38.0 * (take as f64 + n as f64 / todo.len() as f64) / rounds as f64);
+                self.perform(&mut server, i, take, total)?;
                 self.save()?;
             }
+            drop(server);
+            self.judge()?;
         }
-        for take in 1..self.p.quality.takes() {
-            self.verify(&todo)?;
-            let unclear: Vec<usize> = todo.iter().copied().filter(|&i| self.p.lines[i].match_score.is_some_and(|s| s < CLEAR_ENOUGH)).collect();
-            for (n, &i) in unclear.iter().enumerate() {
-                self.check()?;
-                self.show("check", 88.0 + 5.0 * n as f64 / unclear.len() as f64);
-                self.retake(&mut worker, i, take)?;
+        for (i, line) in self.p.lines.iter_mut().enumerate().filter(|(_, l)| l.translated) {
+            match line.best().map(|t| t.text.clone()) {
+                Some(text) => line.translation = text,
+                None => {
+                    eprintln!("katydid-sidecar: dub line {i} keeps the original voice");
+                    line.translated = false;
+                }
+            }
+        }
+        self.save()
+    }
+
+    fn good(&self, index: usize, total: f64, demanding: bool) -> bool {
+        let line = &self.p.lines[index];
+        let alike = |t: &Take| t.likeness.is_none_or(|l| l >= self.p.quality.likeness()) && t.drift <= ON_TIME;
+        line.best().is_some_and(|t| t.clear() && (!demanding || alike(t)) && plan::fits(t.seconds, line.seconds(), plan::room_after(&self.p.lines, index, total)))
+    }
+
+    fn rest_translator(&self) {
+        if self.state.chats.load(Ordering::SeqCst) == 0 {
+            self.state.workers.lock().unwrap_or_else(|e| e.into_inner()).unload();
+        }
+    }
+
+    fn rewrite(&mut self, todo: &[usize], total: f64) -> Step<()> {
+        for &i in todo {
+            self.check()?;
+            let line = &self.p.lines[i];
+            let room = plan::room_after(&self.p.lines, i, total);
+            let Some(best) = line.best().filter(|t| !plan::fits(t.seconds, line.seconds(), room)) else { continue };
+            let mut fresh = self.versions(i, Some((&best.text, best.seconds)))?;
+            fresh.extend(line.options.iter().cloned());
+            fresh.retain(|o| !o.is_empty() && !line.takes.iter().any(|t| t.text == *o));
+            let rate = self.p.speakers[line.speaker].rate;
+            if let Some(choice) = plan::best_option(&fresh, line.seconds(), room, rate) {
+                self.p.lines[i].translation = fresh.swap_remove(choice);
                 self.save()?;
             }
         }
@@ -674,163 +772,136 @@ impl Pipeline {
             .ok_or_else(|| Failure::new("models_missing", crate::tts::C_API_LIBRARY))
     }
 
-    fn voice_worker(&self) -> Step<VoiceWorker> {
-        let library = self.sherpa_library()?;
-        let model = self.state.data_dir.join("models/dub/pocket").join(&self.p.target);
-        VoiceWorker::spawn(&library, &model, self.threads().min(4), &|| self.stopped()).map_err(|e| Failure::new("voice_failed", e))
+    fn voice_server(&self) -> Step<VoiceServer> {
+        let (binary, _) = self
+            .state
+            .workers
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .runtime_binary("llama.cpp", &self.state.manifest)
+            .ok_or_else(|| Failure::new("models_missing", "llama.cpp is not installed"))?;
+        let (model, codec) = (self.tool("voice")?, self.tool("voice-codec")?);
+        let start = |gpu| VoiceServer::start(&binary, &model, &codec, self.hw.cpu_cores.clamp(2, 8), gpu);
+        let gpu = matches!(self.hw.accelerator.as_str(), "cuda" | "metal" | "vulkan");
+        let server = if gpu { start(true).or_else(|_| start(false)) } else { start(false) };
+        server.map_err(|e| Failure::new("voice_failed", e))
     }
 
-    fn say(&self, worker: &mut VoiceWorker, index: usize, text: &str, seed: u32) -> Step<(u32, Vec<f32>)> {
+    fn perform(&mut self, server: &mut Option<VoiceServer>, index: usize, take: usize, total: f64) -> Step<()> {
         let line = &self.p.lines[index];
-        let reference = self.p.speakers[line.speaker].reference.as_deref().unwrap_or("voices/0.wav");
-        let expected = plan::estimate_seconds(text, self.p.speakers[line.speaker].rate);
-        let longest = expected * 2.2 + 1.0;
-        let shortest = plan::shortest_seconds(text);
-        let tail = plan::tail_after_end(expected);
-        let mut text = text.to_string();
+        let (slot, speaker) = (line.seconds(), line.speaker);
+        let room = plan::room_after(&self.p.lines, index, total);
+        let mut text = line.translation.clone();
+        let expected = plan::estimate_seconds(&text, self.p.speakers[speaker].rate);
+        let (shortest, longest) = (plan::shortest_seconds(&text), expected * 2.2 + 1.0);
         if !text.ends_with(['.', '!', '?', '…']) {
             text.push('.');
         }
-        let mut problem = "no sound".to_string();
-        let mut hurried: Option<(u32, Vec<f32>)> = None;
-        for retry in 0..3 {
+        let (voice, own) = self.sample(index, take)?;
+        for retry in 0..2 {
             self.check()?;
-            match worker.say(&text, &self.dir.join(reference), seed * 10 + retry, tail, longest + tail + 0.5, &|| self.stopped()) {
-                Ok((rate, samples)) => {
-                    let speech = audio::trim_silence(&samples, rate).to_vec();
-                    let seconds = speech.len() as f64 / rate as f64;
-                    if seconds > shortest && seconds < longest {
-                        return Ok((rate, speech));
-                    }
-                    if seconds > 0.15 && seconds < longest && hurried.as_ref().is_none_or(|(_, h)| speech.len() > h.len()) {
-                        hurried = Some((rate, speech));
-                    }
-                    problem = format!("{seconds:.1} s of sound for {expected:.1} s of text");
-                }
-                Err(e) if e.contains("voice worker") => {
-                    problem = e;
-                    *worker = self.voice_worker()?;
-                }
-                Err(e) => problem = e,
+            if server.as_mut().is_none_or(|s| !s.alive()) {
+                *server = Some(self.voice_server()?);
             }
-        }
-        hurried.ok_or_else(|| Failure::new("voice_failed", problem))
-    }
-
-    fn speak_line(&mut self, worker: &mut VoiceWorker, index: usize, total: f64) -> Step<()> {
-        let slot = self.p.lines[index].seconds();
-        let speaker = self.p.lines[index].speaker;
-        let room = plan::room_after(&self.p.lines, index, total);
-        let mut text = self.p.lines[index].translation.clone();
-        let mut tried = vec![text.clone()];
-        let mut best: Option<(f64, String, u32, Vec<f32>)> = None;
-        for rewrite in 0..=self.p.quality.rewrites() {
-            let (rate, speech) = match self.say(worker, index, &text, 1) {
+            let Some(ready) = server.as_ref() else { break };
+            let seed = (take * 10 + retry + 1) as u32;
+            let said = ready.say(&text, &self.p.target, &voice, seed, longest + 0.5, &self.dir.join("said.wav"), &|| self.stopped());
+            let (rate, samples) = match said {
                 Ok(s) => s,
-                Err(e) if self.stopped() => return Err(e),
-                Err(e) if best.is_none() && rewrite == self.p.quality.rewrites() => {
-                    eprintln!("katydid-sidecar: dub line {index} keeps the original voice: {}", e.detail);
-                    self.p.lines[index].translated = false;
-                    return Ok(());
+                Err(_) if self.stopped() => return self.check(),
+                Err(e) => {
+                    eprintln!("katydid-sidecar: dub line {index}: {e}");
+                    continue;
                 }
-                Err(_) => continue,
             };
+            let speech = audio::trim_silence(&samples, rate);
             let seconds = speech.len() as f64 / rate as f64;
+            if seconds < shortest || seconds > longest {
+                continue;
+            }
+            let name = format!("lines/{index:05}-{take}.wav");
+            fs::write(self.dir.join(&name), crate::tts::encode_wav_i16(speech, rate)).map_err(|e| Failure::from(e.to_string()))?;
+            let original = self.p.lines[index].spans();
+            let pieces = timing::align(&original, &Sound::of(speech, rate).phrases(0.0, seconds), room);
+            let drift = if pieces.is_empty() { plan::misfit(seconds, slot, room) } else { timing::drift(&pieces, &original) };
             let pace = &mut self.p.speakers[speaker].rate;
             *pace = plan::updated_rate(*pace, &text, seconds);
-            let pace = *pace;
-            let cost = plan::misfit(seconds, slot, room);
-            if best.as_ref().is_none_or(|b| cost < b.0) {
-                best = Some((cost, text.clone(), rate, speech));
-            }
-            if !plan::needs_shorter(seconds, slot, room) || rewrite == self.p.quality.rewrites() {
-                break;
-            }
-            let mut fresh = self.versions(index, Some((&text, seconds)))?;
-            fresh.extend(self.p.lines[index].options.iter().cloned());
-            fresh.retain(|o| !o.is_empty() && !tried.contains(o));
-            let Some(choice) = plan::best_option(&fresh, slot, room, pace) else { break };
-            text = fresh.swap_remove(choice);
-            tried.push(text.clone());
+            let text = self.p.lines[index].translation.clone();
+            self.p.lines[index].takes.push(Take { audio: name, text, seconds, drift, own, clarity: None, likeness: None });
+            break;
         }
-        if let Some((_, text, rate, speech)) = best {
-            self.keep(index, text, rate, &speech, room)?;
-        }
+        self.p.lines[index].tried = take + 1;
         Ok(())
     }
 
-    fn keep(&mut self, index: usize, text: String, rate: u32, speech: &[f32], room: f64) -> Step<()> {
-        let name = format!("lines/{index:05}.wav");
-        fs::write(self.dir.join(&name), crate::tts::encode_wav_i16(speech, rate)).map_err(|e| Failure::from(e.to_string()))?;
-        let line = &mut self.p.lines[index];
-        line.translation = text;
-        line.audio = Some(name);
-        line.audio_seconds = speech.len() as f64 / rate as f64;
-        line.tempo = plan::tempo_for(line.audio_seconds, line.seconds(), room);
-        line.match_score = None;
-        Ok(())
-    }
-
-    fn verify(&mut self, todo: &[usize]) -> Step<()> {
-        let fresh: Vec<usize> = todo
+    fn judge(&mut self) -> Step<()> {
+        let fresh: Vec<(usize, usize)> = self
+            .p
+            .lines
             .iter()
-            .copied()
-            .filter(|&i| self.p.lines[i].audio.is_some() && self.p.lines[i].match_score.is_none())
+            .enumerate()
+            .flat_map(|(i, l)| l.takes.iter().enumerate().filter(|(_, t)| t.clarity.is_none()).map(move |(k, _)| (i, k)))
             .collect();
         for batch in fresh.chunks(40) {
             self.check()?;
-            let names: Vec<String> = batch.iter().filter_map(|&i| self.p.lines[i].audio.clone()).collect();
+            let names: Vec<String> = batch.iter().map(|&(i, k)| self.p.lines[i].takes[k].audio.clone()).collect();
             let heard = self.transcribe(&names)?;
-            for (&i, h) in batch.iter().zip(&heard) {
+            let originals: Vec<String> = (0..self.p.speakers.len()).map(|s| format!("voices/{s}.wav")).collect();
+            let spans: Vec<(&str, f64, f64)> = originals.iter().chain(&names).map(|n| (n.as_str(), 0.0, 12.0)).collect();
+            let voices = self.voices(&spans)?;
+            for (n, &(i, k)) in batch.iter().enumerate() {
                 let line = &mut self.p.lines[i];
-                line.match_score = Some(plan::similarity(&line.translation, h["text"].as_str().unwrap_or("")));
+                let likeness = match (&voices[line.speaker], &voices[originals.len() + n]) {
+                    (Some(a), Some(b)) => Some(speakers::dot(a, b) as f64),
+                    _ => None,
+                };
+                let take = &mut line.takes[k];
+                take.clarity = Some(plan::similarity(&take.text, heard[n]["text"].as_str().unwrap_or("")));
+                take.likeness = likeness;
             }
             self.save()?;
         }
         Ok(())
     }
 
-    fn retake(&mut self, worker: &mut VoiceWorker, index: usize, take: usize) -> Step<()> {
-        let old = self.p.lines[index].clone();
-        let (rate, speech) = match self.say(worker, index, &old.translation, 1 + take as u32) {
-            Ok(s) => s,
-            Err(e) if self.stopped() => return Err(e),
-            Err(_) => return Ok(()),
-        };
-        let name = "lines/take.wav".to_string();
-        fs::write(self.dir.join(&name), crate::tts::encode_wav_i16(&speech, rate)).map_err(|e| Failure::from(e.to_string()))?;
-        let heard = self.transcribe(std::slice::from_ref(&name))?;
-        let _ = fs::remove_file(self.dir.join(&name));
-        let score = plan::similarity(&old.translation, heard[0]["text"].as_str().unwrap_or(""));
-        if score > old.match_score.unwrap_or(0.0) {
-            let total = WavReader::open(&self.dir.join("audio.wav"))?.seconds();
-            let room = plan::room_after(&self.p.lines, index, total);
-            self.keep(index, old.translation, rate, &speech, room)?;
-            self.p.lines[index].match_score = Some(score);
-        }
-        Ok(())
-    }
-
-    fn fitted(&self, line: &Line, vocals: &mut WavReader, start: f64) -> Step<Placed> {
-        let name = line.audio.as_deref().unwrap_or_default();
-        let mut cmd = Command::new(self.tool("ffmpeg")?);
-        cmd.current_dir(&self.dir)
-            .args(["-nostdin", "-loglevel", "error", "-y", "-i", name, "-af"])
-            .arg(format!("atempo={:.4}", line.tempo))
-            .args(["-ac", "1", "-ar"])
-            .arg(RATE.to_string())
-            .args(["-c:a", "pcm_s16le", "fitted.wav"]);
-        let r = self.exec(cmd, |_| {})?;
-        if !r.ok {
-            return Err(Failure::new("mix_failed", r.errors));
-        }
-        let mut wav = WavReader::open(&self.dir.join("fitted.wav"))?;
+    fn placed(&self, index: usize, vocals: &mut WavReader, total: f64) -> Step<Vec<Placed>> {
+        let line = &self.p.lines[index];
+        let Some(take) = line.best() else { return Ok(Vec::new()) };
+        let mut wav = WavReader::open(&self.dir.join(&take.audio))?;
         let seconds = wav.seconds();
-        let samples = wav.read_mono(0.0, seconds)?;
-        let original = audio::voiced_rms(&vocals.read_mono(line.start, line.seconds())?, RATE);
-        let level = audio::voiced_rms(&samples, RATE);
-        let gain = if original > 0.002 && level > 0.0 { (original / level).clamp(0.2, 4.0) } else { 1.0 };
-        Ok(Placed { start: (start * RATE as f64) as u64, samples, gain })
+        let speech = wav.read_mono(0.0, seconds)?;
+        let original = line.spans();
+        let sound = Sound::of(&speech, wav.rate);
+        let mut heard = sound.phrases(0.0, seconds);
+        if heard.is_empty() {
+            heard.push((0.0, seconds));
+        }
+        let level = audio::voiced_rms(&speech, wav.rate);
+        let loud = audio::voiced_rms(&vocals.read_mono(line.start, line.seconds())?, RATE);
+        let gain = if loud > 0.002 && level > 0.0 { (loud / level).clamp(0.2, 4.0) } else { 1.0 };
+        let pieces = timing::align(&original, &heard, plan::room_after(&self.p.lines, index, total));
+        let mut out = Vec::new();
+        for (n, p) in pieces.iter().enumerate() {
+            let lead = if n == 0 { p.from.min(0.04) } else { ((p.from - pieces[n - 1].to) / 2.0).min(0.04) };
+            let tail = pieces.get(n + 1).map_or(seconds - p.to, |next| (next.from - p.to) / 2.0).min(0.12);
+            let mut cmd = Command::new(self.tool("ffmpeg")?);
+            cmd.current_dir(&self.dir).args(["-nostdin", "-loglevel", "error", "-y", "-i", &take.audio, "-af"]);
+            let mut filter = format!("atrim={:.4}:{:.4},asetpts=PTS-STARTPTS", p.from - lead, p.to + tail);
+            if (p.tempo - 1.0).abs() > 0.015 {
+                filter.push_str(&format!(",atempo={:.4}", p.tempo));
+            }
+            cmd.arg(filter).args(["-ac", "1", "-ar"]).arg(RATE.to_string()).args(["-c:a", "pcm_s16le", "fitted.wav"]);
+            let r = self.exec(cmd, |_| {})?;
+            if !r.ok {
+                return Err(Failure::new("mix_failed", r.errors));
+            }
+            let mut wav = WavReader::open(&self.dir.join("fitted.wav"))?;
+            let long = wav.seconds();
+            let mut samples = wav.read_mono(0.0, long)?;
+            audio::fade_edges(&mut samples, (PIECE_FADE * RATE as f64) as usize);
+            out.push(Placed { start: ((p.at - lead / p.tempo).max(0.0) * RATE as f64) as u64, samples, gain });
+        }
+        Ok(out)
     }
 
     fn finish(&mut self) -> Step<()> {
@@ -854,29 +925,38 @@ impl Pipeline {
     fn mix(&mut self) -> Step<()> {
         let mut vocals = WavReader::open(&self.dir.join("vocals.wav"))?;
         let mut music = WavReader::open(&self.dir.join("music.wav"))?;
-        let mut free: HashMap<usize, f64> = HashMap::new();
+        let total = music.seconds();
         let mut starts: Vec<(usize, f64)> = Vec::new();
         let mut spans = Vec::new();
         let frames = |s: f64| (s.max(0.0) * RATE as f64) as u64;
-        for (i, l) in self.p.lines.iter().enumerate().filter(|(_, l)| l.translated && l.audio.is_some()) {
-            let start = free.get(&l.speaker).map_or(l.start, |f| l.start.max(f + 0.04)).min(l.start + 0.6);
-            free.insert(l.speaker, start + l.audio_seconds / l.tempo.max(0.5));
-            starts.push((i, start));
+        for (i, l) in self.p.lines.iter().enumerate().filter(|(_, l)| l.translated && !l.takes.is_empty()) {
+            starts.push((i, l.start));
             spans.push((frames(l.start - GATE_PAD), frames(l.end + GATE_PAD)));
         }
         let gate = VoiceGate::new(spans, RATE as u64 / 25);
         let mut out = WavWriter::resume(&self.dir.join("dub.wav"), 2, RATE, 0)?;
         let block = RATE as usize * 10;
         let mut active: Vec<Placed> = Vec::new();
+        let mut free: HashMap<usize, u64> = HashMap::new();
         let mut next = 0;
         let mut at = 0u64;
         while at < music.frames {
             self.check()?;
             self.show("mix", 93.0 + 4.0 * at as f64 / music.frames as f64);
             let end = at + block as u64;
-            while next < starts.len() && frames(starts[next].1) < end {
-                let (i, start) = starts[next];
-                active.push(self.fitted(&self.p.lines[i], &mut vocals, start)?);
+            while next < starts.len() && frames(starts[next].1 - GATE_PAD) < end {
+                let index = starts[next].0;
+                let speaker = self.p.lines[index].speaker;
+                let mut parts = self.placed(index, &mut vocals, total)?;
+                let late = match (free.get(&speaker), parts.first()) {
+                    (Some(&f), Some(p)) => f.saturating_sub(p.start).min(frames(LATEST_START)),
+                    _ => 0,
+                };
+                parts.iter_mut().for_each(|p| p.start += late);
+                if let Some(p) = parts.last() {
+                    free.insert(speaker, p.start + p.samples.len() as u64);
+                }
+                active.extend(parts);
                 next += 1;
             }
             let back = music.read(at, block)?;
@@ -946,6 +1026,14 @@ fn free_path(dir: &Path, name: &str) -> PathBuf {
         n += 1;
     }
     path
+}
+
+fn level_out(sample: &mut [f32]) {
+    let level = audio::voiced_rms(sample, RATE);
+    if level > 0.0 {
+        let gain = (0.12 / level).min(8.0);
+        sample.iter_mut().for_each(|s| *s = (*s * gain).clamp(-0.98, 0.98));
+    }
 }
 
 fn closest_voice<'a>(speaker: &Speaker, known: &'a [Speaker]) -> Option<&'a Speaker> {
@@ -1019,8 +1107,8 @@ mod tests {
 
     #[test]
     fn brief_speakers_borrow_only_a_similar_voice() {
-        let s = |pitch: f32, seconds: f64| Speaker { pitch: Some(pitch), seconds, reference: Some(format!("{pitch}")), rate: 6.0 };
-        let known = [s(110.0, 20.0), s(210.0, 9.0), s(200.0, 1.0)];
+        let s = |pitch: f32, seconds: f64| Speaker { pitch: Some(pitch), seconds, reference: Some(format!("{pitch}")), rate: 6.0, said: String::new() };
+        let known = [s(110.0, 20.0), s(210.0, 9.0), s(200.0, 0.7)];
         assert_eq!(closest_voice(&known[2], &known).unwrap().pitch, Some(210.0));
         assert!(closest_voice(&s(400.0, 1.0), &known).is_none());
     }
