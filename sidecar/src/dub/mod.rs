@@ -72,6 +72,13 @@ impl Quality {
         }
     }
 
+    pub fn worthwhile(self) -> f64 {
+        match self {
+            Self::Fast | Self::Balanced => 0.05,
+            Self::Cinema => 0.02,
+        }
+    }
+
     pub fn best_separation(self) -> bool {
         self == Self::Cinema
     }

@@ -846,10 +846,12 @@ impl Pipeline {
         let takes = self.p.quality.takes();
         let rounds = takes + EXTRA_TAKES;
         for take in 0..rounds {
+            let chances = plan::Chances::new(&self.p.lines);
             let mut todo: Vec<usize> = (0..self.p.lines.len())
                 .filter(|&i| {
                     let l = &self.p.lines[i];
-                    l.translated && l.tried <= take && !(take > 0 && self.good(i, total, take < takes))
+                    let worth = take == 0 || !self.good(i, total, false) || (!self.good(i, total, take < takes) && chances.gain(l) >= self.p.quality.worthwhile());
+                    l.translated && l.tried <= take && worth
                 })
                 .collect();
             if take > 0 {
