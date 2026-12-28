@@ -9,6 +9,7 @@ pub const THOUGHT_GAP: f64 = 1.2;
 const BROKEN_GAP: f64 = 1.5;
 const FRAGMENT_WORDS: usize = 2;
 const BRIEF_WORDS: usize = 3;
+const MOSTLY_SPOKEN: f64 = 0.55;
 const LOW_VOICE: f32 = 145.0;
 const HIGH_VOICE: f32 = 155.0;
 pub const SHORT_LINE: f64 = 1.4;
@@ -356,8 +357,10 @@ pub fn choose(options: &[String], original: &str, slot: f64, room: f64, rate: f6
     if natural { Some(0) } else { best_option(options, slot, room, rate) }
 }
 
-pub fn acceptable(original: &str, seconds: f64, slot: f64, room: f64) -> bool {
-    fits(seconds, slot, room) || (brief(original) && seconds <= slot)
+pub fn acceptable(line: &Line, seconds: f64, room: f64) -> bool {
+    let slot = line.seconds();
+    let spoken = if line.phrases.is_empty() { slot } else { line.phrases.iter().map(|p| p.1 - p.0).sum() };
+    fits(seconds, slot, room) || (seconds <= slot && (brief(&line.text) || seconds >= spoken * MOSTLY_SPOKEN))
 }
 
 pub fn tempo_for(seconds: f64, slot: f64, room: f64) -> f64 {
@@ -642,8 +645,10 @@ mod tests {
         let options: Vec<String> = ["Un drago?", "Un drago, dici?", "Ma è davvero un drago?"].iter().map(|s| s.to_string()).collect();
         assert_eq!(choose(&options, "A dragon?", 1.9, 0.5, 5.0), Some(0));
         assert_eq!(choose(&options, "Is that really a dragon over there?", 1.9, 0.5, 5.0), Some(2));
-        assert!(acceptable("Thank you.", 0.8, 2.0, 0.0) && !acceptable("Thank you.", 2.8, 2.0, 0.0));
-        assert!(!acceptable("I have been alone for a long time.", 0.8, 2.0, 0.0));
+        let line = |text: &str, phrases: &[Span]| Line { start: 0.0, end: 4.0, text: text.into(), phrases: phrases.to_vec(), ..Default::default() };
+        assert!(acceptable(&line("Thank you.", &[]), 0.8, 0.0) && !acceptable(&line("Thank you.", &[]), 5.0, 0.0));
+        let search = "I'm searching for someone.";
+        assert!(!acceptable(&line(search, &[]), 1.4, 0.0) && acceptable(&line(search, &[(0.0, 0.7), (2.7, 4.0)]), 1.4, 0.0));
         assert!(padded("È un drago? Dimmi.", "A dragon?") && !padded("È un drago?", "A dragon?"));
         assert!(!padded("Vieni. Subito.", "Come here. Now.") && !padded("Sì. Certo.", "はい"));
         assert!(brief("ありがとう") && !brief("この動物の羽毛は栗色です"));

@@ -827,10 +827,9 @@ impl Pipeline {
                  different length, all close to {fits} characters."
             )),
             Some((text, seconds)) => {
-                let (problem, change, bound) = if seconds > line.seconds() { ("long", "shorter", "at most") } else { ("short", "longer", "about") };
                 user.push_str(&format!(
-                    "This {target} version is too {problem}: \"{text}\". It takes {seconds:.1} seconds instead of {:.1}. Write {} {change} {target} versions, \
-                     one per line, numbered, with the same meaning, nothing added, and {bound} {} characters each.",
+                    "This {target} version is too long: \"{text}\". It takes {seconds:.1} seconds instead of {:.1}. Write {} shorter {target} versions, \
+                     one per line, numbered, with the same meaning, nothing added, and at most {} characters each.",
                     line.seconds(),
                     wanted.max(2),
                     ((text.chars().count() as f64) * line.seconds() / seconds) as usize
@@ -909,7 +908,7 @@ impl Pipeline {
     fn good(&self, index: usize, total: f64, demanding: bool) -> bool {
         let line = &self.p.lines[index];
         let alike = |t: &Take| t.likeness.is_none_or(|l| l >= self.p.quality.likeness()) && t.drift <= ON_TIME;
-        line.best().is_some_and(|t| t.clear() && (!demanding || alike(t)) && plan::acceptable(&line.text, t.seconds, line.seconds(), plan::room_after(&self.p.lines, index, total)))
+        line.best().is_some_and(|t| t.clear() && (!demanding || alike(t)) && plan::acceptable(line, t.seconds, plan::room_after(&self.p.lines, index, total)))
     }
 
     fn rest_translator(&self) {
@@ -927,8 +926,8 @@ impl Pipeline {
             }
             let line = &self.p.lines[i];
             let room = plan::room_after(&self.p.lines, i, total);
-            let Some(best) = line.best().filter(|t| !plan::acceptable(&line.text, t.seconds, line.seconds(), room)) else { continue };
-            let mut fresh = self.versions(i, Some((&best.text, best.seconds)))?;
+            let Some(best) = line.best().filter(|t| !plan::acceptable(line, t.seconds, room)) else { continue };
+            let mut fresh = if best.seconds > line.seconds() { self.versions(i, Some((&best.text, best.seconds)))? } else { Vec::new() };
             fresh.extend(line.options.iter().cloned());
             fresh.retain(|o| !o.is_empty() && !line.takes.iter().any(|t| t.text == *o));
             let rate = self.p.speakers[line.speaker].rate;
