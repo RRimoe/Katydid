@@ -755,6 +755,8 @@ impl Pipeline {
             }
             let options = if scripts::wordless(&self.p.lines[i].text) {
                 Vec::new()
+            } else if let Some(before) = plan::said_before(&self.p.lines, i) {
+                before.options.clone()
             } else {
                 match self.versions(i, None)? {
                     none if none.is_empty() => self.versions(i, None)?,

@@ -13,6 +13,7 @@ pub const MAX_TEMPO: f64 = 1.3;
 pub const GOOD_TEMPO: f64 = 1.12;
 pub const MIN_TEMPO: f64 = 0.88;
 const TOO_SHORT: f64 = 0.72;
+const REPEATED_WORDS: usize = 3;
 const CLEAR_ENOUGH: f64 = 0.8;
 pub const LINE_SPACING: f64 = 0.08;
 pub const MAX_OVERRUN: f64 = 0.8;
@@ -185,6 +186,21 @@ pub fn build_lines(words: &[Word], sound: &Sound) -> Vec<Line> {
 
 fn goes_on(text: &str) -> bool {
     text.chars().find(|c| c.is_alphabetic()).is_some_and(|c| !c.is_uppercase())
+}
+
+pub fn said_before(lines: &[Line], index: usize) -> Option<&Line> {
+    let ending = |t: &str| t.trim_end().chars().rev().take_while(|c| !c.is_alphanumeric()).any(|c| matches!(c, '?' | '？'));
+    let line = &lines[index];
+    let text = normalized(&line.text);
+    let letters = text.chars().filter(|c| *c != ' ').count();
+    let size = if text.chars().any(scripts::unspaced) { letters.div_ceil(2) } else { text.split(' ').count() };
+    if letters == 0 || size > REPEATED_WORDS {
+        return None;
+    }
+    lines[..index]
+        .iter()
+        .rev()
+        .find(|l| l.translated && l.speaker == line.speaker && ending(&l.text) == ending(&line.text) && normalized(&l.text) == text)
 }
 
 pub fn merge_short(lines: Vec<Line>) -> Vec<Line> {
@@ -496,6 +512,22 @@ mod tests {
 
     fn w(start: f64, end: f64, text: &str) -> Word {
         Word { start, end, text: text.into() }
+    }
+
+    #[test]
+    fn a_short_line_said_again_keeps_its_translation() {
+        let line = |speaker, text: &str| Line { speaker, text: text.into(), translated: true, ..Default::default() };
+        let lines = [
+            line(0, "Thank you."),
+            line(1, "Come on?"),
+            line(0, "Thank you!"),
+            line(1, "Thank you."),
+            line(1, "Come on!"),
+            line(0, "I don't know what you mean."),
+            line(0, "I don't know what you mean."),
+        ];
+        assert_eq!(said_before(&lines, 2), Some(&lines[0]));
+        assert!([0, 3, 4, 6].iter().all(|&i| said_before(&lines, i).is_none()));
     }
 
     #[test]
