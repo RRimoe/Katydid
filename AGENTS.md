@@ -30,7 +30,7 @@ Desktop apps: Mac (menu bar, the reference), `windows/`, `linux/`; `android/` an
 
 ## Layout
 
-- `sidecar/`: hardware detection, manifest (`models-manifest.json`), downloader, VAD, workers (llama.cpp, whisper.cpp, sherpa-onnx), HTTP server. `cargo test --manifest-path sidecar/Cargo.toml`.
+- `sidecar/`: hardware detection, manifest (`models-manifest.json`), downloader, VAD, workers (llama.cpp, whisper.cpp, sherpa-onnx), HTTP server; `src/dub/` dubs a link or file (components in `dub-manifest.json`), used by the Windows app. `cargo test --manifest-path sidecar/Cargo.toml`.
 - `Sources/Katydid`: the Mac app, one concern per file. `SidecarClient.swift` starts and drives the sidecar; `AIProviders.swift` lists the services; settings keys are in `Settings.swift`. `Tests/KatydidTests`: unit tests for the pure parts.
 - `windows/src/Katydid.Core` (UI-free) and `windows/src/Katydid`; `linux/katydid/core` and `linux/katydid/app`; each has `SidecarClient`/`sidecar.py`.
 - `site/` and `server/` are Cicada's website and share server (cicada.indaloop.app, still used for sharing), not deployed for Katydid. `tools/`: test helpers.

@@ -1,0 +1,551 @@
+use serde::{Deserialize, Serialize};
+use serde_json::Value;
+
+pub const SENTENCE_GAP: f64 = 0.7;
+pub const MERGE_GAP: f64 = 0.45;
+pub const SHORT_LINE: f64 = 1.4;
+const SHORT_TALK: f64 = 1.8;
+const FASTEST_SPEECH: f64 = 10.0;
+pub const MAX_LINE: f64 = 11.0;
+pub const MAX_TEMPO: f64 = 1.35;
+pub const GOOD_TEMPO: f64 = 1.12;
+pub const MIN_TEMPO: f64 = 0.92;
+pub const LINE_SPACING: f64 = 0.08;
+pub const MAX_OVERRUN: f64 = 0.8;
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct Word {
+    pub start: f64,
+    pub end: f64,
+    pub text: String,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+pub struct Line {
+    pub start: f64,
+    pub end: f64,
+    pub speaker: usize,
+    pub text: String,
+    #[serde(default)]
+    pub options: Vec<String>,
+    #[serde(default)]
+    pub translation: String,
+    #[serde(default)]
+    pub translated: bool,
+    #[serde(default)]
+    pub audio: Option<String>,
+    #[serde(default)]
+    pub audio_seconds: f64,
+    #[serde(default)]
+    pub tempo: f64,
+    #[serde(default)]
+    pub match_score: Option<f64>,
+}
+
+impl Line {
+    pub fn seconds(&self) -> f64 {
+        (self.end - self.start).max(0.1)
+    }
+}
+
+pub fn words_from_asr(result: &Value, offset: f64) -> Vec<Word> {
+    let empty = Vec::new();
+    let list = |k: &str| result.get(k).and_then(|v| v.as_array()).unwrap_or(&empty);
+    let (tokens, starts, lengths) = (list("tokens"), list("timestamps"), list("durations"));
+    let mut words: Vec<Word> = Vec::new();
+    for (i, token) in tokens.iter().enumerate() {
+        let (Some(token), Some(start)) = (token.as_str(), starts.get(i).and_then(|v| v.as_f64())) else {
+            continue;
+        };
+        let start = offset + start;
+        let end = start + lengths.get(i).and_then(|v| v.as_f64()).unwrap_or(0.08);
+        let begins = token.starts_with(' ') || token.starts_with('▁') || words.is_empty();
+        let piece = token.trim_start_matches([' ', '▁']);
+        if begins {
+            words.push(Word { start, end, text: piece.to_string() });
+        } else if let Some(w) = words.last_mut() {
+            w.text.push_str(piece);
+            w.end = w.end.max(end);
+        }
+    }
+    words.retain(|w| !w.text.trim().is_empty());
+    for w in &mut words {
+        w.end = w.end.min(w.start + 0.35 + 0.11 * w.text.chars().count() as f64);
+    }
+    words
+}
+
+fn ends_sentence(word: &str) -> bool {
+    let t = word.trim_end_matches(['"', '\'', '”', '’', ')', '»']);
+    t.ends_with(['.', '!', '?', '…', '。', '！', '？']) && !is_abbreviation(t)
+}
+
+fn is_abbreviation(word: &str) -> bool {
+    matches!(word.to_lowercase().as_str(), "mr." | "mrs." | "ms." | "dr." | "st." | "vs." | "sig." | "dott." | "etc.")
+}
+
+fn split_long(words: Vec<Word>) -> Vec<Vec<Word>> {
+    let seconds = |w: &[Word]| w.last().map_or(0.0, |l| l.end) - w.first().map_or(0.0, |f| f.start);
+    if seconds(&words) <= MAX_LINE || words.len() < 6 {
+        return vec![words];
+    }
+    let total = seconds(&words);
+    let begin = words[0].start;
+    let cut = (2..words.len() - 2)
+        .max_by(|&a, &b| {
+            let score = |i: usize| {
+                let gap = words[i].start - words[i - 1].end;
+                let comma = if words[i - 1].text.ends_with([',', ';', ':']) { 0.6 } else { 0.0 };
+                let off_center = ((words[i].start - begin) / total - 0.5).abs();
+                gap + comma - off_center * 1.5
+            };
+            score(a).total_cmp(&score(b))
+        })
+        .unwrap_or(words.len() / 2);
+    let mut head = words;
+    let tail = head.split_off(cut);
+    let mut out = split_long(head);
+    out.extend(split_long(tail));
+    out
+}
+
+pub fn build_lines(words: &[Word]) -> Vec<Line> {
+    let mut units: Vec<Vec<Word>> = Vec::new();
+    let mut cur: Vec<Word> = Vec::new();
+    for (i, w) in words.iter().enumerate() {
+        cur.push(w.clone());
+        let gap = words.get(i + 1).map(|n| n.start - w.end).unwrap_or(f64::MAX);
+        if ends_sentence(&w.text) || gap >= SENTENCE_GAP {
+            units.push(std::mem::take(&mut cur));
+        }
+    }
+    units
+        .into_iter()
+        .flat_map(split_long)
+        .filter_map(|unit| {
+            let (first, last) = (unit.first()?, unit.last()?);
+            let text = unit.iter().map(|w| w.text.as_str()).collect::<Vec<_>>().join(" ");
+            Some(Line { start: first.start, end: last.end, text, tempo: 1.0, ..Default::default() })
+        })
+        .collect()
+}
+
+pub fn merge_short(lines: Vec<Line>) -> Vec<Line> {
+    let mut out: Vec<Line> = Vec::new();
+    for line in lines {
+        if let Some(prev) = out.last_mut() {
+            let close = line.start - prev.end <= MERGE_GAP;
+            let short = prev.seconds() < SHORT_LINE || line.seconds() < SHORT_LINE;
+            if prev.speaker == line.speaker && close && short && line.end - prev.start <= MAX_LINE {
+                prev.end = line.end;
+                prev.text = format!("{} {}", prev.text, line.text);
+                continue;
+            }
+        }
+        out.push(line);
+    }
+    out
+}
+
+pub fn compact_speakers(lines: &mut [Line]) -> usize {
+    let mut order: Vec<usize> = Vec::new();
+    for l in lines.iter_mut() {
+        let index = order.iter().position(|&s| s == l.speaker).unwrap_or_else(|| {
+            order.push(l.speaker);
+            order.len() - 1
+        });
+        l.speaker = index;
+    }
+    order.len()
+}
+
+pub fn room_after(lines: &[Line], index: usize, total: f64) -> f64 {
+    let end = lines[index].end;
+    let next = lines[index + 1..].iter().map(|l| l.start).find(|&s| s >= end - 0.2).unwrap_or(total);
+    (next - end - LINE_SPACING).clamp(0.0, MAX_OVERRUN)
+}
+
+pub fn syllables(text: &str) -> usize {
+    let mut count = 0;
+    let mut in_vowel = false;
+    for c in text.to_lowercase().chars() {
+        if c.is_ascii_digit() {
+            count += 2;
+            in_vowel = false;
+            continue;
+        }
+        let vowel = "aeiouyàáâãäåæèéêëìíîïòóôõöœøùúûüýÿ".contains(c);
+        if vowel && !in_vowel {
+            count += 1;
+        }
+        in_vowel = vowel;
+    }
+    count.max(1)
+}
+
+pub fn default_rate(target: &str) -> f64 {
+    match target {
+        "it" => 6.0,
+        "es" => 6.4,
+        "fr" => 6.0,
+        "pt" => 5.8,
+        "de" => 5.2,
+        _ => 4.8,
+    }
+}
+
+pub fn chars_per_syllable(target: &str) -> f64 {
+    match target {
+        "it" => 2.7,
+        "es" => 2.8,
+        "pt" => 2.9,
+        "fr" => 3.6,
+        "de" => 3.7,
+        _ => 3.9,
+    }
+}
+
+pub fn estimate_seconds(text: &str, rate: f64) -> f64 {
+    let pauses = text.trim_end_matches(['.', '!', '?', '…']).matches([',', ';', ':', '.', '!', '?', '…']).count();
+    syllables(text) as f64 / rate.max(1.0) + pauses as f64 * 0.12
+}
+
+pub fn shortest_seconds(text: &str) -> f64 {
+    (syllables(text) as f64 / FASTEST_SPEECH).max(0.15)
+}
+
+pub fn tail_after_end(expected: f64) -> f64 {
+    if expected < SHORT_TALK {
+        (expected * 1.2).clamp(0.5, 1.2)
+    } else {
+        0.24
+    }
+}
+
+pub fn updated_rate(old: f64, text: &str, seconds: f64) -> f64 {
+    let count = syllables(text);
+    if count < 5 || seconds < shortest_seconds(text) {
+        return old;
+    }
+    let measured = (count as f64 / seconds).clamp(old * 0.6, old * 1.6);
+    (old * 0.8 + measured * 0.2).clamp(3.0, 9.0)
+}
+
+pub fn misfit(seconds: f64, slot: f64, room: f64) -> f64 {
+    if seconds > slot + room {
+        (seconds - slot - room) / slot * 1.4 + room / slot * 0.3
+    } else if seconds > slot {
+        (seconds - slot) / slot * 0.3
+    } else if seconds > slot * 0.55 {
+        (slot - seconds) / slot * 0.5
+    } else {
+        (slot - seconds) / slot
+    }
+}
+
+pub fn best_option(options: &[String], slot: f64, room: f64, rate: f64) -> Option<usize> {
+    let cost = |i: usize| misfit(estimate_seconds(&options[i], rate), slot, room) + i as f64 * 0.02;
+    (0..options.len()).min_by(|&a, &b| cost(a).total_cmp(&cost(b)))
+}
+
+pub fn tempo_for(seconds: f64, slot: f64, room: f64) -> f64 {
+    if seconds <= slot {
+        (seconds / slot).clamp(MIN_TEMPO, 1.0)
+    } else {
+        (seconds / (slot + room)).clamp(1.0, MAX_TEMPO)
+    }
+}
+
+pub fn needs_shorter(seconds: f64, slot: f64, room: f64) -> bool {
+    seconds / (slot + room) > GOOD_TEMPO
+}
+
+pub fn language_name(code: &str) -> &'static str {
+    match code {
+        "it" => "Italian",
+        "en" => "English",
+        "es" => "Spanish",
+        "fr" => "French",
+        "de" => "German",
+        "pt" => "Portuguese",
+        _ => "the target language",
+    }
+}
+
+const COMMON_WORDS: [(&str, &str); 9] = [
+    ("en", "the and you that is it of to i'm what have this for not we are don't my with was your be"),
+    ("it", "che di non è il la per un una sono ho mi ti ma come questo con perché gli della hai cosa più"),
+    ("es", "que de no el la es y los por qué una con lo está para pero como más yo te mi del muy"),
+    ("fr", "que de je est pas le la vous les et un une il tu c'est ne pour dans ce qui des nous mais"),
+    ("de", "ich die und der das ist nicht sie du es ein wir zu mit was auf eine den ja mich aber wie"),
+    ("pt", "que não de o a é e eu um uma você para com os do da mas isso está em por muito se"),
+    ("nl", "de het een en ik is niet dat van je wat we zijn maar op te met voor er heb hebben"),
+    ("pl", "nie to się w na i że jest co jak tak do ja ale mnie za jestem mam czy z"),
+    ("sv", "och att det är jag en som på inte du vi har för med av den till var ett kan"),
+];
+
+pub fn detect_language(text: &str) -> Option<&'static str> {
+    let cyrillic = text.chars().filter(|c| ('а'..='я').contains(&c.to_ascii_lowercase()) || ('А'..='Я').contains(c)).count();
+    if cyrillic * 2 > text.chars().filter(|c| c.is_alphabetic()).count() {
+        return Some(if text.contains(['і', 'ї', 'є']) { "uk" } else { "ru" });
+    }
+    let lower = text.to_lowercase().replace('’', "'");
+    let words: Vec<&str> = lower.split(|c: char| !c.is_alphabetic() && c != '\'').filter(|w| !w.is_empty()).collect();
+    let mut scores: Vec<(usize, &str)> = COMMON_WORDS
+        .iter()
+        .map(|(code, list)| {
+            let list: Vec<&str> = list.split(' ').collect();
+            (words.iter().filter(|w| list.contains(w)).count(), *code)
+        })
+        .collect();
+    scores.sort_by(|a, b| b.0.cmp(&a.0));
+    let enough = scores[0].0 >= 2 && scores[0].0 * 10 >= words.len() && scores[0].0 * 4 > scores[1].0 * 5;
+    enough.then_some(scores[0].1)
+}
+
+pub fn iso639_2(code: &str) -> &str {
+    match code {
+        "it" => "ita",
+        "en" => "eng",
+        "es" => "spa",
+        "fr" => "fra",
+        "de" => "deu",
+        "pt" => "por",
+        "" => "und",
+        other => other,
+    }
+}
+
+pub fn clean_option(line: &str) -> String {
+    let mut t = line.trim().trim_start_matches(['-', '*', '•']).trim_start();
+    let digits = t.len() - t.trim_start_matches(|c: char| c.is_ascii_digit()).len();
+    if digits > 0 && digits <= 2 && t[digits..].starts_with(['.', ')', ':']) && t[digits + 1..].starts_with([' ', '"', '*']) {
+        t = t[digits + 1..].trim_start();
+    }
+    let t = t.replace("**", "");
+    let t = t.trim().trim_matches(['"', '“', '”', '«', '»']).trim();
+    let mut out = String::with_capacity(t.len());
+    let mut depth = 0usize;
+    for c in t.chars() {
+        match c {
+            '(' | '[' => depth += 1,
+            ')' | ']' if depth > 0 => depth -= 1,
+            _ if depth == 0 => out.push(c),
+            _ => {}
+        }
+    }
+    out.split_whitespace().collect::<Vec<_>>().join(" ")
+}
+
+pub fn parse_options(reply: &str, original: &str, count: usize) -> Vec<String> {
+    let mut out: Vec<String> = Vec::new();
+    let source = normalized(original);
+    let words = source.split(' ').count();
+    for line in reply.lines() {
+        let line = line.trim();
+        let numbered = line.split_once(' ').filter(|(n, _)| count > 1 && n.parse::<usize>().is_ok_and(|n| (1..=count).contains(&n)));
+        let option = clean_option(numbered.map_or(line, |(_, text)| text));
+        let plain = normalized(&option);
+        if plain.is_empty() || option.ends_with(':') || (plain == source && words > 2) {
+            continue;
+        }
+        if option.chars().count() > original.chars().count() * 3 + 40 {
+            continue;
+        }
+        if !out.iter().any(|o| normalized(o) == plain) {
+            out.push(option);
+        }
+        if out.len() == count {
+            break;
+        }
+    }
+    out
+}
+
+pub fn normalized(text: &str) -> String {
+    let flat: String = text
+        .to_lowercase()
+        .chars()
+        .map(|c| if c.is_alphanumeric() { c } else { ' ' })
+        .collect();
+    flat.split_whitespace().collect::<Vec<_>>().join(" ")
+}
+
+pub fn similarity(a: &str, b: &str) -> f64 {
+    let a: Vec<char> = normalized(a).chars().filter(|c| *c != ' ').collect();
+    let b: Vec<char> = normalized(b).chars().filter(|c| *c != ' ').collect();
+    let longest = a.len().max(b.len());
+    if longest == 0 {
+        return 1.0;
+    }
+    let mut row: Vec<usize> = (0..=b.len()).collect();
+    for (i, ca) in a.iter().enumerate() {
+        let mut diagonal = row[0];
+        row[0] = i + 1;
+        for (j, cb) in b.iter().enumerate() {
+            let cost = if ca == cb { diagonal } else { diagonal + 1 };
+            diagonal = row[j + 1];
+            row[j + 1] = cost.min(row[j] + 1).min(diagonal + 1);
+        }
+    }
+    1.0 - row[b.len()] as f64 / longest as f64
+}
+
+pub fn srt(entries: &[(f64, f64, &str)]) -> String {
+    let stamp = |s: f64| {
+        let ms = (s.max(0.0) * 1000.0).round() as u64;
+        format!("{:02}:{:02}:{:02},{:03}", ms / 3_600_000, ms / 60_000 % 60, ms / 1000 % 60, ms % 1000)
+    };
+    entries
+        .iter()
+        .filter(|e| !e.2.trim().is_empty())
+        .enumerate()
+        .map(|(i, (start, end, text))| format!("{}\n{} --> {}\n{}\n\n", i + 1, stamp(*start), stamp(*end), text.trim()))
+        .collect()
+}
+
+pub fn safe_file_name(title: &str) -> String {
+    let cleaned: String = title
+        .chars()
+        .map(|c| if c.is_control() || "<>:\"/\\|?*".contains(c) { ' ' } else { c })
+        .collect();
+    let joined = cleaned.split_whitespace().collect::<Vec<_>>().join(" ");
+    let short: String = joined.chars().take(80).collect();
+    let short = short.trim_matches([' ', '.']).to_string();
+    if short.is_empty() {
+        "Video".to_string()
+    } else {
+        short
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::json;
+
+    fn w(start: f64, end: f64, text: &str) -> Word {
+        Word { start, end, text: text.into() }
+    }
+
+    #[test]
+    fn a_cut_off_line_is_noticed() {
+        assert!(shortest_seconds("Mi hai rotto il cuore.") > 0.6);
+        assert_eq!(shortest_seconds("Dai."), 0.15);
+        assert_eq!(updated_rate(6.0, "Mi hai rotto il cuore.", 0.4), 6.0);
+        assert!(tail_after_end(0.6) > tail_after_end(4.0));
+    }
+
+    #[test]
+    fn joins_tokens_into_timed_words() {
+        let r = json!({
+            "tokens": [" A", "sk", " not", ",", " you", "."],
+            "timestamps": [0.0, 0.24, 0.4, 0.6, 0.8, 1.0],
+            "durations": [0.24, 0.16, 0.2, 0.1, 0.2, 0.1]
+        });
+        let words = words_from_asr(&r, 10.0);
+        assert_eq!(words.iter().map(|w| w.text.as_str()).collect::<Vec<_>>(), ["Ask", "not,", "you."]);
+        assert!((words[0].start - 10.0).abs() < 1e-9 && (words[0].end - 10.4).abs() < 1e-9);
+    }
+
+    #[test]
+    fn lines_follow_sentences_and_pauses() {
+        let words = [w(0.0, 0.5, "You're"), w(0.5, 1.8, "late."), w(1.9, 2.4, "I"), w(2.4, 3.0, "know"), w(6.0, 6.5, "Go"), w(6.5, 7.0, "now")];
+        let lines = build_lines(&words);
+        assert_eq!(lines.iter().map(|l| (l.start, l.end, l.text.as_str())).collect::<Vec<_>>(), [
+            (0.0, 1.8, "You're late."),
+            (1.9, 3.0, "I know"),
+            (6.0, 7.0, "Go now"),
+        ]);
+    }
+
+    #[test]
+    fn short_neighbours_of_one_speaker_become_one_line() {
+        let line = |start, end, speaker, text: &str| Line { start, end, speaker, text: text.into(), ..Default::default() };
+        let merged = merge_short(vec![line(0.0, 0.4, 0, "Fine."), line(0.6, 2.4, 0, "I'm scared."), line(2.5, 3.0, 1, "Me too."), line(5.0, 5.5, 1, "Go.")]);
+        assert_eq!(merged.iter().map(|l| l.text.as_str()).collect::<Vec<_>>(), ["Fine. I'm scared.", "Me too.", "Go."]);
+        assert_eq!(merged[0].end, 2.4);
+    }
+
+    #[test]
+    fn endless_sentences_are_split() {
+        let words: Vec<Word> = (0..60).map(|i| w(i as f64 * 0.5, i as f64 * 0.5 + 0.45, "word")).collect();
+        let lines = build_lines(&words);
+        assert!(lines.len() >= 3);
+        assert!(lines.iter().all(|l| l.seconds() <= MAX_LINE));
+        assert_eq!(lines.iter().map(|l| l.text.split(' ').count()).sum::<usize>(), 60);
+    }
+
+    #[test]
+    fn picks_the_translation_that_fits_the_time() {
+        let options: Vec<String> = [
+            "Davvero non so di che cosa tu stia parlando in questo preciso momento.",
+            "Non so proprio di cosa stai parlando.",
+            "Boh.",
+        ]
+        .iter()
+        .map(|s| s.to_string())
+        .collect();
+        assert_eq!(best_option(&options, 2.4, 0.0, 6.0), Some(1));
+        assert_eq!(best_option(&options, 4.8, 0.3, 6.0), Some(0));
+        assert_eq!(best_option(&[], 2.0, 0.0, 6.0), None);
+    }
+
+    #[test]
+    fn tempo_stays_natural() {
+        assert_eq!(tempo_for(2.0, 2.0, 0.0), 1.0);
+        assert_eq!(tempo_for(2.3, 2.0, 0.5), 1.0);
+        assert!((tempo_for(2.2, 2.0, 0.0) - 1.1).abs() < 1e-9);
+        assert_eq!(tempo_for(9.0, 2.0, 0.0), MAX_TEMPO);
+        assert_eq!(tempo_for(0.5, 2.0, 0.0), MIN_TEMPO);
+        assert!(needs_shorter(3.0, 2.0, 0.2));
+        assert!(!needs_shorter(2.3, 2.0, 0.2));
+    }
+
+    #[test]
+    fn room_stops_before_the_next_line() {
+        let line = |start, end| Line { start, end, ..Default::default() };
+        let lines = [line(0.0, 2.0), line(2.4, 4.0), line(9.0, 10.0)];
+        assert!((room_after(&lines, 0, 20.0) - 0.32).abs() < 1e-9);
+        assert_eq!(room_after(&lines, 1, 20.0), MAX_OVERRUN);
+        assert_eq!(room_after(&lines, 2, 10.0), 0.0);
+    }
+
+    #[test]
+    fn model_replies_become_clean_options() {
+        let reply = "Here are the versions:\n1. \"Non so di cosa parli.\"\n2) **Non ho idea** (informale)\n- Non so di cosa parli!\n3. What are you talking about, man?";
+        assert_eq!(
+            parse_options(reply, "What are you talking about, man?", 5),
+            ["Non so di cosa parli.", "Non ho idea"]
+        );
+        assert_eq!(clean_option("3.5 milioni di euro"), "3.5 milioni di euro");
+        assert_eq!(clean_option("20. Quanti?"), "Quanti?");
+        assert_eq!(parse_options("Ok.", "Ok.", 1), ["Ok."]);
+        assert_eq!(parse_options("1 Sei un cretino.\n2 Che cretino.\n30 persone?", "You're a jerk.", 3), ["Sei un cretino.", "Che cretino.", "30 persone?"]);
+        assert_eq!(parse_options("La memoria.\nLa memoria.\n3 Il ricordo.", "Memory.", 3), ["La memoria.", "Il ricordo."]);
+    }
+
+    #[test]
+    fn similarity_ignores_case_and_punctuation() {
+        assert_eq!(similarity("Ciao, a tutti!", "ciao a tutti"), 1.0);
+        assert!(similarity("Dobbiamo seguire le passioni", "Dobbiamo eseguire le passioni") > 0.9);
+        assert!(similarity("Dobbiamo seguire le passioni", "bla") < 0.3);
+    }
+
+    #[test]
+    fn hears_which_language_is_spoken() {
+        assert_eq!(detect_language("You're a jerk, Tom. Look, Celia, we have to follow our passions."), Some("en"));
+        assert_eq!(detect_language("Ascolta, dobbiamo seguire le nostre passioni perché non è un gioco, è la vita che hai scelto."), Some("it"));
+        assert_eq!(detect_language("Não sei o que você quer, mas isso é muito difícil para mim."), Some("pt"));
+        assert_eq!(detect_language("No sé qué quieres, pero esto es muy difícil para mí y los demás."), Some("es"));
+        assert_eq!(detect_language("Я не знаю, что это такое."), Some("ru"));
+        assert_eq!(detect_language("Celia!"), None);
+    }
+
+    #[test]
+    fn subtitles_and_names() {
+        assert_eq!(srt(&[(1.5, 3661.25, "Ciao"), (4.0, 5.0, " ")]), "1\n00:00:01,500 --> 01:01:01,250\nCiao\n\n");
+        assert_eq!(safe_file_name("A/B: \"C\"?  "), "A B C");
+        assert_eq!(safe_file_name("..."), "Video");
+    }
+}
