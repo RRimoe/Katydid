@@ -3,6 +3,7 @@ const WIDE: &str = "ja ko zh yue th vi id ms hi tl ar fa tr mk";
 const TIMED: &str = "ja ko zh yue";
 const CLONED_WITH_TEXT: &str = "zh en ja ko de fr ru pt es it";
 const CRIES: &str = "うわ うわあ わあ うお うおお きゃ きゃあ ぎゃ ぎゃあ ぐあ ぐああ ぐわ はあ ふう ひい ひえ へえ あはは うふふ えへへ 啊呀 哎呀 으아 으악 꺄악 하아 아악";
+const SOUNDS: &str = "ah aha ahah oh oho ooh uh uhuh huh eh ehm hm hmh mhm mm mh argh arg agh ugh urgh grr brr sh psh psst pst pf pff pft tsk ow aw oof whoa ах ох эх ух хм мм";
 const ALONE: &str = "あうおはひふわん아으하악꺄흐흑啊呃哈嘿呜嗯";
 
 fn lists(list: &str, code: &str) -> bool {
@@ -68,7 +69,34 @@ pub fn from_script(text: &str) -> Option<&'static str> {
     }
 }
 
+fn sound(token: &str) -> bool {
+    let mut letters: Vec<char> = token.chars().collect();
+    let long = letters.len() > 1;
+    letters.dedup();
+    let short: String = letters.iter().collect();
+    let listed = SOUNDS.split(' ').any(|s| {
+        let mut plain: Vec<char> = s.chars().collect();
+        plain.dedup();
+        plain.iter().collect::<String>() == short
+    });
+    let breath = |c: char| "hх".contains(c);
+    let vowels: Vec<char> = letters.iter().copied().filter(|c| !breath(*c)).collect();
+    let same = vowels.windows(2).all(|w| w[0] == w[1]) && vowels.first().is_some_and(|v| "aeiouаеио".contains(*v));
+    let laugh = same && letters.iter().filter(|c| breath(**c)).count() >= 2;
+    long && (listed || laugh)
+}
+
+fn only_sounds(text: &str) -> bool {
+    let lower = text.to_lowercase();
+    let tokens: Vec<&str> = lower.split(|c: char| !c.is_alphanumeric()).filter(|t| !t.is_empty()).collect();
+    let laugh = tokens.len() > 1 && tokens.iter().all(|t| matches!(*t, "ha" | "he" | "ха" | "хе"));
+    !tokens.is_empty() && (laugh || tokens.into_iter().all(sound))
+}
+
 pub fn wordless(text: &str) -> bool {
+    if only_sounds(text) {
+        return true;
+    }
     let sounds: String = text
         .chars()
         .map(|c| if ('ァ'..='ヶ').contains(&c) { char::from_u32(c as u32 - 0x60).unwrap_or(c) } else { c })
@@ -124,6 +152,16 @@ mod tests {
             assert!(wordless(cry), "{cry}");
         }
         for word in ["はい", "いいえ", "うん。", "ええ", "おい！", "いい", "くそ！", "好", "네", "Go!"] {
+            assert!(!wordless(word), "{word}");
+        }
+    }
+
+    #[test]
+    fn european_cries_are_not_words() {
+        for cry in ["Ah!", "Ohhh...", "Aaah! Aah!", "Hmm.", "Mm-hmm.", "Ha ha ha!", "Hahaha", "Hehehe.", "Ugh.", "Shh!", "Uh-huh.", "Whoa!", "Ха-ха-ха!", "Ох."] {
+            assert!(wordless(cry), "{cry}");
+        }
+        for word in ["Oh no!", "Hey!", "No.", "A", "He.", "I", "Mr.", "Um.", "TV", "Hi!", "Ho!", "Hi, hi!", "Ja.", "Ach so.", "Ha!", "Ah, bene.", "Go!", "3", "Ihr", "Ai"] {
             assert!(!wordless(word), "{word}");
         }
     }
