@@ -1069,7 +1069,7 @@ fn runtime_dir_matches_version(dir: &Path, version: &str) -> bool {
         .any(|part| part.trim_start_matches('v') == bare)
 }
 
-fn runtime_library_near(binary: &Path, filename: &str) -> Option<PathBuf> {
+pub(crate) fn runtime_library_near(binary: &Path, filename: &str) -> Option<PathBuf> {
     let root = binary.parent()?.parent()?;
     ["lib", "bin"]
         .iter()
@@ -1077,7 +1077,7 @@ fn runtime_library_near(binary: &Path, filename: &str) -> Option<PathBuf> {
         .find(|p| p.is_file())
 }
 
-fn find_file_recursive(dir: &Path, filename: &str) -> Option<PathBuf> {
+pub(crate) fn find_file_recursive(dir: &Path, filename: &str) -> Option<PathBuf> {
     if !dir.exists() {
         return None;
     }
@@ -1416,7 +1416,7 @@ pub fn resample_f32_to_pcm24k(mono: &[f32], sample_rate: u32) -> Vec<u8> {
     pcm
 }
 
-fn find_file_matching(dir: &Path, prefix: &str, suffix: &str) -> Option<PathBuf> {
+pub(crate) fn find_file_matching(dir: &Path, prefix: &str, suffix: &str) -> Option<PathBuf> {
     if !dir.exists() {
         return None;
     }

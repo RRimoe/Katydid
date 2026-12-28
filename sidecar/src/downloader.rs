@@ -20,6 +20,8 @@ pub struct DownloadProgress {
     pub percent: f64,
     pub speed_bps: u64,
     pub error: Option<String>,
+    #[serde(skip)]
+    pub cancelled: bool,
 }
 
 impl Default for DownloadProgress {
@@ -35,6 +37,7 @@ impl Default for DownloadProgress {
             percent: 0.0,
             speed_bps: 0,
             error: None,
+            cancelled: false,
         }
     }
 }
@@ -158,6 +161,9 @@ pub fn download_file(
         if last_tick.elapsed() >= Duration::from_millis(200) {
             let secs = started.elapsed().as_secs_f64().max(0.05);
             let mut p = progress.lock().unwrap();
+            if p.cancelled {
+                return Err(format!("download {label} stopped"));
+            }
             p.bytes_done = done;
             p.bytes_total = total.max(done);
             p.percent = if p.bytes_total > 0 {

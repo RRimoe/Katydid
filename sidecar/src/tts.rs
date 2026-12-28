@@ -321,7 +321,7 @@ enum GenerateError {
 }
 
 #[derive(Debug, PartialEq)]
-enum Message {
+pub(crate) enum Message {
     Ready(u32),
     Audio(u32, Vec<f32>),
     Error(String),
@@ -399,7 +399,7 @@ fn encode_request(text: &str, sid: u32, speed: f32, lang: Option<&str>) -> Strin
     line
 }
 
-fn read_message<R: BufRead>(reader: &mut R) -> Option<Message> {
+pub(crate) fn read_message<R: BufRead>(reader: &mut R) -> Option<Message> {
     let mut line = String::new();
     loop {
         line.clear();
@@ -435,7 +435,7 @@ fn read_message<R: BufRead>(reader: &mut R) -> Option<Message> {
     }
 }
 
-fn write_audio<W: Write>(out: &mut W, rate: u32, samples: &[f32]) -> io::Result<()> {
+pub(crate) fn write_audio<W: Write>(out: &mut W, rate: u32, samples: &[f32]) -> io::Result<()> {
     let mut buf = Vec::with_capacity(samples.len() * 4 + 32);
     buf.extend_from_slice(format!("KTTS ok {rate} {}\n", samples.len()).as_bytes());
     for s in samples {
@@ -445,7 +445,7 @@ fn write_audio<W: Write>(out: &mut W, rate: u32, samples: &[f32]) -> io::Result<
     out.flush()
 }
 
-fn write_error<W: Write>(out: &mut W, msg: &str) -> io::Result<()> {
+pub(crate) fn write_error<W: Write>(out: &mut W, msg: &str) -> io::Result<()> {
     let flat = msg.replace(['\r', '\n'], " ");
     out.write_all(format!("KTTS err {flat}\n").as_bytes())?;
     out.flush()
@@ -563,6 +563,8 @@ pub(crate) mod native {
     use super::{version_supported, WorkerConfig};
     use std::ffi::{c_char, c_void, CStr, CString};
 
+    const POCKET_FRAMES_PER_SECOND: f64 = 12.5;
+
     #[repr(C)]
     struct VitsConfig {
         model: *const c_char,
@@ -600,6 +602,41 @@ pub(crate) mod native {
     }
 
     #[repr(C)]
+    struct KittenConfig {
+        model: *const c_char,
+        voices: *const c_char,
+        tokens: *const c_char,
+        data_dir: *const c_char,
+        length_scale: f32,
+    }
+
+    #[repr(C)]
+    struct ZipvoiceConfig {
+        tokens: *const c_char,
+        encoder: *const c_char,
+        decoder: *const c_char,
+        vocoder: *const c_char,
+        data_dir: *const c_char,
+        lexicon: *const c_char,
+        feat_scale: f32,
+        t_shift: f32,
+        target_rms: f32,
+        guidance_scale: f32,
+    }
+
+    #[repr(C)]
+    struct PocketConfig {
+        lm_flow: *const c_char,
+        lm_main: *const c_char,
+        encoder: *const c_char,
+        decoder: *const c_char,
+        text_conditioner: *const c_char,
+        vocab_json: *const c_char,
+        token_scores_json: *const c_char,
+        voice_embedding_cache_capacity: i32,
+    }
+
+    #[repr(C)]
     struct TtsConfig {
         vits: VitsConfig,
         num_threads: i32,
@@ -607,6 +644,9 @@ pub(crate) mod native {
         provider: *const c_char,
         matcha: MatchaConfig,
         kokoro: KokoroConfig,
+        kitten: KittenConfig,
+        zipvoice: ZipvoiceConfig,
+        pocket: PocketConfig,
         zeroed_tail: [u64; 512],
     }
 
@@ -654,7 +694,49 @@ pub(crate) mod native {
 
     impl Tts {
         pub fn load(cfg: &WorkerConfig) -> Result<Self, String> {
-            let lib = sys::open_with_deps(&cfg.library)?;
+            if cfg.lexicon.as_deref().unwrap_or("").is_empty() {
+                return Err("lexicon Kokoro mancante".into());
+            }
+            let model = cstr(&cfg.model)?;
+            let voices = cstr(&cfg.voices)?;
+            let tokens = cstr(&cfg.tokens)?;
+            let data_dir = cstr(&cfg.data_dir)?;
+            let dict_dir = cfg.dict_dir.as_deref().map(cstr).transpose()?;
+            let lexicon = cfg.lexicon.as_deref().map(cstr).transpose()?;
+            Self::open(&cfg.library, cfg.threads, |c| {
+                c.kokoro.model = model.as_ptr();
+                c.kokoro.voices = voices.as_ptr();
+                c.kokoro.tokens = tokens.as_ptr();
+                c.kokoro.data_dir = data_dir.as_ptr();
+                c.kokoro.length_scale = 1.0;
+                c.kokoro.dict_dir = dict_dir.as_ref().map_or(std::ptr::null(), |s| s.as_ptr());
+                c.kokoro.lexicon = lexicon.as_ref().map_or(std::ptr::null(), |s| s.as_ptr());
+            })
+        }
+
+        pub fn load_pocket(library: &std::path::Path, dir: &std::path::Path, threads: i32) -> Result<Self, String> {
+            let file = |name: &str| cstr(&dir.join(name).to_string_lossy());
+            let lm_flow = file("lm_flow.int8.onnx")?;
+            let lm_main = file("lm_main.int8.onnx")?;
+            let encoder = file("encoder.onnx")?;
+            let decoder = file("decoder.int8.onnx")?;
+            let text_conditioner = file("text_conditioner.onnx")?;
+            let vocab = file("vocab.json")?;
+            let scores = file("token_scores.json")?;
+            Self::open(library, threads, |c| {
+                c.pocket.lm_flow = lm_flow.as_ptr();
+                c.pocket.lm_main = lm_main.as_ptr();
+                c.pocket.encoder = encoder.as_ptr();
+                c.pocket.decoder = decoder.as_ptr();
+                c.pocket.text_conditioner = text_conditioner.as_ptr();
+                c.pocket.vocab_json = vocab.as_ptr();
+                c.pocket.token_scores_json = scores.as_ptr();
+                c.pocket.voice_embedding_cache_capacity = 50;
+            })
+        }
+
+        fn open(library: &std::path::Path, threads: i32, fill: impl FnOnce(&mut TtsConfig)) -> Result<Self, String> {
+            let lib = sys::open_with_deps(library)?;
             unsafe {
                 let version: VersionFn = std::mem::transmute(sys::symbol(lib, "SherpaOnnxGetVersionStr")?);
                 let create: CreateFn = std::mem::transmute(sys::symbol(lib, "SherpaOnnxCreateOfflineTts")?);
@@ -670,28 +752,11 @@ pub(crate) mod native {
                 if !version_supported(&v) {
                     return Err(format!("sherpa-onnx C API {v} non supportata"));
                 }
-                if cfg.lexicon.as_deref().unwrap_or("").is_empty() {
-                    return Err("lexicon Kokoro mancante".into());
-                }
-
-                let model = cstr(&cfg.model)?;
-                let voices = cstr(&cfg.voices)?;
-                let tokens = cstr(&cfg.tokens)?;
-                let data_dir = cstr(&cfg.data_dir)?;
-                let dict_dir = cfg.dict_dir.as_deref().map(cstr).transpose()?;
-                let lexicon = cfg.lexicon.as_deref().map(cstr).transpose()?;
                 let provider = cstr("cpu")?;
-
                 let mut c: TtsConfig = std::mem::zeroed();
-                c.num_threads = cfg.threads.max(1);
+                c.num_threads = threads.max(1);
                 c.provider = provider.as_ptr();
-                c.kokoro.model = model.as_ptr();
-                c.kokoro.voices = voices.as_ptr();
-                c.kokoro.tokens = tokens.as_ptr();
-                c.kokoro.data_dir = data_dir.as_ptr();
-                c.kokoro.length_scale = 1.0;
-                c.kokoro.dict_dir = dict_dir.as_ref().map_or(std::ptr::null(), |s| s.as_ptr());
-                c.kokoro.lexicon = lexicon.as_ref().map_or(std::ptr::null(), |s| s.as_ptr());
+                fill(&mut c);
 
                 let handle = create(&c);
                 if handle.is_null() {
@@ -723,20 +788,130 @@ pub(crate) mod native {
                 g.speed = if speed > 0.0 { speed } else { 1.0 };
                 g.sid = sid;
                 g.extra = extra.as_ref().map_or(std::ptr::null(), |s| s.as_ptr());
-                let audio = (self.generate)(self.handle, text_c.as_ptr(), &g, std::ptr::null(), std::ptr::null_mut());
-                if audio.is_null() {
-                    return Err("sintesi Kokoro fallita".into());
-                }
-                let a = &*audio;
-                let result = if a.samples.is_null() || a.n <= 0 {
-                    Err("sintesi Kokoro vuota".to_string())
-                } else {
-                    let samples = std::slice::from_raw_parts(a.samples, a.n as usize).to_vec();
-                    Ok((a.sample_rate.max(1) as u32, samples))
-                };
-                (self.destroy_audio)(audio);
-                result
+                self.run(&text_c, &g)
             }
+        }
+
+        pub fn generate_like(&self, text: &str, voice: &[f32], voice_rate: u32, seed: i32, tail: f64, longest: f64) -> Result<(u32, Vec<f32>), String> {
+            let text_c = cstr(text)?;
+            let frames = (longest * POCKET_FRAMES_PER_SECOND).ceil() as i32;
+            let extra = cstr(&serde_json::json!({ "seed": seed, "max_frames": frames, "frames_after_eos": (tail * POCKET_FRAMES_PER_SECOND).ceil() as i32, "max_reference_audio_len": 12.0 }).to_string())?;
+            unsafe {
+                let mut g: GenerationConfig = std::mem::zeroed();
+                g.silence_scale = 1.0;
+                g.speed = 1.0;
+                g.num_steps = 5;
+                g.reference_audio = voice.as_ptr();
+                g.reference_audio_len = voice.len() as i32;
+                g.reference_sample_rate = voice_rate as i32;
+                g.extra = extra.as_ptr();
+                self.run(&text_c, &g)
+            }
+        }
+
+        unsafe fn run(&self, text_c: &CStr, g: &GenerationConfig) -> Result<(u32, Vec<f32>), String> {
+            let audio = (self.generate)(self.handle, text_c.as_ptr(), g, std::ptr::null(), std::ptr::null_mut());
+            if audio.is_null() {
+                return Err("sintesi vocale fallita".into());
+            }
+            let a = &*audio;
+            let result = if a.samples.is_null() || a.n <= 0 {
+                Err("sintesi vocale vuota".to_string())
+            } else {
+                let samples = std::slice::from_raw_parts(a.samples, a.n as usize).to_vec();
+                Ok((a.sample_rate.max(1) as u32, samples))
+            };
+            (self.destroy_audio)(audio);
+            result
+        }
+    }
+
+    #[repr(C)]
+    struct SpeakerConfig {
+        model: *const c_char,
+        num_threads: i32,
+        debug: i32,
+        provider: *const c_char,
+    }
+
+    type SpeakerCreateFn = unsafe extern "C" fn(*const SpeakerConfig) -> *const c_void;
+    type PairFn = unsafe extern "C" fn(*const c_void, *const c_void) -> *const f32;
+    type StreamFn = unsafe extern "C" fn(*const c_void) -> *const c_void;
+    type ReadyFn = unsafe extern "C" fn(*const c_void, *const c_void) -> i32;
+    type AcceptFn = unsafe extern "C" fn(*const c_void, i32, *const f32, i32);
+    type FreeVectorFn = unsafe extern "C" fn(*const f32);
+
+    pub struct SpeakerEmbedder {
+        handle: *const c_void,
+        dim: usize,
+        stream: StreamFn,
+        accept: AcceptFn,
+        end: DestroyFn,
+        ready: ReadyFn,
+        compute: PairFn,
+        free_vector: FreeVectorFn,
+        free_stream: DestroyFn,
+        destroy: DestroyFn,
+    }
+
+    impl SpeakerEmbedder {
+        pub fn load(library: &std::path::Path, model: &std::path::Path, threads: i32) -> Result<Self, String> {
+            let lib = sys::open_with_deps(library)?;
+            let model = cstr(&model.to_string_lossy())?;
+            let provider = cstr("cpu")?;
+            unsafe {
+                let version: VersionFn = std::mem::transmute(sys::symbol(lib, "SherpaOnnxGetVersionStr")?);
+                let v = CStr::from_ptr(version()).to_string_lossy().into_owned();
+                if !version_supported(&v) {
+                    return Err(format!("sherpa-onnx C API {v} non supportata"));
+                }
+                let create: SpeakerCreateFn = std::mem::transmute(sys::symbol(lib, "SherpaOnnxCreateSpeakerEmbeddingExtractor")?);
+                let dim: SampleRateFn = std::mem::transmute(sys::symbol(lib, "SherpaOnnxSpeakerEmbeddingExtractorDim")?);
+                let config = SpeakerConfig { model: model.as_ptr(), num_threads: threads.max(1), debug: 0, provider: provider.as_ptr() };
+                let handle = create(&config);
+                if handle.is_null() {
+                    return Err("speaker model not loaded".into());
+                }
+                Ok(Self {
+                    handle,
+                    dim: dim(handle).max(0) as usize,
+                    stream: std::mem::transmute(sys::symbol(lib, "SherpaOnnxSpeakerEmbeddingExtractorCreateStream")?),
+                    accept: std::mem::transmute(sys::symbol(lib, "SherpaOnnxOnlineStreamAcceptWaveform")?),
+                    end: std::mem::transmute(sys::symbol(lib, "SherpaOnnxOnlineStreamInputFinished")?),
+                    ready: std::mem::transmute(sys::symbol(lib, "SherpaOnnxSpeakerEmbeddingExtractorIsReady")?),
+                    compute: std::mem::transmute(sys::symbol(lib, "SherpaOnnxSpeakerEmbeddingExtractorComputeEmbedding")?),
+                    free_vector: std::mem::transmute(sys::symbol(lib, "SherpaOnnxSpeakerEmbeddingExtractorDestroyEmbedding")?),
+                    free_stream: std::mem::transmute(sys::symbol(lib, "SherpaOnnxDestroyOnlineStream")?),
+                    destroy: std::mem::transmute(sys::symbol(lib, "SherpaOnnxDestroySpeakerEmbeddingExtractor")?),
+                })
+            }
+        }
+
+        pub fn embed(&self, samples: &[f32], rate: u32) -> Option<Vec<f32>> {
+            unsafe {
+                let stream = (self.stream)(self.handle);
+                if stream.is_null() {
+                    return None;
+                }
+                (self.accept)(stream, rate as i32, samples.as_ptr(), samples.len() as i32);
+                (self.end)(stream);
+                let mut out = None;
+                if (self.ready)(self.handle, stream) != 0 {
+                    let v = (self.compute)(self.handle, stream);
+                    if !v.is_null() {
+                        out = Some(std::slice::from_raw_parts(v, self.dim).to_vec());
+                        (self.free_vector)(v);
+                    }
+                }
+                (self.free_stream)(stream);
+                out
+            }
+        }
+    }
+
+    impl Drop for SpeakerEmbedder {
+        fn drop(&mut self) {
+            unsafe { (self.destroy)(self.handle) }
         }
     }
 

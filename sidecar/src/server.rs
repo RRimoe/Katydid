@@ -27,6 +27,7 @@ pub struct AppState {
     pub token: String,
     pub stt_queue: SttQueue,
     pub chats: AtomicUsize,
+    pub dub: crate::dub::DubManager,
 }
 
 impl AppState {
@@ -39,6 +40,7 @@ impl AppState {
             manifest,
             manifest_source: source.to_string(),
             workers: Mutex::new(WorkerManager::new(data_dir.clone())),
+            dub: crate::dub::DubManager::new(&data_dir),
             data_dir,
             selected_profile: Mutex::new(default_profile),
             download: Arc::new(Mutex::new(DownloadProgress::default())),
@@ -335,7 +337,13 @@ pub fn handle_request(mut req: Request, state: Arc<AppState>) {
             let released = state.workers.lock().unwrap().unload();
             (200, json!({ "ok": true, "released": released }))
         }
+        (Method::Get, "/v1/katydid/dub") => (200, state.dub.list(&state)),
+        (Method::Post, path) if path == "/v1/katydid/dub" || path.starts_with("/v1/katydid/dub/") => {
+            let body = read_json(&mut req);
+            crate::dub::handle(&state, path.trim_start_matches("/v1/katydid/dub"), &body)
+        }
         (Method::Post, "/v1/katydid/shutdown") => {
+            state.dub.stop_all();
             state.workers.lock().unwrap().unload();
             state.shutdown.store(true, Ordering::Relaxed);
             (200, json!({ "ok": true }))
@@ -544,7 +552,7 @@ fn transcribe(
     }
 }
 
-fn start_profile_download(state: Arc<AppState>, profile_id: String) -> (u16, Value) {
+pub fn start_profile_download(state: Arc<AppState>, profile_id: String) -> (u16, Value) {
     let resolved = if profile_id == "auto" {
         state.hardware_now().recommended_profile
     } else {

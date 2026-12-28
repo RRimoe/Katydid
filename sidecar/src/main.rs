@@ -1,4 +1,5 @@
 mod downloader;
+mod dub;
 mod hardware;
 mod manifest;
 mod net;
@@ -54,6 +55,12 @@ fn main() {
     }
     if args.get(1).map(String::as_str) == Some(stt::WORKER_ARG) {
         std::process::exit(stt::run_worker(&args[2..]));
+    }
+    if args.get(1).map(String::as_str) == Some(dub::voice::WORKER_ARG) {
+        std::process::exit(dub::voice::run_worker(&args[2..]));
+    }
+    if args.get(1).map(String::as_str) == Some(dub::speakers::WORKER_ARG) {
+        std::process::exit(dub::speakers::run_worker(&args[2..]));
     }
     let mut port: Option<u16> = env::var("KATYDID_SIDECAR_PORT").ok().and_then(|v| v.parse().ok());
     let mut data_dir = default_data_dir();
