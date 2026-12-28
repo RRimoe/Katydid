@@ -1,4 +1,5 @@
 pub mod audio;
+mod awake;
 mod pipeline;
 pub mod plan;
 mod run;
@@ -17,6 +18,9 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, MutexGuard};
 use std::thread;
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
+
+const RETRIES: u32 = 3;
+const RETRY_PAUSE: Duration = Duration::from_secs(20);
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
@@ -120,6 +124,8 @@ pub struct Project {
     #[serde(default)]
     pub heard: bool,
     #[serde(default)]
+    pub worked: f64,
+    #[serde(default)]
     pub speakers: Vec<Speaker>,
     #[serde(default)]
     pub lines: Vec<Line>,
@@ -128,6 +134,11 @@ pub struct Project {
 }
 
 impl Project {
+    fn progress(&self) -> (u64, bool, usize, usize) {
+        let translated = self.lines.iter().filter(|l| !l.options.is_empty()).count();
+        (self.separated, self.heard, translated, self.lines.iter().map(|l| l.tried).sum())
+    }
+
     fn summary(&self) -> Value {
         json!({
             "id": self.id,
@@ -158,6 +169,10 @@ pub struct Failure {
 impl Failure {
     pub fn new(code: &'static str, detail: impl Into<String>) -> Self {
         Self { code, detail: detail.into() }
+    }
+
+    fn may_pass(&self) -> bool {
+        matches!(self.code, "internal" | "models_missing" | "download_failed" | "separation_failed" | "translation_failed" | "voice_failed" | "mix_failed")
     }
 }
 
@@ -306,6 +321,7 @@ impl DubManager {
             language: String::new(),
             context: String::new(),
             heard: false,
+            worked: 0.0,
             speakers: Vec::new(),
             lines: Vec::new(),
             output: None,
@@ -382,6 +398,17 @@ impl DubManager {
         Some(p.clone())
     }
 
+    fn current(&self, id: &str) -> Option<Project> {
+        lock(&self.projects).iter().find(|p| p.id == id).cloned()
+    }
+
+    fn rest(&self, id: &str, time: Duration) {
+        let until = Instant::now() + time;
+        while Instant::now() < until && !self.stopped(id) {
+            thread::sleep(Duration::from_millis(200));
+        }
+    }
+
     fn finish(&self, id: &str, result: Result<(), Failure>) {
         let stopped = self.stopped(id);
         if let Some(p) = lock(&self.projects).iter_mut().find(|p| p.id == id) {
@@ -411,14 +438,40 @@ pub fn is_link(source: &str) -> bool {
     (lower.starts_with("https://") || lower.starts_with("http://")) && !source.contains(char::is_whitespace)
 }
 
+fn persist(dub: &DubManager, project: Project, pause: Duration, run: impl Fn(Project) -> Result<(), Failure>) -> Result<(), Failure> {
+    let id = project.id.clone();
+    let mut now = project;
+    let mut left = RETRIES;
+    loop {
+        let before = now.progress();
+        let Err(f) = run(now) else { return Ok(()) };
+        let again = dub.current(&id).filter(|_| f.may_pass() && !dub.stopped(&id));
+        let Some(p) = again else { return Err(f) };
+        left = if p.progress() > before { RETRIES } else { left };
+        if left == 0 {
+            return Err(f);
+        }
+        left -= 1;
+        eprintln!("katydid-sidecar: dub {id} tries again ({}): {}", f.code, f.detail);
+        dub.rest(&id, pause);
+        if dub.stopped(&id) {
+            return Err(f);
+        }
+        now = p;
+    }
+}
+
 pub fn work(state: Arc<AppState>) {
     thread::spawn(move || {
         while let Some(project) = state.dub.next() {
             let id = project.id.clone();
-            let st = Arc::clone(&state);
-            let result = thread::spawn(move || pipeline::Pipeline::new(st, project).run())
-                .join()
-                .unwrap_or_else(|_| Err(Failure::new("internal", "the dubbing thread crashed")));
+            let _awake = awake::Awake::hold();
+            let result = persist(&state.dub, project, RETRY_PAUSE, |p| {
+                let st = Arc::clone(&state);
+                thread::spawn(move || pipeline::Pipeline::new(st, p).run())
+                    .join()
+                    .unwrap_or_else(|_| Err(Failure::new("internal", "the dubbing thread crashed")))
+            });
             state.dub.finish(&id, result);
         }
     });
@@ -478,6 +531,29 @@ mod tests {
         let mut relative = request("https://example.com/v");
         relative["output_dir"] = json!("Videos");
         assert_eq!(m.create(&relative, "light".into()).unwrap_err(), "bad_output_dir");
+    }
+
+    #[test]
+    fn a_passing_problem_is_tried_again() {
+        let dir = data_dir("retry");
+        let m = DubManager::new(&dir);
+        m.create(&request("https://example.com/a"), "light".into()).unwrap();
+        let p = m.next().unwrap();
+        let runs = std::cell::Cell::new(0);
+        let go = |ok_at: u32, code: &'static str| {
+            runs.set(0);
+            let r = persist(&m, p.clone(), Duration::ZERO, |_| {
+                runs.set(runs.get() + 1);
+                if runs.get() == ok_at { Ok(()) } else { Err(Failure::new(code, "x")) }
+            });
+            (r.is_ok(), runs.get())
+        };
+        assert_eq!(go(3, "voice_failed"), (true, 3));
+        assert_eq!(go(0, "voice_failed"), (false, 4));
+        assert_eq!(go(0, "no_speech"), (false, 1));
+        assert!(m.pause(&p.id));
+        assert_eq!(go(0, "voice_failed"), (false, 1));
+        fs::remove_dir_all(&dir).unwrap();
     }
 
     #[test]

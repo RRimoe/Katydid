@@ -97,7 +97,7 @@ Open **Dub a video** from the tray panel on Windows, the menu bar panel or the F
 4. Qwen3-TTS clones each person's voice from the video and speaks the line. Katydid keeps the take that is clear, sounds most like the original person, and lands on time; a line that runs too long or too short is rewritten.
 5. Each phrase starts where the original phrase starts, and the new voices are mixed with the original music into a `Katydid` folder in your videos.
 
-**Fast** writes one translation and one take per line, **Balanced** compares several translations and up to three takes, **Cinema** makes up to six takes and uses a cleaner voice separation. Without a graphics card the voices are slow: count about five seconds for every second of speech, for each take. Everything can be paused, picks up where it left off, and waits while a meeting is on. Only dub videos you have the right to use; the file's metadata says the dubbing was made with AI.
+**Fast** writes one translation and one take per line, **Balanced** compares several translations and up to three takes, **Cinema** makes up to six takes and uses a cleaner voice separation. Without a graphics card the voices are slow: count about five seconds for every second of speech, for each take. A film is meant to run overnight: Katydid keeps the computer awake while it dubs, tries again by itself after a hiccup, and stops making extra takes after eight hours of work. Keep the laptop plugged in and open, and leave about 5 GB of free space for a two-hour film. Everything can be paused, picks up where it left off, and waits while a meeting is on. Only dub videos you have the right to use; the file's metadata says the dubbing was made with AI.
 
 | Component | Use | License |
 |---|---|---|

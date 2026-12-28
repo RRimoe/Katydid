@@ -3,7 +3,7 @@ use super::plan::{self, Line, Take};
 use super::run::{self, Finished};
 use super::timing::{self, Sound};
 use super::voice::{Sample, VoiceServer};
-use super::{speakers, tools, Failure, Project, Speaker};
+use super::{awake, speakers, tools, Failure, Project, Speaker};
 use crate::downloader::{self, DownloadProgress};
 use crate::hardware::HardwareInfo;
 use crate::manifest::ModelSpec;
@@ -17,7 +17,7 @@ use std::process::Command;
 use std::sync::atomic::Ordering;
 use std::sync::{Arc, Mutex};
 use std::thread;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 const LISTENER: &str = "parakeet-tdt-0.6b-v3";
 const RATE: u32 = 44_100;
@@ -38,6 +38,8 @@ const LEVEL_STEP: f64 = 0.02;
 const OLD_VOICES: &str = "models/dub/pocket";
 const CONTEXT_CHARS: usize = 6000;
 const GATE_PAD: f64 = 0.1;
+const NIGHT: f64 = 8.0 * 3600.0;
+const SPARE_BYTES: u64 = 500_000_000;
 
 type Step<T> = Result<T, Failure>;
 
@@ -46,13 +48,16 @@ pub struct Pipeline {
     p: Project,
     dir: PathBuf,
     hw: HardwareInfo,
+    begun: Instant,
+    before: f64,
 }
 
 impl Pipeline {
     pub fn new(state: Arc<AppState>, p: Project) -> Self {
         let dir = state.dub.dir(&p.id);
         let hw = state.hardware_now();
-        Self { state, p, dir, hw }
+        let before = p.worked;
+        Self { state, p, dir, hw, begun: Instant::now(), before }
     }
 
     pub fn run(mut self) -> Step<()> {
@@ -83,7 +88,12 @@ impl Pipeline {
         self.state.dub.show(&self.p.id, stage, percent);
     }
 
-    fn save(&self) -> Step<()> {
+    fn worked(&self) -> f64 {
+        self.before + self.begun.elapsed().as_secs_f64()
+    }
+
+    fn save(&mut self) -> Step<()> {
+        self.p.worked = self.worked();
         self.state.dub.store(&self.p).map_err(Failure::from)
     }
 
@@ -205,8 +215,16 @@ impl Pipeline {
             .arg(&audio);
         let r = self.exec(cmd, |_| {})?;
         if !r.ok {
-            let code = if r.errors.contains("matches no streams") { "no_audio" } else { "bad_media" };
+            let code = match &r.errors {
+                e if e.contains("matches no streams") => "no_audio",
+                e if e.contains("No space left") => "output_failed",
+                _ => "bad_media",
+            };
             return Err(Failure::new(code, r.errors));
+        }
+        let wanted = fs::metadata(&audio).map_or(0, |m| m.len()) * 3 + SPARE_BYTES;
+        if let Some(free) = awake::free_bytes(&self.dir).filter(|&f| f < wanted) {
+            return Err(Failure::new("output_failed", format!("{free} bytes free, {wanted} needed")));
         }
         Ok(())
     }
@@ -700,12 +718,19 @@ impl Pipeline {
         let takes = self.p.quality.takes();
         let rounds = takes + EXTRA_TAKES;
         for take in 0..rounds {
-            let todo: Vec<usize> = (0..self.p.lines.len())
+            let mut todo: Vec<usize> = (0..self.p.lines.len())
                 .filter(|&i| {
                     let l = &self.p.lines[i];
                     l.translated && l.tried <= take && !(take > 0 && self.good(i, total, take < takes))
                 })
                 .collect();
+            if take > 0 {
+                let score = |i: usize| self.p.lines[i].best().map_or(f64::NEG_INFINITY, Take::score);
+                todo.sort_by(|&a, &b| score(a).total_cmp(&score(b)));
+                if self.worked() > NIGHT {
+                    todo.retain(|&i| take <= EXTRA_TAKES && !self.p.lines[i].best().is_some_and(Take::clear));
+                }
+            }
             if todo.is_empty() {
                 continue;
             }
@@ -716,6 +741,9 @@ impl Pipeline {
             let mut server = None;
             for (n, &i) in todo.iter().enumerate() {
                 self.check()?;
+                if take > 0 && self.worked() > NIGHT && self.p.lines[i].best().is_some_and(Take::clear) {
+                    continue;
+                }
                 let stage = if take < takes { "voice" } else { "check" };
                 self.show(stage, 55.0 + 38.0 * (take as f64 + n as f64 / todo.len() as f64) / rounds as f64);
                 self.perform(&mut server, i, take, total)?;
@@ -749,8 +777,12 @@ impl Pipeline {
     }
 
     fn rewrite(&mut self, todo: &[usize], total: f64) -> Step<()> {
+        let until = (self.worked() + NIGHT) / 2.0;
         for &i in todo {
             self.check()?;
+            if self.worked() > until {
+                break;
+            }
             let line = &self.p.lines[i];
             let room = plan::room_after(&self.p.lines, i, total);
             let Some(best) = line.best().filter(|t| !plan::fits(t.seconds, line.seconds(), room)) else { continue };
