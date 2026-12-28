@@ -8,6 +8,7 @@ pub const MERGE_GAP: f64 = 0.45;
 pub const THOUGHT_GAP: f64 = 1.2;
 const BROKEN_GAP: f64 = 1.5;
 const FRAGMENT_WORDS: usize = 2;
+const BRIEF_WORDS: usize = 3;
 pub const SHORT_LINE: f64 = 1.4;
 const FASTEST_SPEECH: f64 = 10.0;
 pub const MAX_LINE: f64 = 11.0;
@@ -234,6 +235,19 @@ fn word_count(text: &str) -> usize {
     if plain.chars().any(scripts::unspaced) { plain.chars().filter(|c| *c != ' ').count().div_ceil(2) } else { plain.split_whitespace().count() }
 }
 
+pub fn brief(text: &str) -> bool {
+    word_count(text) <= BRIEF_WORDS
+}
+
+pub fn padded(option: &str, original: &str) -> bool {
+    let sentences = |t: &str| t.split_whitespace().filter(|w| ends_sentence(w)).count().max(1);
+    scripts::latin(original) && sentences(option) > sentences(original)
+}
+
+pub fn natural_chars(text: &str, target: &str) -> Option<usize> {
+    scripts::latin(text).then(|| (syllables(text) as f64 * 1.5 * chars_per_syllable(target)) as usize)
+}
+
 pub fn room_after(lines: &[Line], index: usize, total: f64) -> f64 {
     let end = lines[index].end;
     let next = lines[index + 1..].iter().map(|l| l.start).find(|&s| s >= end - 0.2).unwrap_or(total);
@@ -313,6 +327,15 @@ pub fn misfit(seconds: f64, slot: f64, room: f64) -> f64 {
 pub fn best_option(options: &[String], slot: f64, room: f64, rate: f64) -> Option<usize> {
     let cost = |i: usize| misfit(estimate_seconds(&options[i], rate), slot, room) + i as f64 * 0.02;
     (0..options.len()).min_by(|&a, &b| cost(a).total_cmp(&cost(b)))
+}
+
+pub fn choose(options: &[String], original: &str, slot: f64, room: f64, rate: f64) -> Option<usize> {
+    let natural = options.first().is_some_and(|o| brief(original) && estimate_seconds(o, rate) <= slot);
+    if natural { Some(0) } else { best_option(options, slot, room, rate) }
+}
+
+pub fn acceptable(original: &str, seconds: f64, slot: f64, room: f64) -> bool {
+    fits(seconds, slot, room) || (brief(original) && seconds <= slot)
 }
 
 pub fn tempo_for(seconds: f64, slot: f64, room: f64) -> f64 {
@@ -590,6 +613,19 @@ mod tests {
         assert_eq!(best_option(&options, 2.4, 0.0, 6.0), Some(1));
         assert_eq!(best_option(&options, 4.8, 0.3, 6.0), Some(0));
         assert_eq!(best_option(&[], 2.0, 0.0, 6.0), None);
+    }
+
+    #[test]
+    fn a_short_line_is_not_filled_with_other_words() {
+        let options: Vec<String> = ["Un drago?", "Un drago, dici?", "Ma è davvero un drago?"].iter().map(|s| s.to_string()).collect();
+        assert_eq!(choose(&options, "A dragon?", 1.9, 0.5, 5.0), Some(0));
+        assert_eq!(choose(&options, "Is that really a dragon over there?", 1.9, 0.5, 5.0), Some(2));
+        assert!(acceptable("Thank you.", 0.8, 2.0, 0.0) && !acceptable("Thank you.", 2.8, 2.0, 0.0));
+        assert!(!acceptable("I have been alone for a long time.", 0.8, 2.0, 0.0));
+        assert!(padded("È un drago? Dimmi.", "A dragon?") && !padded("È un drago?", "A dragon?"));
+        assert!(!padded("Vieni. Subito.", "Come here. Now.") && !padded("Sì. Certo.", "はい"));
+        assert!(brief("ありがとう") && !brief("この動物の羽毛は栗色です"));
+        assert_eq!((natural_chars("A dragon?", "it"), natural_chars("はい", "it")), (Some(12), None));
     }
 
     #[test]
