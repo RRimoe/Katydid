@@ -44,7 +44,7 @@ Al posto di chiedere API Key, URL locali, porte o l'installazione manuale di sof
 - **Auto-rilevamento Accelerazione Hardware**: seleziona automaticamente **CUDA** (NVIDIA), **Metal** (Apple Silicon), **Vulkan** o **CPU AVX2** all'avvio.
 - **Gestione Dinamica della Memoria (Anti-Swap)**: controlla RAM e VRAM libere prima di ogni call, scala automaticamente su un profilo più leggero se la memoria scarseggia e rimuove i modelli dalla memoria quando chiudi la riunione. Su Windows i modelli si caricano all'apertura dell'app e restano in memoria (circa 4,5 GB con il profilo Leggero), così l'ascolto parte subito; un interruttore lo disattiva.
 - **Riunione o Video (Windows)**: la modalità Video mostra solo la traduzione mentre viene scritta, senza interlocutori né note, per il minimo ritardo.
-- **Doppia un video (Windows)**: incolla un link o trascina un file: Katydid traduce le battute, le recita con la voce di chi parla, conserva musica ed effetti e salva un MKV con entrambe le tracce audio ed entrambi i sottotitoli. Vedi [Doppia un video](#doppia-un-video).
+- **Doppia un video**: incolla un link o trascina un file: Katydid traduce le battute, le recita con la voce di chi parla, conserva musica ed effetti e salva un MKV con entrambe le tracce audio ed entrambi i sottotitoli. Vedi [Doppia un video](#doppia-un-video).
 - **Modalità locale**: con il servizio AI locale di Katydid e il suo interruttore offline attivi (entrambi predefiniti), trascrizione, traduzione, note e voci girano sul tuo computer e Google Traduttore non viene mai chiamato. Registrazioni, archivio e impronte vocali restano solo sul tuo computer. Alcune cose vanno comunque online: vedi [Cosa va online](#cosa-va-online).
 - **VAD integrato e impostazioni pre-tarate**: il filtro Voice Activity Detection taglia i silenzi prima della trascrizione; context window ridotte (`2048`/`4096`), Flash Attention e prompt brevi per la traduzione sono già pre-impostati nel manifest.
 - **Tema Scuro Katydid & Interfaccia in Italiano**: interfaccia scura coerente su Windows, macOS e Linux, localizzata in **Italiano**, **Inglese**, **Cinese**, **Giapponese** e **Coreano**.
@@ -89,15 +89,15 @@ Nel manifest sono inoltre pre-configurati **Gemma 4 E4B** (`Q4_K_M`), **Ministra
 
 ## Doppia un video
 
-Su Windows apri **Doppia un video** dal pannello nella barra delle applicazioni. Accetta un link (qualsiasi sito supportato da `yt-dlp`, senza accesso) o un file video e doppia in italiano, inglese, spagnolo, francese, tedesco o portoghese. Le battute devono essere in una delle 25 lingue europee riconosciute da Parakeet.
+Apri **Doppia un video** dal pannello nella barra delle applicazioni su Windows, dal pannello nella barra dei menu o dal menu File su Mac, dal menu dell'icona su Linux. Accetta un link (qualsiasi sito supportato da `yt-dlp`, senza accesso) o un file video e doppia in italiano, inglese, spagnolo, francese, tedesco o portoghese. Le battute devono essere in una delle 25 lingue europee riconosciute da Parakeet.
 
 1. Le voci vengono separate da musica ed effetti.
-2. Ogni battuta viene trascritta con i suoi tempi e abbinata a chi la dice.
+2. Ogni battuta viene trascritta, abbinata a chi la dice e misurata sul suono reale della voce, pause comprese.
 3. L'LLM locale scrive traduzioni pensate per durare quanto la battuta originale e Katydid sceglie quella che ci sta meglio.
-4. Pocket TTS recita ogni battuta con la voce della persona originale. Se è troppo lunga viene riscritta più corta e recitata di nuovo; quelle poco chiare vengono ripetute.
-5. Le nuove voci vengono mixate con la musica originale in `Video\Katydid`.
+4. Qwen3-TTS clona dal video la voce di ogni persona e recita la battuta. Katydid tiene la prova che è chiara, somiglia di più alla persona originale e sta nei tempi; una battuta troppo lunga o troppo corta viene riscritta.
+5. Ogni frase parte dove parte quella originale, e le nuove voci vengono mixate con la musica originale in una cartella `Katydid` tra i tuoi video.
 
-**Rapida** scrive una traduzione per battuta, **Bilanciata** ne confronta diverse, **Cinema** usa anche una separazione delle voci più pulita. Tutto si può mettere in pausa, riprende da dove era rimasto e aspetta mentre c'è una riunione. Doppia solo video che hai il diritto di usare; i metadati del file dicono che il doppiaggio è fatto con l'AI.
+**Rapida** fa una traduzione e una prova per battuta, **Bilanciata** confronta diverse traduzioni e fino a tre prove, **Cinema** fa fino a sei prove e usa una separazione delle voci più pulita. Senza scheda grafica le voci sono lente: conta circa cinque secondi per ogni secondo di parlato, per ogni prova. Tutto si può mettere in pausa, riprende da dove era rimasto e aspetta mentre c'è una riunione. Doppia solo video che hai il diritto di usare; i metadati del file dicono che il doppiaggio è fatto con l'AI.
 
 | Componente | Uso | Licenza |
 |---|---|---|
@@ -105,7 +105,7 @@ Su Windows apri **Doppia un video** dal pannello nella barra delle applicazioni.
 | [FFmpeg](https://ffmpeg.org) | Leggere e scrivere i file video (scaricato, eseguito come programma separato) | GPL-3.0 |
 | [Spleeter](https://github.com/deezer/spleeter), UVR MDX-Net | Separare le voci dalla musica | MIT |
 | [WeSpeaker](https://github.com/wenet-e2e/wespeaker) ResNet34-LM | Riconoscere chi parla | CC BY 4.0 |
-| [Pocket TTS](https://github.com/kyutai-labs/pocket-tts) | Voci | CC BY 4.0 |
+| [Qwen3-TTS](https://github.com/QwenLM/Qwen3-TTS) 1.7B | Voci clonate (1,7 GB) | Apache 2.0 |
 
 ---
 

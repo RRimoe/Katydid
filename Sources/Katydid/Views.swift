@@ -268,7 +268,8 @@ struct MenuPanelView: View {
     }
 
     private var footer: some View {
-        VStack(spacing: 8) {
+        VStack(spacing: 6) {
+            PanelAction(L("给视频配音"), symbol: "waveform") { model.openDubWindow?() }
             HStack(spacing: 6) {
                 PanelAction(L("会议记录"), symbol: "doc.text") { model.openMainWindow?() }
                 PanelAction(L("导入文件…"), symbol: "square.and.arrow.down") { model.chooseImportFiles() }

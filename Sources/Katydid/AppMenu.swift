@@ -32,6 +32,7 @@ final class AppMenu: NSObject, NSMenuItemValidation {
         let file = NSMenu(title: L("文件"))
         file.addItem(item(L("导入录音或视频…"), #selector(importFiles), "o"))
         file.addItem(item(L("停止转写"), #selector(stopImport)))
+        file.addItem(item(L("给视频配音"), #selector(dubVideo)))
         file.addItem(.separator())
         file.addItem(item(L("会议记录"), #selector(openRecords)))
         add(file, to: main)
@@ -184,6 +185,7 @@ final class AppMenu: NSObject, NSMenuItemValidation {
     @objc private func reportIssue() { NSWorkspace.shared.open(AboutPanel.issues) }
 
     @objc private func openSettings() { model?.openSettings() }
+    @objc private func dubVideo() { model?.openDubWindow?() }
     @objc private func openAI() { model?.openSettings(.ai) }
     @objc private func openRecords() { showMainWindow() }
     @objc private func onboarding() { showOnboarding() }

@@ -111,6 +111,7 @@ final class AppModel: ObservableObject {
     lazy var notes = NotesEngine(ling: ling, store: store)
     lazy var folderExport = FolderExporter(store: store, settings: settings)
     lazy var notesWindow = NotesWindowController(model: self)
+    lazy var dubs = DubCenter(settings: settings)
     lazy var importer = FileImporter(store: store, settings: settings, translator: translator, profiles: profiles)
     let vocabulary = Vocabulary(url: Vocabulary.defaultURL)
     lazy var fixes = LiveFixes(store: store, vocabulary: vocabulary, settings: settings)
@@ -130,6 +131,7 @@ final class AppModel: ObservableObject {
 
     var openMainWindow: (() -> Void)?
     var openSettingsWindow: (() -> Void)?
+    var openDubWindow: (() -> Void)?
     var showPanel: (() -> Void)?
     var openPanel: (() -> Void)?
 
@@ -661,7 +663,13 @@ final class AppModel: ObservableObject {
         if settings.aiProvider == AIProvider.Kind.local.rawValue {
             let prof = settings.localProfile
             let port = settings.sidecarPort
-            Task { _ = await KatydidSidecar.ensureRunning(port: port); _ = await KatydidSidecar.loadForMeeting(profile: prof, port: port) }
+            Task {
+                await dubs.hold()
+                _ = await KatydidSidecar.ensureRunning(port: port)
+                _ = await KatydidSidecar.loadForMeeting(profile: prof, port: port)
+            }
+        } else {
+            Task { await dubs.hold() }
         }
         if listen.isRunning, settings.hearsBoth { startRoomSide() }
         if settings.hearsRoom { store.markLiveInRoom() }
@@ -695,7 +703,12 @@ final class AppModel: ObservableObject {
         if let ended { folderExport.ended(ended) }
         if settings.aiProvider == AIProvider.Kind.local.rawValue {
             let port = settings.sidecarPort
-            Task { await KatydidSidecar.unloadAfterMeeting(port: port) }
+            Task {
+                await KatydidSidecar.unloadAfterMeeting(port: port)
+                await dubs.release()
+            }
+        } else {
+            Task { await dubs.release() }
         }
         overlay.hide()
         refresh()
@@ -2325,6 +2338,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, UNUs
     private var deviceWork: DispatchWorkItem?
     private var onboardingWindow: NSWindow?
     private var settingsWindow: NSWindow?
+    private var dubWindow: NSWindow?
     private var pollTimer: Timer?
     private var runningObserver: Any?
     private var dockObserver: Any?
@@ -2341,6 +2355,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, UNUs
         setupStatusItem()
         model.openMainWindow = { [weak self] in self?.showMainWindow() }
         model.openSettingsWindow = { [weak self] in self?.showSettingsWindow() }
+        model.openDubWindow = { [weak self] in self?.showDubWindow() }
+        model.dubs.windowActive = { [weak self] in self?.dubWindow?.isKeyWindow == true }
         model.showPanel = { [weak self] in self?.togglePopover() }
         model.openPanel = { [weak self] in if self?.popover.isShown == false { self?.togglePopover() } }
         model.openOnboarding = { [weak self] in self?.showOnboarding() }
@@ -2392,7 +2408,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, UNUs
         let id = info["session"] as? String
         let update = info["update"] as? String
         let problem = info["problem"] as? String
+        let dub = info["dub"] as? String
         await MainActor.run {
+            if dub != nil {
+                showDubWindow()
+                return
+            }
             if problem == "mic" {
                 model.openMicrophoneSettings()
                 return
@@ -2425,7 +2446,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, UNUs
     }
 
     func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
-        let open = [mainWindow, settingsWindow, onboardingWindow].compactMap { $0 }.filter { $0.isVisible || $0.isMiniaturized }
+        let open = [mainWindow, settingsWindow, onboardingWindow, dubWindow].compactMap { $0 }.filter { $0.isVisible || $0.isMiniaturized }
         if open.isEmpty { showMainWindow() } else { open.forEach { $0.deminiaturize(nil) }; NSApp.activate() }
         return false
     }
@@ -2540,6 +2561,28 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, UNUs
         NSApp.activate()
     }
 
+    func showDubWindow() {
+        popover.performClose(nil)
+        if dubWindow == nil {
+            let w = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 680, height: 720),
+                             styleMask: [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView],
+                             backing: .buffered, defer: false)
+            w.title = L("给视频配音")
+            w.appearance = NSAppearance(named: .darkAqua)
+            w.titlebarAppearsTransparent = true
+            w.titleVisibility = .hidden
+            w.isReleasedWhenClosed = false
+            w.delegate = self
+            w.contentView = NSHostingView(rootView: DubView(center: model.dubs, meetingOn: { [model] in model.running }))
+            w.center()
+            w.setFrameAutosaveName("KatydidDub")
+            dubWindow = w
+        }
+        NSApp.setActivationPolicy(.regular)
+        dubWindow?.makeKeyAndOrderFront(nil)
+        NSApp.activate()
+    }
+
     func showOnboarding() {
         popover.performClose(nil)
         if onboardingWindow == nil {
@@ -2581,7 +2624,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, UNUs
     }
 
     func updateActivationPolicy(closing: NSWindow? = nil) {
-        let open = [mainWindow, onboardingWindow, settingsWindow].contains { $0 != nil && $0 != closing && $0!.isVisible }
+        let open = [mainWindow, onboardingWindow, settingsWindow, dubWindow].contains { $0 != nil && $0 != closing && $0!.isVisible }
         let policy: NSApplication.ActivationPolicy = open || model.settings.showInDock ? .regular : .accessory
         guard NSApp.activationPolicy() != policy else { return }
         NSApp.setActivationPolicy(policy)

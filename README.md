@@ -44,7 +44,7 @@ Instead of asking users to register API keys, configure local ports, or manually
 - **Automatic Hardware Acceleration**: Auto-detects **CUDA** (NVIDIA), **Metal** (Apple Silicon), **Vulkan**, or **CPU AVX2** at startup without manual flags.
 - **Dynamic Memory Guard (Anti-Swap)**: Checks free RAM and VRAM before every meeting, safely downgrades to a lighter profile if memory is tight, and unloads the models when the call ends. On Windows the models load when the app opens and stay in memory (about 4.5 GB with the Light profile) so listening starts at once; one switch turns that off.
 - **Meeting or Video (Windows)**: Video mode shows only the translation as it is written, without speakers or notes, for the lowest delay.
-- **Dub a video (Windows)**: Paste a link or drop a file: Katydid translates the lines, speaks them in each person's own voice, keeps the music and effects, and saves an MKV with both audio tracks and both subtitles. See [Dub a video](#dub-a-video).
+- **Dub a video**: Paste a link or drop a file: Katydid translates the lines, speaks them in each person's own voice, keeps the music and effects, and saves an MKV with both audio tracks and both subtitles. See [Dub a video](#dub-a-video).
 - **Local mode**: With the Katydid local AI service and its offline switch on (both are the default), recognition, translation, notes, and voices run on your computer and Google Translate is never called. Records, recordings, and voiceprints are stored only on your computer. A few things still go online; see [What goes online](#what-goes-online).
 - **Built-in VAD & tuned defaults**: Voice Activity Detection filters silence before transcription; context windows (`2048`/`4096`), Flash Attention, and short translation prompts are pre-configured in the manifest.
 - **Katydid Dark Theme & Multilingual UI**: Cohesive dark UI across Windows, macOS, and Linux, fully localized in **Italian**, **English**, **Chinese**, **Japanese**, and **Korean**.
@@ -89,15 +89,15 @@ Additional pre-configured models available in the manifest include **Gemma 4 E4B
 
 ## Dub a video
 
-On Windows, open **Dub a video** from the tray panel. It takes a link (any site `yt-dlp` supports, without signing in) or a video file, and dubs into Italian, English, Spanish, French, German, or Portuguese. The lines have to be in one of the 25 European languages Parakeet recognizes.
+Open **Dub a video** from the tray panel on Windows, the menu bar panel or the File menu on Mac, or the tray menu on Linux. It takes a link (any site `yt-dlp` supports, without signing in) or a video file, and dubs into Italian, English, Spanish, French, German, or Portuguese. The lines have to be in one of the 25 European languages Parakeet recognizes.
 
 1. The voices are separated from the music and effects.
-2. Each line is transcribed with its time and matched to who says it.
+2. Each line is transcribed, matched to who says it, and timed on the actual sound of the voice, pauses included.
 3. The local LLM writes translations meant to last as long as the original line, and Katydid picks the best fit.
-4. Pocket TTS speaks each line in the original person's voice. If a line runs long it is rewritten shorter and spoken again; unclear takes are repeated.
-5. The new voices are mixed with the original music into `Videos\Katydid`.
+4. Qwen3-TTS clones each person's voice from the video and speaks the line. Katydid keeps the take that is clear, sounds most like the original person, and lands on time; a line that runs too long or too short is rewritten.
+5. Each phrase starts where the original phrase starts, and the new voices are mixed with the original music into a `Katydid` folder in your videos.
 
-**Fast** writes one translation per line, **Balanced** compares several, **Cinema** also uses a cleaner voice separation. Everything can be paused, picks up where it left off, and waits while a meeting is on. Only dub videos you have the right to use; the file's metadata says the dubbing was made with AI.
+**Fast** writes one translation and one take per line, **Balanced** compares several translations and up to three takes, **Cinema** makes up to six takes and uses a cleaner voice separation. Without a graphics card the voices are slow: count about five seconds for every second of speech, for each take. Everything can be paused, picks up where it left off, and waits while a meeting is on. Only dub videos you have the right to use; the file's metadata says the dubbing was made with AI.
 
 | Component | Use | License |
 |---|---|---|
@@ -105,7 +105,7 @@ On Windows, open **Dub a video** from the tray panel. It takes a link (any site 
 | [FFmpeg](https://ffmpeg.org) | Reading and writing media (downloaded, run as a separate program) | GPL-3.0 |
 | [Spleeter](https://github.com/deezer/spleeter), UVR MDX-Net | Separating voices from music | MIT |
 | [WeSpeaker](https://github.com/wenet-e2e/wespeaker) ResNet34-LM | Telling speakers apart | CC BY 4.0 |
-| [Pocket TTS](https://github.com/kyutai-labs/pocket-tts) | Voices | CC BY 4.0 |
+| [Qwen3-TTS](https://github.com/QwenLM/Qwen3-TTS) 1.7B | Cloned voices (1.7 GB) | Apache 2.0 |
 
 ---
 
