@@ -1,4 +1,5 @@
 use super::audio::{self, Placed, VoiceGate, WavReader, WavWriter};
+use super::listener::{self, Ear, Job, Passage};
 use super::plan::{self, Line, Take};
 use super::run::{self, Finished};
 use super::timing::{self, Sound};
@@ -24,7 +25,8 @@ const RATE: u32 = 44_100;
 const SEPARATE_SECONDS: u64 = 120;
 const SEPARATE_PAD: u64 = 1;
 const LISTEN_SECONDS: f64 = 24.0;
-const LISTEN_BATCH: usize = 6;
+const JUDGE_BATCH: usize = 200;
+const LONGEST_TAKE: f64 = 60.0;
 const LANGUAGE_SAMPLES: usize = 9;
 const LANGUAGE_SECONDS: f64 = 9.0;
 const EAR_PAD: f64 = 0.12;
@@ -414,23 +416,11 @@ impl Pipeline {
         let sound = Sound::new(&levels, LEVEL_STEP);
         let chunks = if wide && !timed { Vec::new() } else { chunks };
         let mut words = Vec::new();
-        for (n, batch) in chunks.chunks(LISTEN_BATCH).enumerate() {
-            self.show("listen", 22.0 + 5.0 * (n * LISTEN_BATCH) as f64 / chunks.len() as f64);
-            let mut names = Vec::new();
-            for (i, (start, end)) in batch.iter().enumerate() {
-                let samples = voice.read((start * 16000.0) as u64, ((end - start) * 16000.0) as usize)?;
-                let name = format!("listen{i}.wav");
-                let mut w = WavWriter::resume(&self.dir.join(&name), 1, 16000, 0)?;
-                w.write(&samples)?;
-                w.finish()?;
-                names.push(name);
-            }
-            let results = if timed { self.transcribe_timed(&names)? } else { self.transcribe(&names)? };
-            for (result, (start, _)) in results.iter().zip(batch) {
+        if !chunks.is_empty() {
+            let passages = chunks.iter().map(|(start, end)| ("voice16.wav".to_string(), *start, end - start)).collect();
+            let results = self.transcribe(timed, passages, |part| (22.0 + 5.0 * part).min(27.0))?;
+            for (result, (start, _)) in results.iter().zip(&chunks) {
                 words.extend(plan::words_from_asr(result, *start));
-            }
-            for name in &names {
-                let _ = fs::remove_file(self.dir.join(name));
             }
         }
         self.show("listen", 27.0);
@@ -557,42 +547,46 @@ impl Pipeline {
         Ok(voices)
     }
 
-    fn transcribe(&self, names: &[String]) -> Step<Vec<Value>> {
-        let model = self.state.manifest.model(LISTENER).ok_or_else(|| Failure::new("models_missing", LISTENER))?;
-        let dir = self.state.data_dir.join("models").join(&model.extract_dir);
-        let find = |prefix: &str| find_file_matching(&dir, prefix, ".onnx").ok_or_else(|| Failure::new("models_missing", prefix.to_string()));
-        let tokens = find_file_recursive(&dir, "tokens.txt").ok_or_else(|| Failure::new("models_missing", "tokens.txt"))?;
-        let mut cmd = self.sherpa("sherpa-onnx-offline")?;
-        cmd.arg(format!("--tokens={}", self.relative(&tokens)))
-            .arg(format!("--encoder={}", self.relative(&find("encoder")?)))
-            .arg(format!("--decoder={}", self.relative(&find("decoder")?)))
-            .arg(format!("--joiner={}", self.relative(&find("joiner")?)))
-            .arg("--model-type=nemo_transducer")
-            .arg(format!("--num-threads={}", stt_threads("parakeet", self.hw.cpu_cores)))
-            .args(names);
-        self.results(cmd, names.len())
-    }
-
-    fn transcribe_timed(&self, names: &[String]) -> Step<Vec<Value>> {
-        let model = self.tool("listen-times")?;
-        let mut cmd = self.sherpa("sherpa-onnx-offline")?;
-        cmd.arg(format!("--tokens={}", self.relative(&model.with_file_name("tokens.txt"))))
-            .arg(format!("--sense-voice-model={}", self.relative(&model)))
-            .arg("--sense-voice-use-itn=true")
-            .arg(format!("--sense-voice-language={}", self.p.spoken))
-            .arg(format!("--num-threads={}", self.threads()))
-            .args(names);
-        self.results(cmd, names.len())
-    }
-
-    fn results(&self, cmd: Command, count: usize) -> Step<Vec<Value>> {
-        let r = self.exec(cmd, |_| {})?;
-        let results: Vec<Value> = r
-            .output
-            .iter()
-            .filter(|l| l.starts_with('{'))
-            .filter_map(|l| serde_json::from_str(l).ok())
-            .collect();
+    fn transcribe(&self, timed: bool, passages: Vec<Passage>, percent: impl Fn(f64) -> f64) -> Step<Vec<Value>> {
+        let count = passages.len();
+        let job = if timed {
+            let model = self.tool("listen-times")?;
+            Job {
+                library: self.sherpa_library()?,
+                tokens: self.relative(&model.with_file_name("tokens.txt")).into(),
+                threads: self.threads(),
+                ear: Ear::SenseVoice { model: self.relative(&model).into(), language: self.p.spoken.clone() },
+                passages,
+            }
+        } else {
+            let model = self.state.manifest.model(LISTENER).ok_or_else(|| Failure::new("models_missing", LISTENER))?;
+            let dir = self.state.data_dir.join("models").join(&model.extract_dir);
+            let find = |prefix: &str| {
+                let path = find_file_matching(&dir, prefix, ".onnx").ok_or_else(|| Failure::new("models_missing", prefix.to_string()))?;
+                Ok::<PathBuf, Failure>(self.relative(&path).into())
+            };
+            let tokens = find_file_recursive(&dir, "tokens.txt").ok_or_else(|| Failure::new("models_missing", "tokens.txt"))?;
+            Job {
+                library: self.sherpa_library()?,
+                tokens: self.relative(&tokens).into(),
+                threads: stt_threads("parakeet", self.hw.cpu_cores),
+                ear: Ear::Parakeet { encoder: find("encoder")?, decoder: find("decoder")?, joiner: find("joiner")? },
+                passages,
+            }
+        };
+        let text = serde_json::to_string(&job).map_err(|e| Failure::from(e.to_string()))?;
+        fs::write(self.dir.join("listen.json"), text).map_err(|e| Failure::from(e.to_string()))?;
+        let exe = std::env::current_exe().map_err(|e| Failure::from(e.to_string()))?;
+        let mut cmd = Command::new(exe);
+        cmd.current_dir(&self.dir).arg(listener::WORKER_ARG).arg("listen.json");
+        let mut results = Vec::with_capacity(count);
+        let r = self.exec(cmd, |line| {
+            if let Some(result) = listener::parse_line(line) {
+                results.push(result);
+                self.state.dub.show(&self.p.id, &self.p.stage, percent(results.len() as f64 / count as f64));
+            }
+        })?;
+        let _ = fs::remove_file(self.dir.join("listen.json"));
         if !r.ok || results.len() != count {
             return Err(Failure::new("internal", format!("{} of {} transcribed. {}", results.len(), count, r.errors)));
         }
@@ -1006,10 +1000,11 @@ impl Pipeline {
             .enumerate()
             .flat_map(|(i, l)| l.takes.iter().enumerate().filter(|(_, t)| t.clarity.is_none()).map(move |(k, _)| (i, k)))
             .collect();
-        for batch in fresh.chunks(40) {
+        for batch in fresh.chunks(JUDGE_BATCH) {
             self.check()?;
             let names: Vec<String> = batch.iter().map(|&(i, k)| self.p.lines[i].takes[k].audio.clone()).collect();
-            let heard = self.transcribe(&names)?;
+            let passages = names.iter().map(|n| (n.clone(), 0.0, LONGEST_TAKE)).collect();
+            let heard = self.transcribe(false, passages, |_| self.p.percent)?;
             let originals: Vec<String> = (0..self.p.speakers.len()).map(|s| format!("voices/{s}.wav")).collect();
             let spans: Vec<(&str, f64, f64)> = originals.iter().chain(&names).map(|n| (n.as_str(), 0.0, 12.0)).collect();
             let voices = self.voices(&spans)?;

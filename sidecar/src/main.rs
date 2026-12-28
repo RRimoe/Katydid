@@ -59,6 +59,9 @@ fn main() {
     if args.get(1).map(String::as_str) == Some(dub::speakers::WORKER_ARG) {
         std::process::exit(dub::speakers::run_worker(&args[2..]));
     }
+    if args.get(1).map(String::as_str) == Some(dub::listener::WORKER_ARG) {
+        std::process::exit(dub::listener::run_worker(&args[2..]));
+    }
     let mut port: Option<u16> = env::var("KATYDID_SIDECAR_PORT").ok().and_then(|v| v.parse().ok());
     let mut data_dir = default_data_dir();
     let mut allow_remote = true;

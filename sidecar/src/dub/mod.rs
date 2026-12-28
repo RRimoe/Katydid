@@ -1,5 +1,6 @@
 pub mod audio;
 mod awake;
+pub mod listener;
 mod pipeline;
 pub mod plan;
 mod run;
