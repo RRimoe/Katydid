@@ -95,6 +95,9 @@ sealed class Controller
     NotesWindow? notesWindow;
     MainWindow? mainWindow;
     SettingsWindow? settingsWindow;
+    DubWindow? dubWindow;
+    public readonly DubCenter Dubs;
+    public bool DubWindowActive => dubWindow is { IsActive: true };
     Dispatcher Dispatch => application.Dispatcher;
     MeetingEndWatch? endWatch;
     public MeetingEndWatch.Pending? Ending { get; private set; }
@@ -112,6 +115,7 @@ sealed class Controller
         Key = new AIKey(new DpapiProtector(), service: () => Settings.AiProvider);
         Sidecar = new SidecarClient(Settings.SidecarPort);
         Sidecar.Changed += Changed;
+        Dubs = new DubCenter(this);
         Ling = new LingClient(Key, config: Settings.AIConfig) { ProxyHint = () => ProxyProbe.Hint(WinProxy.SystemOn) };
         Ling.Changed += Changed;
         SpeakerLabels.Voices = Settings.SpeakerVoices;
@@ -366,6 +370,7 @@ sealed class Controller
         menu.Items.Add(new Separator());
         if (Updates.Available is { } update) menu.Items.Add(Item(LF("有新版本 %@", update.Version), InstallUpdate, ink: Palette.AccentText));
         menu.Items.Add(Item(L("会议记录"), () => ShowRecords()));
+        menu.Items.Add(Item(L("给视频配音"), ShowDub));
         menu.Items.Add(Item(L("设置"), ShowSettings));
         menu.Items.Add(new Separator());
         menu.Items.Add(Item(L("退出Katydid"), () => _ = Quit()));
@@ -588,6 +593,7 @@ sealed class Controller
         if (Listen.Listening) return;
         if (!Ling.HasKey) { ShowOnboarding(0); return; }
         if (Settings.AiProvider == AIProvider.Local.Id) _ = LoadSidecarForCallAsync();
+        _ = Dubs.HoldForMeeting();
         Watch(source);
         AutoEnded = false;
         Ending = null;
@@ -618,6 +624,7 @@ sealed class Controller
         await StopRoomSide();
         roomSources.Clear();
         await Listen.Stop(endedAt);
+        _ = Dubs.ReleaseAfterMeeting();
         if (id is not null) FolderExport.Ended(id);
         Changed();
         NotifyUpdate();
@@ -656,6 +663,7 @@ sealed class Controller
             "onboarding" => onboarding,
             "notes" => notesWindow,
             "flyout" => flyout,
+            "dub" => dubWindow,
             _ => mainWindow,
         };
         if (win?.Content is not FrameworkElement root) return false;
@@ -1213,6 +1221,14 @@ sealed class Controller
         settingsWindow.Activate();
     }
 
+    public void ShowDub()
+    {
+        if (dubWindow is null) { dubWindow = new DubWindow(this); dubWindow.Closed += (_, _) => { dubWindow = null; WindowClosed(); }; }
+        if (dubWindow.WindowState == WindowState.Minimized) dubWindow.WindowState = WindowState.Normal;
+        dubWindow.Show();
+        dubWindow.Activate();
+    }
+
     public void SettingsPage(string id) => settingsWindow?.Show(id);
     public SettingsWindow? OpenSettings => settingsWindow;
     public void DebugEditLine(string id, string line) { ShowRecords(id); mainWindow?.DebugEdit(id, line); }
@@ -1576,6 +1592,7 @@ static class DebugServer
             case "capture": app.Settings.ShowInCapture = arg == "on"; app.Settings.Save(); app.CaptureSettingChanged(); break;
             case "show":
                 if (arg == "records") app.ShowRecords();
+                else if (arg == "dub") app.ShowDub();
                 else if (arg.StartsWith("settings")) { app.ShowSettings(); if (arg.Length > 9) app.SettingsPage(arg[9..]); }
                 else if (arg == "flyout") app.ShowFlyout();
                 else if (arg == "menu") app.ShowMenu();

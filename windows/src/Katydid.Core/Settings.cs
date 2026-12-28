@@ -21,6 +21,9 @@ public sealed class AppSettings
     [JsonPropertyName("aiCustomNotesBase")] public string AiCustomNotesBase { get; set; } = "";
     [JsonPropertyName("localProfile")] public string LocalProfile { get; set; } = "auto";
     [JsonPropertyName("listenFor")] public string ListenFor { get; set; } = "meeting";
+    [JsonPropertyName("dubTarget")] public string DubTarget { get; set; } = "";
+    [JsonPropertyName("dubQuality")] public string DubQuality { get; set; } = "balanced";
+    [JsonPropertyName("dubFolder")] public string DubFolder { get; set; } = "";
     [JsonPropertyName("localPreload")] public bool LocalPreload { get; set; } = true;
     [JsonPropertyName("localLiveNotes")] public bool LocalLiveNotes { get; set; }
     [JsonPropertyName("sidecarPort")] public int SidecarPort { get; set; } = SidecarClient.DefaultPort;

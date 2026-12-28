@@ -44,6 +44,7 @@ Al posto di chiedere API Key, URL locali, porte o l'installazione manuale di sof
 - **Auto-rilevamento Accelerazione Hardware**: seleziona automaticamente **CUDA** (NVIDIA), **Metal** (Apple Silicon), **Vulkan** o **CPU AVX2** all'avvio.
 - **Gestione Dinamica della Memoria (Anti-Swap)**: controlla RAM e VRAM libere prima di ogni call, scala automaticamente su un profilo più leggero se la memoria scarseggia e rimuove i modelli dalla memoria quando chiudi la riunione. Su Windows i modelli si caricano all'apertura dell'app e restano in memoria (circa 4,5 GB con il profilo Leggero), così l'ascolto parte subito; un interruttore lo disattiva.
 - **Riunione o Video (Windows)**: la modalità Video mostra solo la traduzione mentre viene scritta, senza interlocutori né note, per il minimo ritardo.
+- **Doppia un video (Windows)**: incolla un link o trascina un file: Katydid traduce le battute, le recita con la voce di chi parla, conserva musica ed effetti e salva un MKV con entrambe le tracce audio ed entrambi i sottotitoli. Vedi [Doppia un video](#doppia-un-video).
 - **Modalità locale**: con il servizio AI locale di Katydid e il suo interruttore offline attivi (entrambi predefiniti), trascrizione, traduzione, note e voci girano sul tuo computer e Google Traduttore non viene mai chiamato. Registrazioni, archivio e impronte vocali restano solo sul tuo computer. Alcune cose vanno comunque online: vedi [Cosa va online](#cosa-va-online).
 - **VAD integrato e impostazioni pre-tarate**: il filtro Voice Activity Detection taglia i silenzi prima della trascrizione; context window ridotte (`2048`/`4096`), Flash Attention e prompt brevi per la traduzione sono già pre-impostati nel manifest.
 - **Tema Scuro Katydid & Interfaccia in Italiano**: interfaccia scura coerente su Windows, macOS e Linux, localizzata in **Italiano**, **Inglese**, **Cinese**, **Giapponese** e **Coreano**.
@@ -86,11 +87,34 @@ Nel manifest sono inoltre pre-configurati **Gemma 4 E4B** (`Q4_K_M`), **Ministra
 
 ---
 
+## Doppia un video
+
+Su Windows apri **Doppia un video** dal pannello nella barra delle applicazioni. Accetta un link (qualsiasi sito supportato da `yt-dlp`, senza accesso) o un file video e doppia in italiano, inglese, spagnolo, francese, tedesco o portoghese. Le battute devono essere in una delle 25 lingue europee riconosciute da Parakeet.
+
+1. Le voci vengono separate da musica ed effetti.
+2. Ogni battuta viene trascritta con i suoi tempi e abbinata a chi la dice.
+3. L'LLM locale scrive traduzioni pensate per durare quanto la battuta originale e Katydid sceglie quella che ci sta meglio.
+4. Pocket TTS recita ogni battuta con la voce della persona originale. Se è troppo lunga viene riscritta più corta e recitata di nuovo; quelle poco chiare vengono ripetute.
+5. Le nuove voci vengono mixate con la musica originale in `Video\Katydid`.
+
+**Rapida** scrive una traduzione per battuta, **Bilanciata** ne confronta diverse, **Cinema** usa anche una separazione delle voci più pulita. Tutto si può mettere in pausa, riprende da dove era rimasto e aspetta mentre c'è una riunione. Doppia solo video che hai il diritto di usare; i metadati del file dicono che il doppiaggio è fatto con l'AI.
+
+| Componente | Uso | Licenza |
+|---|---|---|
+| [yt-dlp](https://github.com/yt-dlp/yt-dlp) e [Deno](https://github.com/denoland/deno) | Scaricare un link | Unlicense, MIT |
+| [FFmpeg](https://ffmpeg.org) | Leggere e scrivere i file video (scaricato, eseguito come programma separato) | GPL-3.0 |
+| [Spleeter](https://github.com/deezer/spleeter), UVR MDX-Net | Separare le voci dalla musica | MIT |
+| [WeSpeaker](https://github.com/wenet-e2e/wespeaker) ResNet34-LM | Riconoscere chi parla | CC BY 4.0 |
+| [Pocket TTS](https://github.com/kyutai-labs/pocket-tts) | Voci | CC BY 4.0 |
+
+---
+
 ## Cosa va online
 
 In modalità locale (**Impostazioni › Servizio AI › Katydid AI locale** con **Modalità 100% locale offline** attiva, come da impostazione predefinita), trascrizione, traduzione, note e voci girano sul tuo computer tramite il sidecar su `127.0.0.1`. Katydid si collega comunque a Internet in questi casi:
 
 - **Download dei modelli**: quando scegli un profilo, il sidecar scarica modelli e runtime (`llama.cpp`, `whisper.cpp`, `sherpa-onnx`) da Hugging Face e GitHub Releases. Dopo funzionano offline.
+- **Doppiaggio**: la prima volta che doppi un video, il sidecar scarica i componenti per il doppiaggio da Hugging Face e GitHub Releases. Per un link, `yt-dlp` contatta il sito del video dal tuo computer e il sidecar controlla su GitHub una volta al giorno se c'è una versione più recente di `yt-dlp`. Trascrizione, traduzione e voci girano sul tuo computer.
 - **Manifest dei modelli**: a ogni avvio il sidecar scarica `sidecar/models-manifest.json` dal ramo `main` di questo repository su GitHub.
 - **Controllo aggiornamenti**: le app chiedono all'API di GitHub se ci sono nuove versioni di Katydid all'avvio e ogni qualche ora. Non viene inviato né audio né testo. Per ora non c'è un interruttore per disattivarlo.
 - **Azioni che avvii tu**: condividere il link di una riunione la carica sul server di condivisione (ancora quello di Katydid, `cicada.indaloop.app`); configurare il microfono virtuale scarica VB-Cable o BlackHole; i link nell'app si aprono nel browser.

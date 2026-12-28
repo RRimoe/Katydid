@@ -2252,6 +2252,30 @@ static class Tests
 
     static HttpResponseMessage Status(int code, string body = "{}") => new((HttpStatusCode)code) { Content = new StringContent(body) };
 
+    public static void DubbingReadsLinksAndJobs()
+    {
+        Equal("https://www.youtube.com/watch?v=abc", Dubbing.Source("  https://www.youtube.com/watch?v=abc \n"), "link");
+        Equal("https://youtu.be/abc", Dubbing.Source("youtu.be/abc"), "a link without its scheme");
+        foreach (var bad in new[] { "", "  ", "hello", "ftp://example.com/a.mp4", "javascript:alert(1)", "file:///etc/passwd", "https://" })
+            Equal(null, Dubbing.Source(bad), $"not a source: {bad}");
+        var file = Path.GetTempFileName();
+        try { Equal(file, Dubbing.Source($"\"{file}\""), "a quoted path"); }
+        finally { File.Delete(file); }
+        Equal(null, Dubbing.Source(file), "a file that is gone");
+        Equal("it", Dubbing.TargetFor("it"), "same language");
+        Equal("pt", Dubbing.TargetFor("pt-BR"), "a region");
+        Equal("en", Dubbing.TargetFor("ja"), "no voice for it yet");
+
+        var list = Dubbing.Parse("""
+            {"jobs":[{"id":"1","source":"https://a.b/c","target":"it","quality":"balanced","title":"Clip","state":"running","stage":"mix","percent":93.5,
+            "error":null,"detail":null,"created":1,"language":"en","speakers":2,"lines":10,"output":null}],"components":[],"targets":["it"],
+            "missing_bytes":{"it":{"fast":5,"balanced":5,"cinema":9}}}
+            """)!;
+        Check(list.Jobs[0].Active && list.Jobs[0].Stage == "mix" && list.Jobs[0].Percent == 93.5, "job");
+        Equal(9L, list.Missing("it", "cinema"), "missing");
+        Equal(0L, list.Missing("xx", "fast"), "unknown language");
+    }
+
     public static async Task LocalEngineSendsTheSidecarToken()
     {
         var dir = Path.Combine(Path.GetTempPath(), "katydid-sidecar-" + Environment.ProcessId);
