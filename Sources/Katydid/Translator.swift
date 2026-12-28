@@ -222,10 +222,11 @@ final class TranslationService {
         prompt += "\nSubtitle: " + text
         do {
             let priority: LingClient.Priority = kind == .speak ? .speak : kind == .file ? .notes : .translate
-            let deltaHandler: (@Sendable (String) -> Void)? = onDelta.map { cb in
-                { raw in
+            var deltaHandler: (@Sendable (String) -> Void)?
+            if let onDelta {
+                deltaHandler = { raw in
                     let p = raw.components(separatedBy: "</think>").last?.trimmingCharacters(in: .whitespaces) ?? raw
-                    if !p.isEmpty { cb(p) }
+                    if !p.isEmpty { onDelta(p) }
                 }
             }
             let out = try await ling.chat(content: prompt, instruction: "Translate.", priority: priority,
