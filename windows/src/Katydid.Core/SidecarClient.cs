@@ -340,6 +340,39 @@ public sealed class SidecarClient
         catch { return false; }
     }
 
+    public async Task<DubList?> DubsAsync(CancellationToken ct = default)
+    {
+        try
+        {
+            using var cts = CancellationTokenSource.CreateLinkedTokenSource(ct);
+            cts.CancelAfter(TimeSpan.FromSeconds(10));
+            using var req = Request(HttpMethod.Get, Endpoint("/v1/katydid/dub"));
+            using var resp = await http.SendAsync(req, cts.Token);
+            return resp.IsSuccessStatusCode ? Dubbing.Parse(await resp.Content.ReadAsStringAsync(cts.Token)) : null;
+        }
+        catch (Exception e) { Log.Debug($"dub: list failed {e.GetType().Name}"); return null; }
+    }
+
+    public Task<string?> StartDubAsync(string source, string target, string quality, string folder) =>
+        DubPostAsync("", JsonSerializer.Serialize(new { source, target, quality, output_dir = folder }));
+
+    public Task<string?> PauseDubAsync(string id) => DubPostAsync("/pause", JsonSerializer.Serialize(new { id }));
+    public Task<string?> ResumeDubAsync(string id) => DubPostAsync("/resume", JsonSerializer.Serialize(new { id }));
+    public Task<string?> RemoveDubAsync(string id) => DubPostAsync("/remove", JsonSerializer.Serialize(new { id }));
+
+    async Task<string?> DubPostAsync(string action, string body)
+    {
+        try
+        {
+            using var req = Request(HttpMethod.Post, Endpoint("/v1/katydid/dub" + action), body);
+            using var resp = await http.SendAsync(req);
+            if (resp.IsSuccessStatusCode) return null;
+            using var doc = JsonDocument.Parse(await resp.Content.ReadAsStringAsync());
+            return doc.RootElement.TryGetProperty("error", out var e) ? ErrorText(e) ?? "internal" : "internal";
+        }
+        catch (Exception e) { Log.Debug($"dub: request failed {e.GetType().Name}"); return "internal"; }
+    }
+
     public async Task ShutdownAsync()
     {
         try

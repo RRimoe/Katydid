@@ -44,6 +44,7 @@ Instead of asking users to register API keys, configure local ports, or manually
 - **Automatic Hardware Acceleration**: Auto-detects **CUDA** (NVIDIA), **Metal** (Apple Silicon), **Vulkan**, or **CPU AVX2** at startup without manual flags.
 - **Dynamic Memory Guard (Anti-Swap)**: Checks free RAM and VRAM before every meeting, safely downgrades to a lighter profile if memory is tight, and unloads the models when the call ends. On Windows the models load when the app opens and stay in memory (about 4.5 GB with the Light profile) so listening starts at once; one switch turns that off.
 - **Meeting or Video (Windows)**: Video mode shows only the translation as it is written, without speakers or notes, for the lowest delay.
+- **Dub a video (Windows)**: Paste a link or drop a file: Katydid translates the lines, speaks them in each person's own voice, keeps the music and effects, and saves an MKV with both audio tracks and both subtitles. See [Dub a video](#dub-a-video).
 - **Local mode**: With the Katydid local AI service and its offline switch on (both are the default), recognition, translation, notes, and voices run on your computer and Google Translate is never called. Records, recordings, and voiceprints are stored only on your computer. A few things still go online; see [What goes online](#what-goes-online).
 - **Built-in VAD & tuned defaults**: Voice Activity Detection filters silence before transcription; context windows (`2048`/`4096`), Flash Attention, and short translation prompts are pre-configured in the manifest.
 - **Katydid Dark Theme & Multilingual UI**: Cohesive dark UI across Windows, macOS, and Linux, fully localized in **Italian**, **English**, **Chinese**, **Japanese**, and **Korean**.
@@ -86,11 +87,34 @@ Additional pre-configured models available in the manifest include **Gemma 4 E4B
 
 ---
 
+## Dub a video
+
+On Windows, open **Dub a video** from the tray panel. It takes a link (any site `yt-dlp` supports, without signing in) or a video file, and dubs into Italian, English, Spanish, French, German, or Portuguese. The lines have to be in one of the 25 European languages Parakeet recognizes.
+
+1. The voices are separated from the music and effects.
+2. Each line is transcribed with its time and matched to who says it.
+3. The local LLM writes translations meant to last as long as the original line, and Katydid picks the best fit.
+4. Pocket TTS speaks each line in the original person's voice. If a line runs long it is rewritten shorter and spoken again; unclear takes are repeated.
+5. The new voices are mixed with the original music into `Videos\Katydid`.
+
+**Fast** writes one translation per line, **Balanced** compares several, **Cinema** also uses a cleaner voice separation. Everything can be paused, picks up where it left off, and waits while a meeting is on. Only dub videos you have the right to use; the file's metadata says the dubbing was made with AI.
+
+| Component | Use | License |
+|---|---|---|
+| [yt-dlp](https://github.com/yt-dlp/yt-dlp) and [Deno](https://github.com/denoland/deno) | Downloading a link | Unlicense, MIT |
+| [FFmpeg](https://ffmpeg.org) | Reading and writing media (downloaded, run as a separate program) | GPL-3.0 |
+| [Spleeter](https://github.com/deezer/spleeter), UVR MDX-Net | Separating voices from music | MIT |
+| [WeSpeaker](https://github.com/wenet-e2e/wespeaker) ResNet34-LM | Telling speakers apart | CC BY 4.0 |
+| [Pocket TTS](https://github.com/kyutai-labs/pocket-tts) | Voices | CC BY 4.0 |
+
+---
+
 ## What goes online
 
 In local mode (**Settings › AI Service › Katydid Local AI** with **100% local offline mode** on, the default), speech recognition, translation, notes, and voices run on your computer through the sidecar on `127.0.0.1`. Katydid still connects to the internet in these cases:
 
 - **Model downloads**: when you pick a profile, the sidecar downloads its models and runtimes (`llama.cpp`, `whisper.cpp`, `sherpa-onnx`) from Hugging Face and GitHub Releases. After that they run offline.
+- **Dubbing**: the first time you dub a video, the sidecar downloads the dubbing components from Hugging Face and GitHub Releases. For a link, `yt-dlp` contacts the video's site from your computer, and the sidecar checks GitHub once a day for a newer `yt-dlp`. Transcription, translation, and voices run on your computer.
 - **Model manifest**: each time the sidecar starts, it fetches `sidecar/models-manifest.json` from this repository's `main` branch on GitHub.
 - **Update checks**: the apps ask the GitHub API for new Katydid releases at launch and every few hours. No audio or text is sent. There is no switch for this yet.
 - **Things you start yourself**: sharing a meeting link uploads that meeting to the share server (still upstream Katydid's `cicada.indaloop.app`); setting up the virtual microphone downloads VB-Cable or BlackHole; links in the app open in your browser.

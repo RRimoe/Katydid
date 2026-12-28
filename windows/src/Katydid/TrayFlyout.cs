@@ -137,8 +137,7 @@ sealed class TrayFlyout : Window
         }
         stack.Children.Add(main);
 
-        var spoken = Languages.Targets.FirstOrDefault(t => t.Code == Languages.FromSystem(System.Globalization.CultureInfo.CurrentUICulture.Name))?.Code;
-        var target = s.Target == "system" ? spoken ?? "zh-Hans" : s.Target;
+        var target = Ui.CurrentTarget(s.Target);
         stack.Children.Add(Gap(ChoiceRow(L("翻译成"), Ui.TargetName(target), s.Target == "system" ? L("跟随系统") : null, Ui.TargetOptions(), s.Target, app.SetTarget), 12));
         var micText = Ui.Stack(2, Ui.Text(L("麦克风"), 14, Palette.Ink, Palette.Strong, wrap: false),
                                Ui.Text(app.MicOn ? L("桌边的人说话也会记下") : L("关着 · 只听电脑声音"), 12, Palette.Secondary));
@@ -173,7 +172,8 @@ sealed class TrayFlyout : Window
         stack.Children.Add(tiles);
 
         stack.Children.Add(Rule());
-        var foot = new Grid();
+        stack.Children.Add(Ui.Button(L("给视频配音"), () => Do(app.ShowDub), Ui.Kind.Standard, Icons.Wave, 42));
+        var foot = new Grid { Margin = new Thickness(0, 8, 0, 0) };
         foot.ColumnDefinitions.Add(new ColumnDefinition());
         foot.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(8) });
         foot.ColumnDefinitions.Add(new ColumnDefinition());
