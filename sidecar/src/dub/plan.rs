@@ -410,6 +410,10 @@ pub fn language_name(code: &str) -> &'static str {
         "fr" => "French",
         "de" => "German",
         "pt" => "Portuguese",
+        "zh-CN" => "Simplified Chinese",
+        "zh-TW" => "Traditional Chinese",
+        "ja" => "Japanese",
+        "ko" => "Korean",
         _ => "the target language",
     }
 }

@@ -97,6 +97,8 @@ sealed class Controller
     SettingsWindow? settingsWindow;
     DubWindow? dubWindow;
     public readonly DubCenter Dubs;
+    CaptionWindow? captionWindow;
+    public readonly CaptionCenter Captions;
     public bool DubWindowActive => dubWindow is { IsActive: true };
     Dispatcher Dispatch => application.Dispatcher;
     MeetingEndWatch? endWatch;
@@ -116,6 +118,7 @@ sealed class Controller
         Sidecar = new SidecarClient(Settings.SidecarPort);
         Sidecar.Changed += Changed;
         Dubs = new DubCenter(this);
+        Captions = new CaptionCenter(this);
         Ling = new LingClient(Key, config: Settings.AIConfig) { ProxyHint = () => ProxyProbe.Hint(WinProxy.SystemOn) };
         Ling.Changed += Changed;
         SpeakerLabels.Voices = Settings.SpeakerVoices;
@@ -370,6 +373,7 @@ sealed class Controller
         menu.Items.Add(new Separator());
         if (Updates.Available is { } update) menu.Items.Add(Item(LF("有新版本 %@", update.Version), InstallUpdate, ink: Palette.AccentText));
         menu.Items.Add(Item(L("会议记录"), () => ShowRecords()));
+        menu.Items.Add(Item(L("用链接准备字幕"), ShowCaptions));
         menu.Items.Add(Item(L("给视频配音"), ShowDub));
         menu.Items.Add(Item(L("设置"), ShowSettings));
         menu.Items.Add(new Separator());
@@ -593,6 +597,7 @@ sealed class Controller
         if (Listen.Listening) return;
         if (!Ling.HasKey) { ShowOnboarding(0); return; }
         if (Settings.AiProvider == AIProvider.Local.Id) _ = LoadSidecarForCallAsync();
+        _ = Captions.Stop();
         _ = Dubs.HoldForMeeting();
         Watch(source);
         AutoEnded = false;
@@ -664,6 +669,8 @@ sealed class Controller
             "notes" => notesWindow,
             "flyout" => flyout,
             "dub" => dubWindow,
+            "captions" => captionWindow,
+            "strip" => Captions.Strip,
             _ => mainWindow,
         };
         if (win?.Content is not FrameworkElement root) return false;
@@ -702,7 +709,7 @@ sealed class Controller
 
     public async Task PreloadAsync()
     {
-        if (!Settings.LocalPreload || !Settings.Onboarded || released || LocalLoading || Dubs.Busy || Settings.AiProvider != AIProvider.Local.Id) return;
+        if (!Settings.LocalPreload || !Settings.Onboarded || released || LocalLoading || Dubs.Busy || Captions.Busy || Settings.AiProvider != AIProvider.Local.Id) return;
         await Sidecar.RefreshStatusAsync();
         if (LocalReady || Sidecar.Status?.Profiles.Any(p => p.Installed) != true) return;
         await LoadSidecarForCallAsync();
@@ -1221,6 +1228,14 @@ sealed class Controller
         settingsWindow.Activate();
     }
 
+    public void ShowCaptions()
+    {
+        if (captionWindow is null) { captionWindow = new CaptionWindow(this); captionWindow.Closed += (_, _) => { captionWindow = null; WindowClosed(); }; }
+        if (captionWindow.WindowState == WindowState.Minimized) captionWindow.WindowState = WindowState.Normal;
+        captionWindow.Show();
+        captionWindow.Activate();
+    }
+
     public void ShowDub()
     {
         if (dubWindow is null) { dubWindow = new DubWindow(this); dubWindow.Closed += (_, _) => { dubWindow = null; WindowClosed(); }; }
@@ -1382,7 +1397,11 @@ sealed class Controller
         notesWindow.Refresh();
     }
 
-    public void CaptureSettingChanged() => notesWindow?.ApplyCaptureSetting();
+    public void CaptureSettingChanged()
+    {
+        notesWindow?.ApplyCaptureSetting();
+        Captions.ApplyCaptureSetting();
+    }
 
     public void SetShowInCapture(bool on)
     {
@@ -1593,6 +1612,7 @@ static class DebugServer
             case "show":
                 if (arg == "records") app.ShowRecords();
                 else if (arg == "dub") app.ShowDub();
+                else if (arg == "captions") app.ShowCaptions();
                 else if (arg.StartsWith("settings")) { app.ShowSettings(); if (arg.Length > 9) app.SettingsPage(arg[9..]); }
                 else if (arg == "flyout") app.ShowFlyout();
                 else if (arg == "menu") app.ShowMenu();

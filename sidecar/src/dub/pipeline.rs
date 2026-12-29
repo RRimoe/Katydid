@@ -1,3 +1,7 @@
+mod captions;
+
+pub use captions::prepared_until;
+
 use super::audio::{self, Placed, VoiceGate, WavReader, WavWriter};
 use super::listener::{self, Ear, Job, Passage};
 use super::plan::{self, Line, Take};
@@ -44,6 +48,9 @@ const GATE_PAD: f64 = 0.1;
 const NIGHT: f64 = 8.0 * 3600.0;
 const SPARE_BYTES: u64 = 500_000_000;
 
+const SOUND_ONLY: [&str; 2] = ["-f", "ba/b"];
+const WHOLE_VIDEO: [&str; 6] = ["-S", "res:1080,vcodec:h264,acodec:m4a", "-f", "bv*+ba/b", "--merge-output-format", "mp4/mkv"];
+
 type Step<T> = Result<T, Failure>;
 
 pub struct Pipeline {
@@ -57,7 +64,7 @@ pub struct Pipeline {
 
 impl Pipeline {
     pub fn new(state: Arc<AppState>, p: Project) -> Self {
-        let dir = state.dub.dir(&p.id);
+        let dir = state.desk(p.captions).dir(&p.id);
         let hw = state.hardware_now();
         let before = p.worked;
         Self { state, p, dir, hw, begun: Instant::now(), before }
@@ -73,8 +80,12 @@ impl Pipeline {
         self.finish()
     }
 
+    fn desk(&self) -> &super::DubManager {
+        self.state.desk(self.p.captions)
+    }
+
     fn stopped(&self) -> bool {
-        self.state.dub.stopped(&self.p.id)
+        self.desk().stopped(&self.p.id)
     }
 
     fn check(&self) -> Step<()> {
@@ -88,7 +99,7 @@ impl Pipeline {
     fn show(&mut self, stage: &str, percent: f64) {
         self.p.stage = stage.to_string();
         self.p.percent = percent;
-        self.state.dub.show(&self.p.id, stage, percent);
+        self.desk().show(&self.p.id, stage, percent);
     }
 
     fn worked(&self) -> f64 {
@@ -97,13 +108,11 @@ impl Pipeline {
 
     fn save(&mut self) -> Step<()> {
         self.p.worked = self.worked();
-        self.state.dub.store(&self.p).map_err(Failure::from)
+        self.desk().store(&self.p).map_err(Failure::from)
     }
 
     fn exec(&self, cmd: Command, on_line: impl FnMut(&str)) -> Step<Finished> {
-        let state = Arc::clone(&self.state);
-        let id = self.p.id.clone();
-        run::run(cmd, &move || state.dub.stopped(&id), on_line).map_err(Failure::from)
+        run::run(cmd, &|| self.stopped(), on_line).map_err(Failure::from)
     }
 
     fn setup(&mut self) -> Step<()> {
@@ -222,12 +231,7 @@ impl Pipeline {
             .arg(&audio);
         let r = self.exec(cmd, |_| {})?;
         if !r.ok {
-            let code = match &r.errors {
-                e if e.contains("matches no streams") => "no_audio",
-                e if e.contains("No space left") => "output_failed",
-                _ => "bad_media",
-            };
-            return Err(Failure::new(code, r.errors));
+            return Err(Failure::new(media_problem(&r.errors), r.errors));
         }
         let wanted = fs::metadata(&audio).map_or(0, |m| m.len()) * 3 + SPARE_BYTES;
         if let Some(free) = awake::free_bytes(&self.dir).filter(|&f| f < wanted) {
@@ -265,7 +269,7 @@ impl Pipeline {
             .env("PYTHONUTF8", "1")
             .args(["--ignore-config", "--no-playlist", "--no-warnings", "--newline", "--no-mtime", "--no-simulate", "--progress"])
             .args(["--encoding", "utf-8", "--match-filters", "!is_live"])
-            .args(["-S", "res:1080,vcodec:h264,acodec:m4a", "-f", "bv*+ba/b", "--merge-output-format", "mp4/mkv"])
+            .args(if self.p.captions { &SOUND_ONLY[..] } else { &WHOLE_VIDEO[..] })
             .arg("--cache-dir")
             .arg(self.state.data_dir.join("tools").join("yt-dlp-cache"))
             .arg("--js-runtimes")
@@ -278,7 +282,7 @@ impl Pipeline {
             .args(["-o", "source.%(ext)s", "--"])
             .arg(&self.p.source);
         let state = Arc::clone(&self.state);
-        let id = self.p.id.clone();
+        let (id, captions) = (self.p.id.clone(), self.p.captions);
         let mut title = None;
         let mut file = None;
         let mut top = 0.0f64;
@@ -289,7 +293,7 @@ impl Pipeline {
                 file = Some(PathBuf::from(f.trim()));
             } else if let Some(p) = line.strip_prefix("KPCT:").and_then(|p| p.trim().trim_end_matches('%').parse::<f64>().ok()) {
                 top = top.max(p);
-                state.dub.show(&id, "download", top / 10.0);
+                state.desk(captions).show(&id, "download", top / 10.0);
             }
         })?;
         if let Some(t) = title.filter(|t| !t.is_empty()) {
@@ -327,6 +331,20 @@ impl Pipeline {
         self.hw.cpu_cores.div_ceil(2).clamp(2, 8)
     }
 
+    fn separation(&self, best: bool) -> Step<Command> {
+        let mut cmd = self.sherpa("sherpa-onnx-offline-source-separation")?;
+        if best {
+            cmd.arg(format!("--uvr-model={}", self.relative(&self.tool("separate-best")?)));
+        } else {
+            let voices = self.tool("separate-fast")?;
+            cmd.arg(format!("--spleeter-vocals={}", self.relative(&voices)))
+                .arg(format!("--spleeter-accompaniment={}", self.relative(&voices.with_file_name("accompaniment.fp16.onnx"))));
+        }
+        cmd.arg(format!("--num-threads={}", self.threads()))
+            .args(["--input-wav=part.wav", "--output-vocals-wav=part-vocals.wav", "--output-accompaniment-wav=part-music.wav"]);
+        Ok(cmd)
+    }
+
     fn separate(&mut self) -> Step<()> {
         let mut source = WavReader::open(&self.dir.join("audio.wav"))?;
         let (vocals_path, music_path) = (self.dir.join("vocals.wav"), self.dir.join("music.wav"));
@@ -347,16 +365,7 @@ impl Pipeline {
             part.write(&block)?;
             part.finish()?;
             drop(part);
-            let mut cmd = self.sherpa("sherpa-onnx-offline-source-separation")?;
-            if self.p.quality.best_separation() {
-                cmd.arg(format!("--uvr-model={}", self.relative(&self.tool("separate-best")?)));
-            } else {
-                let voices = self.tool("separate-fast")?;
-                cmd.arg(format!("--spleeter-vocals={}", self.relative(&voices)))
-                    .arg(format!("--spleeter-accompaniment={}", self.relative(&voices.with_file_name("accompaniment.fp16.onnx"))));
-            }
-            cmd.arg(format!("--num-threads={}", self.threads()))
-                .args(["--input-wav=part.wav", "--output-vocals-wav=part-vocals.wav", "--output-accompaniment-wav=part-music.wav"]);
+            let cmd = self.separation(self.p.quality.best_separation())?;
             let r = self.exec(cmd, |_| {})?;
             if !r.ok {
                 return Err(Failure::new("separation_failed", r.errors));
@@ -393,20 +402,12 @@ impl Pipeline {
             return Err(Failure::new("internal", r.errors));
         }
         let mut voice = WavReader::open(&self.dir.join("voice16.wav"))?;
-        let frame = 320usize;
-        let mut levels = Vec::with_capacity((voice.frames / frame as u64) as usize + 1);
-        let mut at = 0;
-        while at < voice.frames {
-            let block = voice.read(at, frame * 4096)?;
-            at += block.len() as u64;
-            let floats: Vec<f32> = block.iter().map(|&s| s as f32 / 32768.0).collect();
-            levels.extend(floats.chunks(frame).map(audio::rms));
-        }
+        let levels = Self::levels(&mut voice)?;
         let chunks: Vec<(f64, f64)> = audio::quiet_cuts(&levels, 0.02, LISTEN_SECONDS)
             .into_iter()
-            .filter(|(a, b)| levels[(a / 0.02) as usize..((b / 0.02) as usize).min(levels.len())].iter().any(|&l| l > 0.004))
+            .filter(|&(a, b)| Self::audible(&levels, a, b))
             .collect();
-        self.recognize_language(&mut voice, &levels, &chunks)?;
+        self.recognize_language(&mut voice, &levels, &chunks, LANGUAGE_SAMPLES)?;
         let (wide, timed) = (scripts::wide(&self.p.spoken), scripts::timed(&self.p.spoken));
         if wide {
             self.install(tools::listeners(timed), None)?;
@@ -455,7 +456,25 @@ impl Pipeline {
         self.save()
     }
 
-    fn recognize_language(&mut self, voice: &mut WavReader, levels: &[f32], chunks: &[(f64, f64)]) -> Step<()> {
+    fn levels(voice: &mut WavReader) -> Step<Vec<f32>> {
+        let frame = 320usize;
+        let mut levels = Vec::with_capacity((voice.frames / frame as u64) as usize + 1);
+        let mut at = 0;
+        while at < voice.frames {
+            let block = voice.read(at, frame * 4096)?;
+            at += block.len() as u64;
+            let floats: Vec<f32> = block.iter().map(|&s| s as f32 / 32768.0).collect();
+            levels.extend(floats.chunks(frame).map(audio::rms));
+        }
+        Ok(levels)
+    }
+
+    fn audible(levels: &[f32], start: f64, end: f64) -> bool {
+        let frame = |at: f64| ((at / LEVEL_STEP) as usize).min(levels.len());
+        levels[frame(start)..frame(end)].iter().any(|&l| l > 0.004)
+    }
+
+    fn recognize_language(&mut self, voice: &mut WavReader, levels: &[f32], chunks: &[(f64, f64)], checks: usize) -> Step<()> {
         if !self.p.spoken.is_empty() {
             return Ok(());
         }
@@ -466,7 +485,7 @@ impl Pipeline {
             let parts = ((b - a) / LANGUAGE_SECONDS).round().max(1.0) as usize;
             starts.extend((0..parts).map(|n| a + n as f64 * LANGUAGE_SECONDS));
         }
-        for group in starts.chunks(starts.len().div_ceil(LANGUAGE_SAMPLES).max(1)) {
+        for group in starts.chunks(starts.len().div_ceil(checks).max(1)) {
             self.check()?;
             let Some(start) = group.iter().copied().max_by(|&a, &b| loud(a).total_cmp(&loud(b))) else { continue };
             let samples = voice.read((start * 16000.0) as u64, (LANGUAGE_SECONDS * 16000.0) as usize)?;
@@ -585,7 +604,7 @@ impl Pipeline {
         let r = self.exec(cmd, |line| {
             if let Some(result) = listener::parse_line(line) {
                 results.push(result);
-                self.state.dub.show(&self.p.id, &self.p.stage, percent(results.len() as f64 / count as f64));
+                self.desk().show(&self.p.id, &self.p.stage, percent(results.len() as f64 / count as f64));
             }
         })?;
         let _ = fs::remove_file(self.dir.join("listen.json"));
@@ -1277,6 +1296,14 @@ fn parse_study(reply: &str) -> (String, String) {
         other => other.to_string(),
     };
     (language, notes.chars().take(900).collect())
+}
+
+fn media_problem(errors: &str) -> &'static str {
+    match errors {
+        e if e.contains("matches no streams") => "no_audio",
+        e if e.contains("No space left") => "output_failed",
+        _ => "bad_media",
+    }
 }
 
 fn link_failure(errors: &str) -> Failure {

@@ -416,3 +416,23 @@
 "正在加载模型，最多约一分钟…" = "Loading the models, up to a minute…";
 "模型已就绪" = "Models ready";
 "还会下载 Katydid 本地 AI 的模型。" = "It also downloads the Katydid Local AI models.";
+
+"用链接准备字幕" = "Subtitles from a link";
+"准备字幕" = "Prepare subtitles";
+"关掉字幕" = "Turn off subtitles";
+"字幕准备好了，播放视频吧" = "Subtitles ready: start the video";
+"正在找视频放到哪里…" = "Looking for the point in the video…";
+"这一段还在准备…" = "Still preparing this part…";
+"Katydid 先听完视频的声音并翻译，你在浏览器里播放时，字幕会和说话的人同步出现。" = "Katydid listens to the video and translates it ahead of you. When you play it in your browser, each subtitle appears as the person speaks.";
+"视频要开着声音播放，Katydid 靠声音知道放到哪里。暂停、跳转都会自动跟上。" = "Play the video with its sound on: that is how Katydid knows where you are. It follows pauses and jumps by itself.";
+"先结束正在听的会议或视频，再准备字幕。" = "Stop listening first, then prepare the subtitles.";
+"第一次会下载 %@ 的组件。" = "The first time downloads %@ of components.";
+"正在准备字幕…" = "Preparing the subtitles…";
+"正在准备字幕，不到一分钟就好…" = "Preparing the subtitles, less than a minute left…";
+"正在准备字幕，大约还要 %lld 分钟…" = "Preparing the subtitles, about %lld min left…";
+"下载字幕所需的组件" = "Downloading the subtitle components";
+"下载视频的声音" = "Downloading the video's audio";
+"听写并翻译" = "Transcribing and translating";
+"这台电脑还不支持从链接准备字幕。" = "Subtitles from a link don't work on this computer yet.";
+"这种语言还不能提前准备字幕，请用实时字幕。" = "Subtitles can't be prepared ahead in this language yet. Use live subtitles instead.";
+"字幕没能准备好，可以再试一次。" = "The subtitles couldn't be prepared. You can try again.";

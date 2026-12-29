@@ -2276,6 +2276,54 @@ static class Tests
         Equal(0L, list.Missing("xx", "fast"), "unknown language");
     }
 
+    public static void PreparedSubtitlesFollowTheVideo()
+    {
+        CaptionLine[] lines = [new(10, 12, "Hi", "Ciao"), new(12.1, 13, "Bye", ""), new(20, 21, "A long one", new string('a', 51))];
+        Equal(null, Captions.Showing(lines, 9.9), "before");
+        Equal("Ciao", Captions.Showing(lines, 9.96)?.Shown, "a touch early");
+        Equal("Bye", Captions.Showing(lines, 12.1)?.Shown, "the next one replaces it, untranslated when there is no translation");
+        Equal(null, Captions.Showing(lines, 13.6), "gone after the voice");
+        Check(Captions.Showing(lines, 22.9) is not null && Captions.Showing(lines, 23.1) is null, "long lines stay long enough to read");
+
+        var point = Captions.ParsePoint("""{"state":"following","position":9.0,"speed":1.5,"prepared":30,"lines":[{"start":10,"end":12,"text":"Hi","translation":"Ciao"}]}""")!;
+        Equal(10.5, Captions.Now(point, 1), "the clock runs between answers");
+        Equal(13.5, Captions.Now(point, 60), "but not for long without one");
+        Equal(9.0, Captions.Now(point with { State = "paused" }, 5), "a pause holds it");
+        var status = Captions.ParseStatus("""{"job":{"id":"1","source":"https://a.b/c","target":"it","quality":"fast","title":"Clip","state":"running","stage":"listen","percent":3,"error":null,"detail":null,"speakers":0,"lines":2,"output":null},"seconds":60,"prepared":30,"ready":true,"wait":0,"missing_bytes":7}""")!;
+        Check(status.Working && status.Followable, "status");
+        CaptionShow See(CaptionPoint? p, double since = 0, bool followed = false, double lost = 0, bool ready = true) => Captions.View(status with { Ready = ready }, p, since, followed, lost).Show;
+        Equal(CaptionShow.Waiting, See(null, ready: false), "not ready");
+        Equal(CaptionShow.Ready, See(null), "ready");
+        Equal(CaptionShow.Line, See(point, 1), "line");
+        Equal(CaptionShow.Nothing, See(point), "no one speaks");
+        Equal(CaptionShow.NotYet, See(point with { Position = 40 }), "past what is prepared");
+        var lost = point with { State = "searching", Position = null };
+        Equal(CaptionShow.Nothing, See(lost, followed: true, lost: 1), "a moment of doubt");
+        Equal(CaptionShow.Searching, See(lost, followed: true, lost: 5), "an advert");
+        Equal(null, Captions.ParseStatus("""{"job":null,"missing_bytes":5}""")!.Job, "nothing prepared");
+    }
+
+    public static async Task CapturedSoundIsSentInOrder()
+    {
+        var sent = new List<int>();
+        var now = 0.0;
+        var gate = new TaskCompletionSource<CaptionPoint?>();
+        var feed = new CaptionFeed(pcm => { sent.Add(pcm.Length); return sent.Count == 1 ? gate.Task : Task.FromResult<CaptionPoint?>(new("searching", null, 1, 0, [])); }, () => now);
+        await feed.Hear(new short[1000]);
+        Equal(0, sent.Count, "too little to send");
+        var first = feed.Hear(new short[3000]);
+        now = 1;
+        await feed.Hear(new short[2000]); await feed.Hear(new short[2500]);
+        Equal(1, sent.Count, "one request at a time");
+        now = 1.5;
+        gate.SetResult(new("following", 5, 1, 9, []));
+        await first;
+        Check(sent.SequenceEqual([8000, 9000]), "what waited goes together");
+        Check(feed.Followed && feed.Point?.State == "searching" && feed.Since == 0.5, "the answer belongs to when the sound was heard");
+        now = 7;
+        Equal(5.5, feed.LostFor, "lost since");
+    }
+
     public static async Task LocalEngineSendsTheSidecarToken()
     {
         var dir = Path.Combine(Path.GetTempPath(), "katydid-sidecar-" + Environment.ProcessId);

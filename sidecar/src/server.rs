@@ -28,6 +28,7 @@ pub struct AppState {
     pub stt_queue: SttQueue,
     pub chats: AtomicUsize,
     pub dub: crate::dub::DubManager,
+    pub captions: crate::dub::captions::Captions,
 }
 
 impl AppState {
@@ -41,6 +42,7 @@ impl AppState {
             manifest_source: source.to_string(),
             workers: Mutex::new(WorkerManager::new(data_dir.clone())),
             dub: crate::dub::DubManager::new(&data_dir),
+            captions: crate::dub::captions::Captions::new(&data_dir),
             data_dir,
             selected_profile: Mutex::new(default_profile),
             download: Arc::new(Mutex::new(DownloadProgress::default())),
@@ -50,6 +52,10 @@ impl AppState {
             stt_queue: SttQueue::new(),
             chats: AtomicUsize::new(0),
         })
+    }
+
+    pub fn desk(&self, captions: bool) -> &crate::dub::DubManager {
+        if captions { &self.captions.jobs } else { &self.dub }
     }
 
     fn publish_token(&self) {
@@ -342,7 +348,14 @@ pub fn handle_request(mut req: Request, state: Arc<AppState>) {
             let body = read_json(&mut req);
             crate::dub::handle(&state, path.trim_start_matches("/v1/katydid/dub"), &body)
         }
+        (Method::Get, "/v1/katydid/captions") => (200, crate::dub::captions::status(&state)),
+        (Method::Post, path) if path.starts_with("/v1/katydid/captions/") => {
+            let mut raw = Vec::new();
+            let _ = req.as_reader().read_to_end(&mut raw);
+            crate::dub::captions::handle(&state, path.trim_start_matches("/v1/katydid/captions"), &raw)
+        }
         (Method::Post, "/v1/katydid/shutdown") => {
+            state.captions.jobs.stop_all();
             state.dub.stop_all();
             state.workers.lock().unwrap().unload();
             state.shutdown.store(true, Ordering::Relaxed);

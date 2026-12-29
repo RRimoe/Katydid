@@ -72,6 +72,16 @@ pub fn needed(best_separation: bool, from_link: bool, hw: &HardwareInfo) -> Vec<
         .collect()
 }
 
+pub fn for_captions(from_link: bool, hw: &HardwareInfo) -> Vec<&'static DubFile> {
+    let wanted = |f: &&DubFile| matches!(f.role.as_str(), "ffmpeg" | "language" | "language-decoder" | "separate-fast") || (from_link && f.role == "deno");
+    manifest().files.iter().filter(|f| f.os.is_empty() || (f.os == hw.os && f.arch == hw.arch)).filter(wanted).collect()
+}
+
+pub fn missing_for_captions(data_dir: &Path, hw: &HardwareInfo) -> u64 {
+    let files: u64 = for_captions(true, hw).iter().filter(|f| !f.installed(data_dir)).map(|f| f.size_bytes).sum();
+    files + missing_ytdlp(data_dir)
+}
+
 pub fn listeners(timed: bool) -> Vec<&'static DubFile> {
     let wanted = |f: &&DubFile| matches!(f.role.as_str(), "listen" | "listen-audio") || (timed && f.role == "listen-times");
     manifest().files.iter().filter(wanted).collect()
@@ -83,8 +93,11 @@ pub fn missing_bytes(data_dir: &Path, best_separation: bool, hw: &HardwareInfo) 
         .filter(|f| !f.installed(data_dir))
         .map(|f| f.size_bytes)
         .sum();
-    let ytdlp = if ytdlp_path(data_dir).is_file() { 0 } else { YTDLP_SIZE };
-    files + ytdlp
+    files + missing_ytdlp(data_dir)
+}
+
+fn missing_ytdlp(data_dir: &Path) -> u64 {
+    if ytdlp_path(data_dir).is_file() { 0 } else { YTDLP_SIZE }
 }
 
 pub fn role_path(data_dir: &Path, role: &str, hw: &HardwareInfo) -> Option<PathBuf> {

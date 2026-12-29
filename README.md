@@ -10,7 +10,7 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/RRimoe/Katydid/releases"><img src="https://img.shields.io/badge/Version-v0.5.3-00C885?style=for-the-badge&logoColor=091311" alt="Version v0.5.3"></a>
+  <a href="https://github.com/RRimoe/Katydid/releases"><img src="https://img.shields.io/badge/Version-v0.6.0-00C885?style=for-the-badge&logoColor=091311" alt="Version v0.6.0"></a>
   &nbsp;
   <a href="README.md"><img src="https://img.shields.io/badge/English-Active-1C212C?style=for-the-badge" alt="English"></a>
   &nbsp;
@@ -54,6 +54,7 @@ Instead of asking users to register API keys, configure local ports, or manually
 - **Dynamic Memory Guard (Anti-Swap)**: Checks free RAM and VRAM before every meeting, safely downgrades to a lighter profile if memory is tight, and unloads the models when the call ends. On Windows the models load when the app opens and stay in memory (about 4.5 GB with the Light profile) so listening starts at once; one switch turns that off.
 - **Meeting or Video (Windows)**: Video mode shows only the translation as it is written, without speakers or notes, for the lowest delay.
 - **Dub a video (new in 0.5.0)**: Paste a link or drop a file: Katydid translates the lines, speaks them in a voice cloned from each person, keeps the music and effects, and saves an MKV with both audio tracks and both subtitles. See [Dub a video](#dub-a-video).
+- **Subtitles from a link (Windows, new in 0.6.0)**: Give Katydid the video's link first: it listens and translates ahead of you, then shows each subtitle as the person speaks. See [Subtitles from a link](#subtitles-from-a-link).
 - **Local mode**: With the Katydid local AI service and its offline switch on (both are the default), recognition, translation, notes, and voices run on your computer and Google Translate is never called. Records, recordings, and voiceprints are stored only on your computer. A few things still go online; see [What goes online](#what-goes-online).
 - **Built-in VAD & tuned defaults**: Voice Activity Detection filters silence before transcription; an `8192`-token context window, Flash Attention, and short translation prompts are pre-configured in the manifest.
 - **Katydid Dark Theme & Multilingual UI**: Cohesive dark UI across Windows, macOS, and Linux, fully localized in **Italian**, **English**, **Chinese**, **Japanese**, and **Korean**.
@@ -73,6 +74,18 @@ Get the latest version from the **[Releases page](https://github.com/RRimoe/Katy
 | **Linux** Ubuntu 22.04 or 24.04 | `Katydid-<version>-Linux.tar.gz` | `tar xzf Katydid-<version>-Linux.tar.gz && katydid-linux/install.sh` |
 
 Then open Katydid, pick a hardware profile, and wait for its models to download, about 4 to 7.5 GB depending on the profile. Dubbing downloads its own components the first time you use it.
+
+---
+
+## Subtitles from a link
+
+Live subtitles come a moment after the voice, because a sentence has to be heard before it can be translated. On Windows, **Subtitles from a link** in the tray panel removes that delay:
+
+1. Paste the video's link, or drop a file, and pick the language. Katydid downloads only the audio, then transcribes and translates it.
+2. When the bar at the bottom of the screen says so, play the video in your browser or player with its sound on. There is no need to wait for the whole video: Katydid keeps preparing ahead of you. On a computer without a graphics card and with fast talkers it may ask for a longer head start.
+3. Katydid compares the computer's sound with the audio it downloaded, so it knows where you are. It follows pauses, jumps, and playback at 0.75x, 1.25x, and 1.5x, and waits while an advert plays.
+
+It understands 25 European languages, Japanese, Korean, Chinese, and Cantonese. The video has to be one `yt-dlp` can download without signing in. If the video is muted, Katydid can't tell where you are.
 
 ---
 
@@ -140,6 +153,7 @@ In local mode (**Settings › AI Service › Katydid Local AI** with **100% loca
 
 - **Model downloads**: when you pick a profile, the sidecar downloads its models and runtimes (`llama.cpp`, `whisper.cpp`, `sherpa-onnx`) from Hugging Face and GitHub Releases. After that they run offline.
 - **Dubbing**: the first time you dub a video, the sidecar downloads the dubbing components from Hugging Face and GitHub Releases. For a link, `yt-dlp` contacts the video's site from your computer, and the sidecar checks GitHub once a day for a newer `yt-dlp`. Transcription, translation, and voices run on your computer.
+- **Subtitles from a link**: the same downloads as dubbing, without the voices: `yt-dlp` fetches the video's audio from its site. The sound of the computer is compared with it on your computer only.
 - **Model manifest**: each time the sidecar starts, it fetches `sidecar/models-manifest.json` from this repository's `main` branch on GitHub.
 - **Update checks**: the apps ask the GitHub API for new Katydid releases at launch and every few hours. No audio or text is sent. There is no switch for this yet.
 - **Things you start yourself**: sharing a meeting link uploads that meeting to the share server (still upstream Cicada's `cicada.indaloop.app`); setting up the virtual microphone downloads VB-Cable or BlackHole; links in the app open in your browser.
