@@ -432,7 +432,11 @@ impl Pipeline {
         let mut lines = sound.gather(lines);
         let voices = self.voices(&lines.iter().map(|l| ("voice16.wav", l.start, l.end)).collect::<Vec<_>>())?;
         let seconds: Vec<f64> = lines.iter().map(Line::seconds).collect();
-        for (line, speaker) in lines.iter_mut().zip(speakers::group(&voices, &seconds)) {
+        let mut pitches = Vec::new();
+        for l in &lines {
+            pitches.push(audio::pitch(&voice.read_mono(l.start, l.seconds().min(REFERENCE_SECONDS))?, 16000));
+        }
+        for (line, speaker) in lines.iter_mut().zip(speakers::cast(&voices, &seconds, &pitches)) {
             line.speaker = speaker;
         }
         let mut lines = plan::merge_short(lines);

@@ -6,6 +6,14 @@ use std::path::Path;
 pub const WORKER_ARG: &str = "speaker-worker";
 const SAME_VOICE: f32 = 0.27;
 const RELIABLE_SECONDS: f64 = 1.2;
+const MAIN_SECONDS: f64 = 5.0;
+const BELONGS: f32 = 0.25;
+const LEAD: f32 = 0.1;
+const TONE_COST: f32 = 0.3;
+const FARTHEST_TONE: f32 = 0.5;
+const PRESENT: f32 = 0.08;
+const AROUND: usize = 3;
+const FEW_VOICES: f64 = 0.8;
 const MOST_COMPARED: usize = 3000;
 const TAG: &str = "KVOICE ";
 
@@ -91,6 +99,61 @@ pub fn group(voices: &[Option<Vec<f32>>], seconds: &[f64]) -> Vec<usize> {
         .map(|i| {
             let near = (1..=out.len()).flat_map(|d| [i.checked_sub(d), Some(i + d)]).flatten();
             known[i].or_else(|| near.filter_map(|j| known.get(j).copied().flatten()).next()).unwrap_or(0)
+        })
+        .collect()
+}
+
+struct Main {
+    label: usize,
+    center: Vec<f32>,
+    pitch: Option<f32>,
+}
+
+pub fn cast(voices: &[Option<Vec<f32>>], seconds: &[f64], pitches: &[Option<f32>]) -> Vec<usize> {
+    let labels = group(voices, seconds);
+    let solid = |i: usize| voices[i].is_some() && seconds[i] >= RELIABLE_SECONDS;
+    let count = labels.iter().max().map_or(0, |m| m + 1);
+    let mains: Vec<Main> = (0..count)
+        .filter_map(|label| {
+            let own: Vec<usize> = (0..labels.len()).filter(|&i| labels[i] == label && solid(i)).collect();
+            if own.iter().map(|&i| seconds[i]).sum::<f64>() < MAIN_SECONDS {
+                return None;
+            }
+            let mut center = vec![0.0; voices[own[0]].as_ref()?.len()];
+            for &i in &own {
+                let weight = seconds[i] as f32;
+                center.iter_mut().zip(voices[i].iter().flatten()).for_each(|(c, x)| *c += x * weight);
+            }
+            let mut tones: Vec<f32> = own.iter().filter_map(|&i| pitches[i]).collect();
+            tones.sort_by(f32::total_cmp);
+            Some(Main { label, center: unit(center)?, pitch: tones.get(tones.len() / 2).copied() })
+        })
+        .collect();
+    if mains.is_empty() {
+        return labels;
+    }
+    let is_main = |label: usize| mains.iter().any(|m| m.label == label);
+    let said = |main: bool| (0..labels.len()).filter(|&i| solid(i) && (!main || is_main(labels[i]))).map(|i| seconds[i]).sum::<f64>();
+    let few = said(true) >= said(false) * FEW_VOICES;
+    (0..labels.len())
+        .map(|i| {
+            if solid(i) && is_main(labels[i]) {
+                return labels[i];
+            }
+            let around = i.saturating_sub(AROUND)..(i + AROUND + 1).min(labels.len());
+            let mut scores: Vec<(f32, f32, usize)> = mains
+                .iter()
+                .map(|m| {
+                    let alike = voices[i].as_ref().map_or(0.0, |v| dot(v, &m.center));
+                    let far = pitches[i].zip(m.pitch).map_or(0.0, |(a, b)| (a / b).log2().abs().min(FARTHEST_TONE));
+                    let present = around.clone().any(|j| j != i && solid(j) && labels[j] == m.label);
+                    (alike - far * TONE_COST + if present { PRESENT } else { 0.0 }, alike, m.label)
+                })
+                .collect();
+            scores.sort_by(|a, b| b.0.total_cmp(&a.0));
+            let (score, alike, label) = scores[0];
+            let sure = alike >= BELONGS && scores.get(1).is_none_or(|next| score - next.0 >= LEAD);
+            if sure || (few && !solid(i)) { label } else { labels[i] }
         })
         .collect()
 }
@@ -184,6 +247,32 @@ mod tests {
         assert_ne!(labels[0], labels[1]);
         assert_eq!(group(&[None, None], &[1.0, 1.0]), [0, 0]);
         assert!(group(&[], &[]).is_empty());
+    }
+
+    #[test]
+    fn stray_lines_join_the_main_voices_by_sound_and_tone() {
+        let voices = vec![
+            voice(0, 0.2, 0),
+            voice(1, 0.2, 1),
+            voice(0, 0.2, 2),
+            voice(1, 0.2, 3),
+            voice(1, 3.0, 4),
+            voice(5, 0.0, 0),
+            voice(6, 0.0, 0),
+            voice(0, 5.0, 5),
+        ];
+        let seconds = [3.0, 3.0, 3.0, 3.0, 1.5, 1.5, 0.5, 0.5];
+        let pitches = [Some(110.0), Some(180.0), Some(115.0), Some(190.0), Some(240.0), Some(150.0), Some(185.0), Some(112.0)];
+        let labels = cast(&voices, &seconds, &pitches);
+        assert_eq!(labels[4], labels[1]);
+        assert!(![labels[0], labels[1]].contains(&labels[5]));
+        assert_eq!(labels[6], labels[1]);
+        assert_eq!(labels[7], labels[0]);
+        let crowd: Vec<_> = voices.iter().cloned().chain([2, 3, 4, 7].map(|n| voice(n, 0.0, 0))).chain([voice(2, 1.0, 9)]).collect();
+        let labels = cast(&crowd, &[&seconds[..], &[2.0, 2.0, 2.0, 2.0, 0.5]].concat(), &[&pitches[..], &[None; 5]].concat());
+        assert_eq!(labels[12], labels[8]);
+        assert_eq!(cast(&voices[..1], &[1.0], &[None]), [0]);
+        assert!(cast(&[], &[], &[]).is_empty());
     }
 
     #[test]
