@@ -65,6 +65,14 @@ impl Quality {
         }
     }
 
+    pub fn voices(self) -> usize {
+        match self {
+            Self::Fast => 2,
+            Self::Balanced => 4,
+            Self::Cinema => 6,
+        }
+    }
+
     pub fn likeness(self) -> f64 {
         match self {
             Self::Fast | Self::Balanced => 0.45,
@@ -97,11 +105,11 @@ pub enum JobState {
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct Speaker {
     pub reference: Option<String>,
-    #[serde(default)]
-    pub said: String,
     pub seconds: f64,
     pub pitch: Option<f32>,
     pub rate: f64,
+    #[serde(default)]
+    pub native: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]

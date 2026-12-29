@@ -1,7 +1,6 @@
 const PARAKEET: &str = "bg hr cs da nl en et fi fr de el hu it lv lt mt pl pt ro ru sk sl es sv uk";
 const WIDE: &str = "ja ko zh yue th vi id ms hi tl ar fa tr mk";
 const TIMED: &str = "ja ko zh yue";
-const CLONED_WITH_TEXT: &str = "zh en ja ko de fr ru pt es it";
 const CRIES: &str = "うわ うわあ わあ うお うおお きゃ きゃあ ぎゃ ぎゃあ ぐあ ぐああ ぐわ はあ ふう ひい ひえ へえ あはは うふふ えへへ 啊呀 哎呀 으아 으악 꺄악 하아 아악";
 const SOUNDS: &str = "ah aha ahah oh oho ooh uh uhuh huh eh ehm hm hmh mhm mm mh argh arg agh ugh urgh grr brr sh psh psst pst pf pff pft tsk ow aw oof whoa ах ох эх ух хм мм";
 const ALONE: &str = "あうおはひふわん아으하악꺄흐흑啊呃哈嘿呜嗯";
@@ -16,10 +15,6 @@ pub fn wide(code: &str) -> bool {
 
 pub fn timed(code: &str) -> bool {
     lists(TIMED, code)
-}
-
-pub fn cloned_with_text(code: &str) -> bool {
-    lists(CLONED_WITH_TEXT, code)
 }
 
 pub fn majority(heard: &[String]) -> Option<String> {

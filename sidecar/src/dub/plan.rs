@@ -38,8 +38,6 @@ pub struct Take {
     pub seconds: f64,
     pub drift: f64,
     #[serde(default)]
-    pub own: bool,
-    #[serde(default)]
     pub clarity: Option<f64>,
     #[serde(default)]
     pub likeness: Option<f64>,
@@ -84,17 +82,6 @@ impl Line {
 
     pub fn best(&self) -> Option<&Take> {
         self.takes.iter().max_by(|a, b| a.score().total_cmp(&b.score()))
-    }
-
-    pub fn from_itself(&self, take: usize) -> bool {
-        if take < 2 {
-            return take == 0;
-        }
-        let best = |own: bool| {
-            let scores = self.takes.iter().filter(|t| t.own == own).map(Take::score);
-            scores.fold(f64::NEG_INFINITY, f64::max)
-        };
-        best(true) >= best(false)
     }
 
     pub fn spans(&self) -> Vec<Span> {
@@ -467,6 +454,18 @@ pub fn could_be(text: &str, target: &str, source: &str) -> bool {
     text.split_whitespace().count() < 4 || !detect_language(text).is_some_and(wrong)
 }
 
+pub fn voice_text(target: &str) -> Option<&'static str> {
+    Some(match target {
+        "it" => "Certo, oggi parliamo con calma di quello che è successo. Prima raccontami tutto dall'inizio, poi decidiamo insieme che cosa fare.",
+        "en" => "Of course, today we can talk calmly about what happened. First tell me everything from the beginning, then we decide together what to do.",
+        "es" => "Claro, hoy hablamos con calma de lo que ha pasado. Primero cuéntame todo desde el principio, luego decidimos juntos qué hacer.",
+        "fr" => "Bien sûr, aujourd'hui on parle calmement de ce qui s'est passé. Raconte-moi d'abord tout depuis le début, puis on décide ensemble quoi faire.",
+        "de" => "Natürlich, heute sprechen wir in Ruhe über das, was passiert ist. Erzähl mir zuerst alles von Anfang an, dann entscheiden wir zusammen, was wir tun.",
+        "pt" => "Claro, hoje vamos falar com calma sobre o que aconteceu. Primeiro me conta tudo desde o início, depois decidimos juntos o que fazer.",
+        _ => return None,
+    })
+}
+
 pub fn iso639_2(code: &str) -> &str {
     match code {
         "it" => "ita",
@@ -693,6 +692,7 @@ mod tests {
         assert!(could_be("Ok, Tom.", "it", "en"));
         assert!(could_be("Le prime civiltà, le prime macchine, il primo viaggio nello spazio.", "it", "en"));
         assert!(!could_be("The philosophers focused on the Bible and it was written in Latin.", "it", "und"));
+        assert!(crate::dub::tools::manifest().targets.iter().all(|t| voice_text(t).is_some_and(|v| could_be(v, t, "und"))));
     }
 
     #[test]
@@ -772,14 +772,6 @@ mod tests {
         let line = Line { takes: vec![take(0.5, 0.9, 0.0), take(0.95, 0.3, 0.1), take(1.0, 0.6, 0.1), take(1.0, 0.6, 0.5)], ..Default::default() };
         assert_eq!(line.best(), Some(&line.takes[2]));
         assert_eq!(Line { start: 1.0, end: 2.0, ..Default::default() }.spans(), [(1.0, 2.0)]);
-    }
-
-    #[test]
-    fn later_takes_imitate_the_sample_that_worked() {
-        let take = |own, likeness| Take { own, clarity: Some(1.0), likeness: Some(likeness), ..Default::default() };
-        let line = |a, b| Line { takes: vec![take(true, a), take(false, b)], ..Default::default() };
-        assert!(line(0.1, 0.6).from_itself(0) && !line(0.6, 0.1).from_itself(1));
-        assert!(line(0.6, 0.1).from_itself(2) && !line(0.1, 0.6).from_itself(3));
     }
 
     #[test]
