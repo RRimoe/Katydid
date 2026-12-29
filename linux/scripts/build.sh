@@ -13,7 +13,9 @@ for lang in zh-Hans en ja ko it; do
   [ -f "$here/strings/$lang.lproj/Linux.strings" ] && cp "$here/strings/$lang.lproj/Linux.strings" "$out/lproj/$lang.lproj/"
 done
 mkdir -p "$out/bin" && cp "$here/bin/katydid" "$out/bin/"
-if [ "$(uname)" = Linux ] && command -v cargo >/dev/null 2>&1 && [ -f "$root/sidecar/Cargo.toml" ]; then
+if [ -f "$here/native/out/katydid-sidecar" ]; then
+  install -m 755 "$here/native/out/katydid-sidecar" "$out/bin/katydid-sidecar"
+elif [ "$(uname)" = Linux ] && command -v cargo >/dev/null 2>&1 && [ -f "$root/sidecar/Cargo.toml" ]; then
   cargo build --release --manifest-path "$root/sidecar/Cargo.toml" && cp "$root/sidecar/target/release/katydid-sidecar" "$out/bin/katydid-sidecar" || true
 fi
 mkdir -p "$out/models" "$out/lib" && cp "$here/models/voiceprint.bin" "$out/models/"

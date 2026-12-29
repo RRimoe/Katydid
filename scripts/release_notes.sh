@@ -10,7 +10,7 @@ PREV=$(awk -v v="$VERSION" '/^## / { if (seen) { print $2; exit } if ($2 == v) s
 echo
 echo "---"
 echo
-[[ -n "$PREV" ]] && echo "**Full changelog**: https://github.com/RRimoe/Katydid/compare/v$PREV...v$VERSION" && echo
+[[ -n "$PREV" ]] && git ls-remote --exit-code --tags origin "refs/tags/v$PREV" >/dev/null 2>&1 && echo "**Full changelog**: https://github.com/RRimoe/Katydid/compare/v$PREV...v$VERSION" && echo
 echo "Katydid is a fork of Cicada: https://github.com/wquguru/cicada"
 echo
 for p in ${PLATFORMS:-$(scripts/release_platforms.sh "$VERSION")}; do
