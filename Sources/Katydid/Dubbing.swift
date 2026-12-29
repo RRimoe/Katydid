@@ -208,11 +208,15 @@ final class DubCenter: ObservableObject {
 
     func start(_ source: String) async -> String? {
         guard await KatydidSidecar.ensureRunning(port: settings.sidecarPort) else { return "internal" }
-        UNUserNotificationCenter.current().requestAuthorization(options: [.alert]) { _, _ in }
+        askToNotify()
         let body = ["source": source, "target": target, "quality": quality, "output_dir": folder.path]
         let error = await KatydidSidecar.dub("", body, port: settings.sidecarPort)
         await refresh()
         return error
+    }
+
+    private func askToNotify() {
+        UNUserNotificationCenter.current().requestAuthorization(options: [.alert]) { _, _ in }
     }
 
     func pause(_ id: String) async { await act("/pause", id) }

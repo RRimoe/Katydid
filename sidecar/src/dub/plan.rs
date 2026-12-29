@@ -6,6 +6,12 @@ use serde_json::Value;
 pub const SENTENCE_GAP: f64 = 0.7;
 pub const MERGE_GAP: f64 = 0.45;
 pub const THOUGHT_GAP: f64 = 1.2;
+const BROKEN_GAP: f64 = 1.5;
+const FRAGMENT_WORDS: usize = 2;
+const BRIEF_WORDS: usize = 3;
+const MOSTLY_SPOKEN: f64 = 0.55;
+const LOW_VOICE: f32 = 145.0;
+const HIGH_VOICE: f32 = 155.0;
 pub const SHORT_LINE: f64 = 1.4;
 const FASTEST_SPEECH: f64 = 10.0;
 pub const MAX_LINE: f64 = 11.0;
@@ -228,7 +234,11 @@ pub fn merge_short(lines: Vec<Line>) -> Vec<Line> {
             let close = line.start - prev.end <= MERGE_GAP;
             let short = prev.seconds() < SHORT_LINE || line.seconds() < SHORT_LINE;
             let unfinished = line.start - prev.end <= THOUGHT_GAP && !ends_sentence(&prev.text) && goes_on(&line.text);
-            if prev.speaker == line.speaker && (unfinished || (close && short)) && line.end - prev.start <= MAX_LINE {
+            let same = prev.speaker == line.speaker;
+            if (broken(prev, &line) || (same && (unfinished || (close && short)))) && line.end - prev.start <= MAX_LINE {
+                if line.seconds() > prev.seconds() {
+                    prev.speaker = line.speaker;
+                }
                 prev.end = line.end;
                 prev.text = scripts::joined([prev.text.as_str(), &line.text]);
                 continue;
@@ -249,6 +259,50 @@ pub fn compact_speakers(lines: &mut [Line]) -> usize {
         l.speaker = index;
     }
     order.len()
+}
+
+fn broken(prev: &Line, line: &Line) -> bool {
+    let continues = line.text.chars().find(|c| c.is_alphabetic()).is_some_and(char::is_lowercase);
+    let fragment = word_count(&prev.text).min(word_count(&line.text)) <= FRAGMENT_WORDS;
+    continues && fragment && !ends_sentence(&prev.text) && line.start - prev.end <= BROKEN_GAP
+}
+
+fn word_count(text: &str) -> usize {
+    let plain = normalized(text);
+    if plain.chars().any(scripts::unspaced) { plain.chars().filter(|c| *c != ' ').count().div_ceil(2) } else { plain.split_whitespace().count() }
+}
+
+pub fn brief(text: &str) -> bool {
+    word_count(text) <= BRIEF_WORDS
+}
+
+pub fn padded(option: &str, original: &str) -> bool {
+    let sentences = |t: &str| t.split_whitespace().filter(|w| ends_sentence(w)).count().max(1);
+    scripts::latin(original) && sentences(option) > sentences(original)
+}
+
+pub fn natural_chars(text: &str, target: &str) -> Option<usize> {
+    scripts::latin(text).then(|| (syllables(text) as f64 * 1.5 * chars_per_syllable(target)) as usize)
+}
+
+fn gender(pitch: Option<f32>) -> Option<(&'static str, &'static str)> {
+    match pitch? {
+        p if p >= HIGH_VOICE => Some(("a woman or a girl", "feminine")),
+        p if p <= LOW_VOICE => Some(("a man", "masculine")),
+        _ => None,
+    }
+}
+
+pub fn who_talks(number: usize, speaker: Option<f32>, listener: Option<f32>, target: &str) -> String {
+    let every = |word, forms| format!("every {target} word about \"{word}\" is {forms}");
+    match (gender(speaker), gender(listener)) {
+        (Some((me, mine)), Some((you, yours))) => {
+            format!(" Speaker {number} is {me} and talks to {you}: {}, {}.", every("I", mine), every("you", yours))
+        }
+        (Some((me, mine)), None) => format!(" Speaker {number} is {me}: {}.", every("I", mine)),
+        (None, Some((you, yours))) => format!(" Speaker {number} talks to {you}: {}.", every("you", yours)),
+        (None, None) => String::new(),
+    }
 }
 
 pub fn room_after(lines: &[Line], index: usize, total: f64) -> f64 {
@@ -330,6 +384,17 @@ pub fn misfit(seconds: f64, slot: f64, room: f64) -> f64 {
 pub fn best_option(options: &[String], slot: f64, room: f64, rate: f64) -> Option<usize> {
     let cost = |i: usize| misfit(estimate_seconds(&options[i], rate), slot, room) + i as f64 * 0.02;
     (0..options.len()).min_by(|&a, &b| cost(a).total_cmp(&cost(b)))
+}
+
+pub fn choose(options: &[String], original: &str, slot: f64, room: f64, rate: f64) -> Option<usize> {
+    let natural = options.first().is_some_and(|o| brief(original) && estimate_seconds(o, rate) <= slot);
+    if natural { Some(0) } else { best_option(options, slot, room, rate) }
+}
+
+pub fn acceptable(line: &Line, seconds: f64, room: f64) -> bool {
+    let slot = line.seconds();
+    let spoken = if line.phrases.is_empty() { slot } else { line.phrases.iter().map(|p| p.1 - p.0).sum() };
+    fits(seconds, slot, room) || (seconds <= slot && (brief(&line.text) || seconds >= spoken * MOSTLY_SPOKEN))
 }
 
 pub fn tempo_for(seconds: f64, slot: f64, room: f64) -> f64 {
@@ -636,6 +701,42 @@ mod tests {
         assert_eq!(best_option(&options, 2.4, 0.0, 6.0), Some(1));
         assert_eq!(best_option(&options, 4.8, 0.3, 6.0), Some(0));
         assert_eq!(best_option(&[], 2.0, 0.0, 6.0), None);
+    }
+
+    #[test]
+    fn a_short_line_is_not_filled_with_other_words() {
+        let options: Vec<String> = ["Un drago?", "Un drago, dici?", "Ma è davvero un drago?"].iter().map(|s| s.to_string()).collect();
+        assert_eq!(choose(&options, "A dragon?", 1.9, 0.5, 5.0), Some(0));
+        assert_eq!(choose(&options, "Is that really a dragon over there?", 1.9, 0.5, 5.0), Some(2));
+        let line = |text: &str, phrases: &[Span]| Line { start: 0.0, end: 4.0, text: text.into(), phrases: phrases.to_vec(), ..Default::default() };
+        assert!(acceptable(&line("Thank you.", &[]), 0.8, 0.0) && !acceptable(&line("Thank you.", &[]), 5.0, 0.0));
+        let search = "I'm searching for someone.";
+        assert!(!acceptable(&line(search, &[]), 1.4, 0.0) && acceptable(&line(search, &[(0.0, 0.7), (2.7, 4.0)]), 1.4, 0.0));
+        assert!(padded("È un drago? Dimmi.", "A dragon?") && !padded("È un drago?", "A dragon?"));
+        assert!(!padded("Vieni. Subito.", "Come here. Now.") && !padded("Sì. Certo.", "はい"));
+        assert!(brief("ありがとう") && !brief("この動物の羽毛は栗色です"));
+        assert_eq!((natural_chars("A dragon?", "it"), natural_chars("はい", "it")), (Some(12), None));
+    }
+
+    #[test]
+    fn the_translator_knows_how_a_voice_sounds() {
+        assert_eq!(
+            who_talks(1, Some(95.0), Some(205.0), "Italian"),
+            " Speaker 1 is a man and talks to a woman or a girl: every Italian word about \"I\" is masculine, every Italian word about \"you\" is feminine."
+        );
+        assert_eq!(who_talks(2, Some(205.0), Some(150.0), "Italian"), " Speaker 2 is a woman or a girl: every Italian word about \"I\" is feminine.");
+        assert!(who_talks(1, Some(150.0), None, "Italian").is_empty());
+    }
+
+    #[test]
+    fn a_sentence_broken_by_a_pause_is_one_line() {
+        let line = |start, end, speaker, text: &str| Line { start, end, speaker, text: text.into(), ..Default::default() };
+        let merged = merge_short(vec![line(0.0, 0.7, 2, "I'm"), line(2.0, 3.3, 1, "searching for someone."), line(3.5, 5.0, 0, "Someone very dear.")]);
+        assert_eq!(merged.len(), 2);
+        assert_eq!((merged[0].speaker, merged[0].end, merged[0].text.as_str()), (1, 3.3, "I'm searching for someone."));
+        assert_eq!(merge_short(vec![line(0.0, 0.7, 2, "I'm"), line(2.5, 3.3, 1, "searching for someone.")]).len(), 2);
+        assert_eq!(merge_short(vec![line(0.0, 0.7, 0, "Why?"), line(1.0, 2.6, 1, "because.")]).len(), 2);
+        assert_eq!(merge_short(vec![line(0.0, 2.0, 0, "この動物の"), line(2.5, 4.0, 1, "羽毛は")]).len(), 2);
     }
 
     #[test]

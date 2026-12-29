@@ -765,7 +765,7 @@ impl Pipeline {
             };
             let line = &self.p.lines[i];
             let rate = self.p.speakers[line.speaker].rate;
-            let choice = plan::best_option(&options, line.seconds(), plan::room_after(&self.p.lines, i, wav), rate);
+            let choice = plan::choose(&options, &line.text, line.seconds(), plan::room_after(&self.p.lines, i, wav), rate);
             let line = &mut self.p.lines[i];
             line.translated = choice.is_some();
             line.translation = choice.map(|c| options[c].clone()).unwrap_or_default();
@@ -795,7 +795,8 @@ impl Pipeline {
         };
         let system = format!(
             "You write dubbing scripts in {target}. A voice actor will speak your text over the original video, in the same time as the original line. \
-             Translate the meaning, not word by word, the way a native speaker would really say it. Keep names, register and emotion. {manners}\
+             Translate the meaning, not word by word, the way a native speaker would really say it. Keep names, register and emotion. Say only what the original says: never add \
+             greetings, questions, comments or other words to fill the time; a shorter text is fine. {manners}\
              Write numbers and symbols as spoken words. Reply ONLY with the {target} text: no notes, no quotes, no speaker names, no stage directions."
         );
         let mut user = String::new();
@@ -814,7 +815,7 @@ impl Pipeline {
             user.push_str(&format!("Line after, only for context: {}\n\n", next.text));
         }
         user.push_str(&format!("Line to translate, said by speaker {} in {:.1} seconds:\n{}\n\n", line.speaker + 1, line.seconds(), line.text));
-        let fits = chars(line.seconds());
+        let fits = plan::natural_chars(&line.text, &self.p.target).map_or(usize::MAX, |n| n.max(12)).min(chars(line.seconds()));
         match misfit {
             None if wanted == 1 => user.push_str(&format!("Write one {target} translation of about {fits} characters.")),
             None => user.push_str(&format!(
@@ -822,20 +823,28 @@ impl Pipeline {
                  different length, all close to {fits} characters."
             )),
             Some((text, seconds)) => {
-                let (problem, change, bound) = if seconds > line.seconds() { ("long", "shorter", "at most") } else { ("short", "longer", "about") };
                 user.push_str(&format!(
-                    "This {target} version is too {problem}: \"{text}\". It takes {seconds:.1} seconds instead of {:.1}. Write {} {change} {target} versions, \
-                     one per line, numbered, with the same meaning and {bound} {} characters each.",
+                    "This {target} version is too long: \"{text}\". It takes {seconds:.1} seconds instead of {:.1}. Write {} shorter {target} versions, \
+                     one per line, numbered, with the same meaning, nothing added, and at most {} characters each.",
                     line.seconds(),
                     wanted.max(2),
                     ((text.chars().count() as f64) * line.seconds() / seconds) as usize
                 ));
             }
         }
+        let around = &self.p.lines[index.saturating_sub(4)..(index + 4).min(self.p.lines.len())];
+        let mut others: Vec<usize> = around.iter().map(|l| l.speaker).filter(|&s| s != line.speaker).collect();
+        others.sort_unstable();
+        others.dedup();
+        let listener = if let [one] = others[..] { self.p.speakers[one].pitch } else { None };
+        user.push_str(&plan::who_talks(line.speaker + 1, self.p.speakers[line.speaker].pitch, listener, target));
         user.push_str(&format!(" Write in {target} only."));
         let reply = self.ask(&system, &user, 60 + wanted.max(2) * 220, if wanted == 1 { 0.2 } else { 0.5 })?;
         let mut options = plan::parse_options(&reply, &line.text, wanted.max(2));
         options.retain(|o| plan::could_be(o, &self.p.target));
+        if misfit.is_some() || options.iter().any(|o| !plan::padded(o, &line.text)) {
+            options.retain(|o| !plan::padded(o, &line.text));
+        }
         Ok(options)
     }
 
@@ -897,7 +906,7 @@ impl Pipeline {
     fn good(&self, index: usize, total: f64, demanding: bool) -> bool {
         let line = &self.p.lines[index];
         let alike = |t: &Take| t.likeness.is_none_or(|l| l >= self.p.quality.likeness()) && t.drift <= ON_TIME;
-        line.best().is_some_and(|t| t.clear() && (!demanding || alike(t)) && plan::fits(t.seconds, line.seconds(), plan::room_after(&self.p.lines, index, total)))
+        line.best().is_some_and(|t| t.clear() && (!demanding || alike(t)) && plan::acceptable(line, t.seconds, plan::room_after(&self.p.lines, index, total)))
     }
 
     fn rest_translator(&self) {
@@ -915,12 +924,12 @@ impl Pipeline {
             }
             let line = &self.p.lines[i];
             let room = plan::room_after(&self.p.lines, i, total);
-            let Some(best) = line.best().filter(|t| !plan::fits(t.seconds, line.seconds(), room)) else { continue };
-            let mut fresh = self.versions(i, Some((&best.text, best.seconds)))?;
+            let Some(best) = line.best().filter(|t| !plan::acceptable(line, t.seconds, room)) else { continue };
+            let mut fresh = if best.seconds > line.seconds() { self.versions(i, Some((&best.text, best.seconds)))? } else { Vec::new() };
             fresh.extend(line.options.iter().cloned());
             fresh.retain(|o| !o.is_empty() && !line.takes.iter().any(|t| t.text == *o));
             let rate = self.p.speakers[line.speaker].rate;
-            if let Some(choice) = plan::best_option(&fresh, line.seconds(), room, rate) {
+            if let Some(choice) = plan::choose(&fresh, &line.text, line.seconds(), room, rate) {
                 self.p.lines[i].translation = fresh.swap_remove(choice);
                 self.save()?;
             }
