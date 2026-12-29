@@ -19,6 +19,7 @@ pub const MAX_TEMPO: f64 = 1.3;
 pub const GOOD_TEMPO: f64 = 1.12;
 pub const MIN_TEMPO: f64 = 0.88;
 const TOO_SHORT: f64 = 0.72;
+const ENOUGH_TAKES: usize = 8;
 const CLEAR_ENOUGH: f64 = 0.8;
 pub const LINE_SPACING: f64 = 0.08;
 pub const MAX_OVERRUN: f64 = 0.8;
@@ -191,6 +192,45 @@ pub fn build_lines(words: &[Word], sound: &Sound) -> Vec<Line> {
 
 fn goes_on(text: &str) -> bool {
     text.chars().find(|c| c.is_alphabetic()).is_some_and(|c| !c.is_uppercase())
+}
+
+pub struct Chances {
+    scores: Vec<(usize, f64)>,
+}
+
+impl Chances {
+    pub fn new(lines: &[Line]) -> Self {
+        Self { scores: lines.iter().flat_map(|l| l.takes.iter().map(|t| (l.speaker, t.score()))).collect() }
+    }
+
+    pub fn gain(&self, line: &Line) -> f64 {
+        let Some(best) = line.best().map(Take::score) else { return f64::MAX };
+        let own: Vec<f64> = self.scores.iter().filter(|(s, _)| *s == line.speaker).map(|(_, x)| *x).collect();
+        let scores = if own.len() >= ENOUGH_TAKES { own } else { self.scores.iter().map(|(_, x)| *x).collect() };
+        scores.iter().map(|s| (s - best).max(0.0)).sum::<f64>() / scores.len().max(1) as f64
+    }
+}
+
+pub fn listener(lines: &[Line], index: usize) -> Option<usize> {
+    let speaker = lines[index].speaker;
+    let mut others = lines[index.saturating_sub(4)..(index + 4).min(lines.len())].iter().map(|l| l.speaker).filter(|&s| s != speaker);
+    let one = others.next()?;
+    others.all(|s| s == one).then_some(one)
+}
+
+pub fn said_before(lines: &[Line], index: usize) -> Option<&Line> {
+    let ending = |t: &str| t.trim_end().chars().rev().take_while(|c| !c.is_alphanumeric()).any(|c| matches!(c, '?' | '？'));
+    let line = &lines[index];
+    let text = normalized(&line.text);
+    let letters = text.chars().filter(|c| *c != ' ').count();
+    if letters == 0 || !brief(&line.text) {
+        return None;
+    }
+    let before = lines[..index].iter().enumerate().rev();
+    before
+        .filter(|(i, l)| l.speaker == line.speaker && listener(lines, *i) == listener(lines, index))
+        .map(|(_, l)| l)
+        .find(|l| l.translated && ending(&l.text) == ending(&line.text) && normalized(&l.text) == text)
 }
 
 pub fn merge_short(lines: Vec<Line>) -> Vec<Line> {
@@ -561,6 +601,41 @@ mod tests {
 
     fn w(start: f64, end: f64, text: &str) -> Word {
         Word { start, end, text: text.into() }
+    }
+
+    #[test]
+    fn a_line_is_redone_only_when_this_voice_can_do_better() {
+        let take = |likeness| Take { likeness: Some(likeness), clarity: Some(1.0), ..Default::default() };
+        let line = |speaker, likeness| Line { speaker, takes: vec![take(likeness)], ..Default::default() };
+        let mut lines: Vec<Line> = (0..10).map(|i| line(0, 0.2 + 0.02 * i as f64)).collect();
+        lines.extend((0..10).map(|_| line(1, 0.6)));
+        let chances = Chances::new(&lines);
+        assert!(chances.gain(&lines[0]) > 0.05 && chances.gain(&lines[9]) < 0.001);
+        assert!(chances.gain(&lines[0]) > chances.gain(&lines[5]));
+        assert!(chances.gain(&line(2, 0.3)) > 0.1);
+        assert_eq!(chances.gain(&Line::default()), f64::MAX);
+    }
+
+    #[test]
+    fn a_short_line_said_again_keeps_its_translation() {
+        let line = |speaker, text: &str| Line { speaker, text: text.into(), translated: true, ..Default::default() };
+        let lines = [
+            line(0, "Thank you."),
+            line(1, "Come on?"),
+            line(0, "Thank you!"),
+            line(1, "Thank you."),
+            line(1, "Come on!"),
+            line(0, "I don't know what you mean."),
+            line(0, "I don't know what you mean."),
+        ];
+        assert_eq!(said_before(&lines, 2), Some(&lines[0]));
+        assert!([0, 3, 4, 6].iter().all(|&i| said_before(&lines, i).is_none()));
+        let mut talk: Vec<Line> = (0..12).map(|i| line(if i % 2 == 0 { 0 } else { 1 + i / 6 }, "Something else entirely here.")).collect();
+        talk[0].text = "Are you ready?".into();
+        talk[2].text = "Are you ready?".into();
+        talk[10].text = "Are you ready?".into();
+        assert_eq!((listener(&talk, 0), listener(&talk, 10)), (Some(1), Some(2)));
+        assert!(said_before(&talk, 2).is_some() && said_before(&talk, 10).is_none());
     }
 
     #[test]

@@ -1,5 +1,6 @@
 pub mod audio;
 mod awake;
+pub mod listener;
 mod pipeline;
 pub mod plan;
 mod run;
@@ -68,6 +69,13 @@ impl Quality {
         match self {
             Self::Fast | Self::Balanced => 0.45,
             Self::Cinema => 0.6,
+        }
+    }
+
+    pub fn worthwhile(self) -> f64 {
+        match self {
+            Self::Fast | Self::Balanced => 0.05,
+            Self::Cinema => 0.02,
         }
     }
 

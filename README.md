@@ -10,7 +10,7 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/RRimoe/Katydid/releases"><img src="https://img.shields.io/badge/Version-v0.4.0-00C885?style=for-the-badge&logoColor=091311" alt="Version v0.4.0"></a>
+  <a href="https://github.com/RRimoe/Katydid/releases"><img src="https://img.shields.io/badge/Version-v0.5.0-00C885?style=for-the-badge&logoColor=091311" alt="Version v0.5.0"></a>
   &nbsp;
   <a href="README.md"><img src="https://img.shields.io/badge/English-Active-1C212C?style=for-the-badge" alt="English"></a>
   &nbsp;

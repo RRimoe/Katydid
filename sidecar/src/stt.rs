@@ -300,11 +300,12 @@ pub fn run_worker(args: &[String]) -> i32 {
     0
 }
 
-mod native {
+pub(crate) mod native {
     use super::ParakeetModel;
     use crate::tts::native::{cstr, sys};
     use crate::tts::version_supported;
     use std::ffi::{c_char, c_void, CStr};
+    use std::path::Path;
 
     #[repr(C)]
     struct RecognizerConfig {
@@ -326,12 +327,23 @@ mod native {
         debug: i32,
         provider: *const c_char,
         model_type: *const c_char,
+        modeling_unit: *const c_char,
+        bpe_vocab: *const c_char,
+        telespeech_ctc: *const c_char,
+        sense_voice: *const c_char,
+        sense_voice_language: *const c_char,
+        sense_voice_use_itn: i32,
         zeroed_tail: [u64; 512],
     }
 
     #[repr(C)]
     struct RecognizerResult {
         text: *const c_char,
+        timestamps: *const f32,
+        count: i32,
+        tokens: *const c_char,
+        tokens_arr: *const *const c_char,
+        json: *const c_char,
     }
 
     type VersionFn = unsafe extern "C" fn() -> *const c_char;
@@ -356,7 +368,30 @@ mod native {
 
     impl Recognizer {
         pub fn load(model: &ParakeetModel) -> Result<Self, String> {
-            let lib = sys::open_with_deps(&model.library)?;
+            let encoder = cstr(&model.encoder.display().to_string())?;
+            let decoder = cstr(&model.decoder.display().to_string())?;
+            let joiner = cstr(&model.joiner.display().to_string())?;
+            let model_type = cstr("nemo_transducer")?;
+            Self::open(&model.library, &model.tokens, model.threads, |c| {
+                c.encoder = encoder.as_ptr();
+                c.decoder = decoder.as_ptr();
+                c.joiner = joiner.as_ptr();
+                c.model_type = model_type.as_ptr();
+            })
+        }
+
+        pub fn load_sense_voice(library: &Path, model: &Path, tokens: &Path, language: &str, threads: usize) -> Result<Self, String> {
+            let model = cstr(&model.display().to_string())?;
+            let language = cstr(language)?;
+            Self::open(library, tokens, threads, |c| {
+                c.sense_voice = model.as_ptr();
+                c.sense_voice_language = language.as_ptr();
+                c.sense_voice_use_itn = 1;
+            })
+        }
+
+        fn open(library: &Path, tokens: &Path, threads: usize, fill: impl FnOnce(&mut RecognizerConfig)) -> Result<Self, String> {
+            let lib = sys::open_with_deps(library)?;
             unsafe {
                 let version: VersionFn = std::mem::transmute(sys::symbol(lib, "SherpaOnnxGetVersionStr")?);
                 let create: CreateFn = std::mem::transmute(sys::symbol(lib, "SherpaOnnxCreateOfflineRecognizer")?);
@@ -375,21 +410,14 @@ mod native {
                     return Err(format!("sherpa-onnx C API {v} non supportata"));
                 }
 
-                let encoder = cstr(&model.encoder.display().to_string())?;
-                let decoder = cstr(&model.decoder.display().to_string())?;
-                let joiner = cstr(&model.joiner.display().to_string())?;
-                let tokens = cstr(&model.tokens.display().to_string())?;
+                let tokens = cstr(&tokens.display().to_string())?;
                 let provider = cstr("cpu")?;
-                let model_type = cstr("nemo_transducer")?;
 
                 let mut c: RecognizerConfig = std::mem::zeroed();
-                c.encoder = encoder.as_ptr();
-                c.decoder = decoder.as_ptr();
-                c.joiner = joiner.as_ptr();
                 c.tokens = tokens.as_ptr();
-                c.num_threads = model.threads.max(1) as i32;
+                c.num_threads = threads.max(1) as i32;
                 c.provider = provider.as_ptr();
-                c.model_type = model_type.as_ptr();
+                fill(&mut c);
 
                 let handle = create(&c);
                 if handle.is_null() {
@@ -409,6 +437,14 @@ mod native {
         }
 
         pub fn transcribe(&self, samples: &[f32], sample_rate: u32) -> Result<String, String> {
+            self.read(samples, sample_rate, |r| r.text).map(|t| t.trim().to_string())
+        }
+
+        pub fn detailed(&self, samples: &[f32], sample_rate: u32) -> Result<String, String> {
+            self.read(samples, sample_rate, |r| r.json)
+        }
+
+        fn read(&self, samples: &[f32], sample_rate: u32, field: impl Fn(&RecognizerResult) -> *const c_char) -> Result<String, String> {
             unsafe {
                 let stream = (self.create_stream)(self.handle);
                 if stream.is_null() {
@@ -420,8 +456,8 @@ mod native {
                 let text = if r.is_null() {
                     Err("trascrizione Parakeet fallita".to_string())
                 } else {
-                    let p = (*r).text;
-                    let text = if p.is_null() { String::new() } else { CStr::from_ptr(p).to_string_lossy().trim().to_string() };
+                    let p = field(&*r);
+                    let text = if p.is_null() { String::new() } else { CStr::from_ptr(p).to_string_lossy().into_owned() };
                     (self.destroy_result)(r);
                     Ok(text)
                 };
