@@ -360,17 +360,50 @@ public sealed class SidecarClient
     public Task<string?> ResumeDubAsync(string id) => DubPostAsync("/resume", JsonSerializer.Serialize(new { id }));
     public Task<string?> RemoveDubAsync(string id) => DubPostAsync("/remove", JsonSerializer.Serialize(new { id }));
 
-    async Task<string?> DubPostAsync(string action, string body)
+    public async Task<CaptionStatus?> CaptionsAsync(CancellationToken ct = default)
     {
         try
         {
-            using var req = Request(HttpMethod.Post, Endpoint("/v1/katydid/dub" + action), body);
+            using var cts = CancellationTokenSource.CreateLinkedTokenSource(ct);
+            cts.CancelAfter(TimeSpan.FromSeconds(10));
+            using var req = Request(HttpMethod.Get, Endpoint("/v1/katydid/captions"));
+            using var resp = await http.SendAsync(req, cts.Token);
+            return resp.IsSuccessStatusCode ? Captions.ParseStatus(await resp.Content.ReadAsStringAsync(cts.Token)) : null;
+        }
+        catch (Exception e) { Log.Debug($"captions: status failed {e.GetType().Name}"); return null; }
+    }
+
+    public Task<string?> StartCaptionsAsync(string source, string target) =>
+        PostAsync("/v1/katydid/captions/start", JsonSerializer.Serialize(new { source, target }));
+
+    public Task<string?> StopCaptionsAsync() => PostAsync("/v1/katydid/captions/stop", "{}");
+
+    public async Task<CaptionPoint?> HearCaptionsAsync(byte[] pcm)
+    {
+        try
+        {
+            using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(5));
+            using var req = Request(HttpMethod.Post, Endpoint("/v1/katydid/captions/hear"));
+            req.Content = new ByteArrayContent(pcm);
+            using var resp = await http.SendAsync(req, cts.Token).ConfigureAwait(false);
+            return resp.IsSuccessStatusCode ? Captions.ParsePoint(await resp.Content.ReadAsStringAsync(cts.Token).ConfigureAwait(false)) : null;
+        }
+        catch (Exception e) { Log.Debug($"captions: sound not matched {e.GetType().Name}"); return null; }
+    }
+
+    Task<string?> DubPostAsync(string action, string body) => PostAsync("/v1/katydid/dub" + action, body);
+
+    async Task<string?> PostAsync(string path, string body)
+    {
+        try
+        {
+            using var req = Request(HttpMethod.Post, Endpoint(path), body);
             using var resp = await http.SendAsync(req);
             if (resp.IsSuccessStatusCode) return null;
             using var doc = JsonDocument.Parse(await resp.Content.ReadAsStringAsync());
             return doc.RootElement.TryGetProperty("error", out var e) ? ErrorText(e) ?? "internal" : "internal";
         }
-        catch (Exception e) { Log.Debug($"dub: request failed {e.GetType().Name}"); return "internal"; }
+        catch (Exception e) { Log.Debug($"sidecar: {path} failed {e.GetType().Name}"); return "internal"; }
     }
 
     public async Task ShutdownAsync()

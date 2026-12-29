@@ -172,7 +172,8 @@ sealed class TrayFlyout : Window
         stack.Children.Add(tiles);
 
         stack.Children.Add(Rule());
-        stack.Children.Add(Ui.Button(L("给视频配音"), () => Do(app.ShowDub), Ui.Kind.Standard, Icons.Wave, 42));
+        stack.Children.Add(Ui.Button(L("用链接准备字幕"), () => Do(app.ShowCaptions), Ui.Kind.Standard, Icons.Subtitles, 42));
+        stack.Children.Add(Gap(Ui.Button(L("给视频配音"), () => Do(app.ShowDub), Ui.Kind.Standard, Icons.Wave, 42), 8));
         var foot = new Grid { Margin = new Thickness(0, 8, 0, 0) };
         foot.ColumnDefinitions.Add(new ColumnDefinition());
         foot.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(8) });

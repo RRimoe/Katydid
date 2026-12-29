@@ -1,5 +1,7 @@
 pub mod audio;
 mod awake;
+pub mod captions;
+pub mod follow;
 pub mod listener;
 mod pipeline;
 pub mod plan;
@@ -112,6 +114,13 @@ pub struct Speaker {
     pub native: Option<String>,
 }
 
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct Part {
+    pub start: f64,
+    pub end: f64,
+    pub heard: bool,
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct Project {
     pub id: String,
@@ -150,11 +159,18 @@ pub struct Project {
     pub lines: Vec<Line>,
     #[serde(default)]
     pub output: Option<PathBuf>,
+    #[serde(default)]
+    pub captions: bool,
+    #[serde(default)]
+    pub seconds: f64,
+    #[serde(default)]
+    pub parts: Vec<Part>,
 }
 
 impl Project {
     fn progress(&self) -> (u64, bool, usize, usize) {
         let translated = self.lines.iter().filter(|l| !l.options.is_empty()).count();
+        let translated = translated + self.parts.iter().filter(|p| p.heard).count() + self.lines.iter().filter(|l| self.captions && l.translated).count();
         (self.separated, self.heard, translated, self.lines.iter().map(|l| l.tried).sum())
     }
 
@@ -214,8 +230,11 @@ fn lock<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
 
 impl DubManager {
     pub fn new(data_dir: &Path) -> Self {
-        let root = data_dir.join("dubs");
-        let mut projects: Vec<Project> = fs::read_dir(&root)
+        Self::in_folder(&data_dir.join("dubs"))
+    }
+
+    pub fn in_folder(root: &Path) -> Self {
+        let mut projects: Vec<Project> = fs::read_dir(root)
             .into_iter()
             .flatten()
             .flatten()
@@ -229,7 +248,7 @@ impl DubManager {
             }
         }
         Self {
-            root,
+            root: root.to_path_buf(),
             projects: Mutex::new(projects),
             stopping: Mutex::new(HashSet::new()),
             running: Mutex::new(None),
@@ -309,6 +328,11 @@ impl DubManager {
         if !output_dir.is_absolute() {
             return Err("bad_output_dir".into());
         }
+        self.add(source, target, quality, profile, output_dir, false)
+    }
+
+    fn add(&self, source: String, target: String, quality: Quality, profile: String, output_dir: PathBuf, captions: bool) -> Result<Project, String> {
+        let is_link = is_link(&source);
         let title = if is_link {
             source.clone()
         } else {
@@ -345,6 +369,9 @@ impl DubManager {
             speakers: Vec::new(),
             lines: Vec::new(),
             output: None,
+            captions,
+            seconds: 0.0,
+            parts: Vec::new(),
         };
         self.save(&p)?;
         all.push(p.clone());
@@ -418,6 +445,30 @@ impl DubManager {
         Some(p.clone())
     }
 
+    fn ids(&self) -> Vec<String> {
+        lock(&self.projects).iter().map(|p| p.id.clone()).collect()
+    }
+
+    fn look<T>(&self, id: &str, see: impl FnOnce(&Project) -> T) -> Option<T> {
+        lock(&self.projects).iter().find(|p| p.id == id).map(see)
+    }
+
+    fn settle(&self, id: &str) {
+        self.pause(id);
+        let deadline = Instant::now() + Duration::from_secs(10);
+        while lock(&self.running).as_deref() == Some(id) && Instant::now() < deadline {
+            thread::sleep(Duration::from_millis(50));
+        }
+    }
+
+    fn queue(&self, id: &str) {
+        if let Some(p) = lock(&self.projects).iter_mut().find(|p| p.id == id && p.state != JobState::Running) {
+            p.state = JobState::Queued;
+            p.error = None;
+            p.detail = None;
+        }
+    }
+
     fn current(&self, id: &str) -> Option<Project> {
         lock(&self.projects).iter().find(|p| p.id == id).cloned()
     }
@@ -481,18 +532,21 @@ fn persist(dub: &DubManager, project: Project, pause: Duration, run: impl Fn(Pro
     }
 }
 
-pub fn work(state: Arc<AppState>) {
+pub fn work(state: Arc<AppState>, captions: bool) {
     thread::spawn(move || {
-        while let Some(project) = state.dub.next() {
+        while let Some(project) = state.desk(captions).next() {
             let id = project.id.clone();
             let _awake = awake::Awake::hold();
-            let result = persist(&state.dub, project, RETRY_PAUSE, |p| {
+            let result = persist(state.desk(captions), project, RETRY_PAUSE, |p| {
                 let st = Arc::clone(&state);
-                thread::spawn(move || pipeline::Pipeline::new(st, p).run())
+                thread::spawn(move || {
+                    let job = pipeline::Pipeline::new(st, p);
+                    if captions { job.caption() } else { job.run() }
+                })
                     .join()
                     .unwrap_or_else(|_| Err(Failure::new("internal", "the dubbing thread crashed")))
             });
-            state.dub.finish(&id, result);
+            state.desk(captions).finish(&id, result);
         }
     });
 }
@@ -505,7 +559,7 @@ pub fn handle(state: &Arc<AppState>, action: &str, body: &Value) -> (u16, Value)
             let profile = lock(&state.selected_profile).clone();
             match state.dub.create(body, profile) {
                 Ok(p) => {
-                    work(Arc::clone(state));
+                    work(Arc::clone(state), false);
                     (202, json!({ "ok": true, "job": p.summary() }))
                 }
                 Err(e) => (400, json!({ "ok": false, "error": e })),
@@ -514,7 +568,7 @@ pub fn handle(state: &Arc<AppState>, action: &str, body: &Value) -> (u16, Value)
         "/pause" => done(state.dub.pause(id)),
         "/resume" => {
             let ok = state.dub.resume(id);
-            work(Arc::clone(state));
+            work(Arc::clone(state), false);
             done(ok)
         }
         "/remove" => done(state.dub.remove(id)),
