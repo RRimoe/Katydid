@@ -78,6 +78,11 @@ Poi apri Katydid, scegli un profilo hardware e aspetta il download dei suoi mode
 
 ## Doppia un video
 
+<p align="center">
+  <img src="docs/screenshot-dub.it.png" width="680" alt="Finestra Doppia un video di Katydid con il campo per il link, la lingua, la qualità e due video di esempio"><br>
+  <sub>La finestra del doppiaggio su Linux, con video di esempio.</sub>
+</p>
+
 Apri **Doppia un video** dal pannello nella barra delle applicazioni su Windows, dal pannello nella barra dei menu o dal menu File su Mac, dal menu dell'icona su Linux. Accetta un link (qualsiasi sito supportato da `yt-dlp`, senza accesso) o un file video e doppia in italiano, inglese, spagnolo, francese, tedesco o portoghese. Riconosce da solo la lingua del video: 25 lingue europee, giapponese, coreano, cinese e cantonese, più thailandese, vietnamita, indonesiano, malese, hindi, filippino, arabo, persiano, turco e macedone, provate meno. Il primo video in una di quelle non europee scarica circa 2,7 GB in più.
 
 1. Le voci vengono separate da musica ed effetti.

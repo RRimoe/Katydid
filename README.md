@@ -78,6 +78,11 @@ Then open Katydid, pick a hardware profile, and wait for its models to download,
 
 ## Dub a video
 
+<p align="center">
+  <img src="docs/screenshot-dub.png" width="680" alt="Katydid Dub a video window with the link field, target language, quality choice, and two example videos"><br>
+  <sub>The dubbing window on Linux, with example videos.</sub>
+</p>
+
 Open **Dub a video** from the tray panel on Windows, the menu bar panel or the File menu on Mac, or the tray menu on Linux. It takes a link (any site `yt-dlp` supports, without signing in) or a video file, and dubs into Italian, English, Spanish, French, German, or Portuguese. It recognizes the language of the video by itself: 25 European languages, Japanese, Korean, Chinese and Cantonese, plus Thai, Vietnamese, Indonesian, Malay, Hindi, Filipino, Arabic, Persian, Turkish and Macedonian, which have been tested less. The first video in one of the non-European ones downloads about 2.7 GB more.
 
 1. The voices are separated from the music and effects.
