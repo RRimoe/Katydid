@@ -841,7 +841,7 @@ impl Pipeline {
         user.push_str(&format!(" Write in {target} only."));
         let reply = self.ask(&system, &user, 60 + wanted.max(2) * 220, if wanted == 1 { 0.2 } else { 0.5 })?;
         let mut options = plan::parse_options(&reply, &line.text, wanted.max(2));
-        options.retain(|o| plan::could_be(o, &self.p.target));
+        options.retain(|o| plan::could_be(o, &self.p.target, &self.p.language));
         if misfit.is_some() || options.iter().any(|o| !plan::padded(o, &line.text)) {
             options.retain(|o| !plan::padded(o, &line.text));
         }

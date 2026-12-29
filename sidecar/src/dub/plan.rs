@@ -461,8 +461,10 @@ pub fn detect_language(text: &str) -> Option<&'static str> {
     enough.then_some(scores[0].1)
 }
 
-pub fn could_be(text: &str, target: &str) -> bool {
-    text.split_whitespace().count() < 4 || detect_language(text).is_none_or(|code| code == target)
+pub fn could_be(text: &str, target: &str, source: &str) -> bool {
+    let known = COMMON_WORDS.iter().any(|(code, _)| *code == source);
+    let wrong = |code: &str| code != target && (!known || code == source);
+    text.split_whitespace().count() < 4 || !detect_language(text).is_some_and(wrong)
 }
 
 pub fn iso639_2(code: &str) -> &str {
@@ -686,9 +688,11 @@ mod tests {
 
     #[test]
     fn a_reply_in_another_language_is_noticed() {
-        assert!(!could_be("The philosophers focused on the Bible and it was written in Latin.", "it"));
-        assert!(could_be("I filosofi si sono concentrati sulla Bibbia, che era scritta in latino.", "it"));
-        assert!(could_be("Ok, Tom.", "it"));
+        assert!(!could_be("The philosophers focused on the Bible and it was written in Latin.", "it", "en"));
+        assert!(could_be("I filosofi si sono concentrati sulla Bibbia, che era scritta in latino.", "it", "en"));
+        assert!(could_be("Ok, Tom.", "it", "en"));
+        assert!(could_be("Le prime civiltà, le prime macchine, il primo viaggio nello spazio.", "it", "en"));
+        assert!(!could_be("The philosophers focused on the Bible and it was written in Latin.", "it", "und"));
     }
 
     #[test]
