@@ -10,7 +10,7 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/RRimoe/Katydid/releases"><img src="https://img.shields.io/badge/Versione-v0.4.0-00C885?style=for-the-badge&logoColor=091311" alt="Versione v0.4.0"></a>
+  <a href="https://github.com/RRimoe/Katydid/releases"><img src="https://img.shields.io/badge/Versione-v0.5.0-00C885?style=for-the-badge&logoColor=091311" alt="Versione v0.5.0"></a>
   &nbsp;
   <a href="README.it.md"><img src="https://img.shields.io/badge/Italiano-Attivo-1C212C?style=for-the-badge" alt="Italiano"></a>
   &nbsp;

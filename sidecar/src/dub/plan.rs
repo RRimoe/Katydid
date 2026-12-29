@@ -19,7 +19,6 @@ pub const MAX_TEMPO: f64 = 1.3;
 pub const GOOD_TEMPO: f64 = 1.12;
 pub const MIN_TEMPO: f64 = 0.88;
 const TOO_SHORT: f64 = 0.72;
-const REPEATED_WORDS: usize = 3;
 const ENOUGH_TAKES: usize = 8;
 const CLEAR_ENOUGH: f64 = 0.8;
 pub const LINE_SPACING: f64 = 0.08;
@@ -212,19 +211,26 @@ impl Chances {
     }
 }
 
+pub fn listener(lines: &[Line], index: usize) -> Option<usize> {
+    let speaker = lines[index].speaker;
+    let mut others = lines[index.saturating_sub(4)..(index + 4).min(lines.len())].iter().map(|l| l.speaker).filter(|&s| s != speaker);
+    let one = others.next()?;
+    others.all(|s| s == one).then_some(one)
+}
+
 pub fn said_before(lines: &[Line], index: usize) -> Option<&Line> {
     let ending = |t: &str| t.trim_end().chars().rev().take_while(|c| !c.is_alphanumeric()).any(|c| matches!(c, '?' | '？'));
     let line = &lines[index];
     let text = normalized(&line.text);
     let letters = text.chars().filter(|c| *c != ' ').count();
-    let size = if text.chars().any(scripts::unspaced) { letters.div_ceil(2) } else { text.split(' ').count() };
-    if letters == 0 || size > REPEATED_WORDS {
+    if letters == 0 || !brief(&line.text) {
         return None;
     }
-    lines[..index]
-        .iter()
-        .rev()
-        .find(|l| l.translated && l.speaker == line.speaker && ending(&l.text) == ending(&line.text) && normalized(&l.text) == text)
+    let before = lines[..index].iter().enumerate().rev();
+    before
+        .filter(|(i, l)| l.speaker == line.speaker && listener(lines, *i) == listener(lines, index))
+        .map(|(_, l)| l)
+        .find(|l| l.translated && ending(&l.text) == ending(&line.text) && normalized(&l.text) == text)
 }
 
 pub fn merge_short(lines: Vec<Line>) -> Vec<Line> {
@@ -624,6 +630,12 @@ mod tests {
         ];
         assert_eq!(said_before(&lines, 2), Some(&lines[0]));
         assert!([0, 3, 4, 6].iter().all(|&i| said_before(&lines, i).is_none()));
+        let mut talk: Vec<Line> = (0..12).map(|i| line(if i % 2 == 0 { 0 } else { 1 + i / 6 }, "Something else entirely here.")).collect();
+        talk[0].text = "Are you ready?".into();
+        talk[2].text = "Are you ready?".into();
+        talk[10].text = "Are you ready?".into();
+        assert_eq!((listener(&talk, 0), listener(&talk, 10)), (Some(1), Some(2)));
+        assert!(said_before(&talk, 2).is_some() && said_before(&talk, 10).is_none());
     }
 
     #[test]

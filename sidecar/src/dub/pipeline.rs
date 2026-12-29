@@ -832,11 +832,7 @@ impl Pipeline {
                 ));
             }
         }
-        let around = &self.p.lines[index.saturating_sub(4)..(index + 4).min(self.p.lines.len())];
-        let mut others: Vec<usize> = around.iter().map(|l| l.speaker).filter(|&s| s != line.speaker).collect();
-        others.sort_unstable();
-        others.dedup();
-        let listener = if let [one] = others[..] { self.p.speakers[one].pitch } else { None };
+        let listener = plan::listener(&self.p.lines, index).and_then(|one| self.p.speakers[one].pitch);
         user.push_str(&plan::who_talks(line.speaker + 1, self.p.speakers[line.speaker].pitch, listener, target));
         user.push_str(&format!(" Write in {target} only."));
         let reply = self.ask(&system, &user, 60 + wanted.max(2) * 220, if wanted == 1 { 0.2 } else { 0.5 })?;

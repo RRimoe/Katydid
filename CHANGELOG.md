@@ -12,6 +12,8 @@ sections below are Katydid's own.
 
 Local translation is much faster and better: Gemma 4 E2B in the light profile, speech recognition that stays loaded, translations that appear as they are written, and notes written after the meeting. On Windows a Video mode shows only the translation, and the models load when the app opens.
 
+Version 0.5.0 dubs a video from a link or a file, on your own computer and in voices close to the original ones, also from Japanese, Korean, Chinese and Cantonese.
+
 ## 0.3.0 — 2026-11-30
 
 Katydid speaks with its own local voices: Kokoro-82M runs in the sidecar, so simultaneous interpreting no longer needs a cloud voice.
