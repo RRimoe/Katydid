@@ -8,6 +8,25 @@ Katydid is a fork of [Cicada](https://github.com/wquguru/cicada) 1.11.0. Everyth
 release is in [Cicada's changelog](https://github.com/wquguru/cicada/blob/main/CHANGELOG.md); the
 sections below are Katydid's own.
 
+## 0.6.0 — 2026-12-29
+
+On Windows, subtitles can be prepared ahead from a video's link, so they appear in sync with the voice instead of a moment later. Mac and Linux have no changes in this version.
+
+### Mac
+
+No changes for the Mac: same app as 0.5.3, with the new version number.
+
+### Windows
+
+#### New
+
+- Subtitles from a link: paste a video's link or drop a file, and Katydid transcribes and translates it ahead of you, then shows each subtitle as the person speaks ([#7](https://github.com/RRimoe/Katydid/pull/7))
+- The subtitles find the video by its sound and follow pauses, jumps and playback at 0.75x, 1.25x and 1.5x ([#7](https://github.com/RRimoe/Katydid/pull/7))
+
+### Linux
+
+No changes for Linux: same app as 0.5.3, with the new version number.
+
 ## 0.5.3 — 2026-12-29
 
 Dubbed videos sound more natural: voices speak without the accent of the original language, and each character keeps one voice from start to end.

@@ -10,7 +10,7 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/RRimoe/Katydid/releases"><img src="https://img.shields.io/badge/Version-v0.5.3-00C885?style=for-the-badge&logoColor=091311" alt="Version v0.5.3"></a>
+  <a href="https://github.com/RRimoe/Katydid/releases"><img src="https://img.shields.io/badge/Version-v0.6.0-00C885?style=for-the-badge&logoColor=091311" alt="Version v0.6.0"></a>
   &nbsp;
   <a href="README.md"><img src="https://img.shields.io/badge/English-Active-1C212C?style=for-the-badge" alt="English"></a>
   &nbsp;
@@ -54,7 +54,7 @@ Instead of asking users to register API keys, configure local ports, or manually
 - **Dynamic Memory Guard (Anti-Swap)**: Checks free RAM and VRAM before every meeting, safely downgrades to a lighter profile if memory is tight, and unloads the models when the call ends. On Windows the models load when the app opens and stay in memory (about 4.5 GB with the Light profile) so listening starts at once; one switch turns that off.
 - **Meeting or Video (Windows)**: Video mode shows only the translation as it is written, without speakers or notes, for the lowest delay.
 - **Dub a video (new in 0.5.0)**: Paste a link or drop a file: Katydid translates the lines, speaks them in a voice cloned from each person, keeps the music and effects, and saves an MKV with both audio tracks and both subtitles. See [Dub a video](#dub-a-video).
-- **Subtitles from a link (Windows)**: Give Katydid the video's link first: it listens and translates ahead of you, then shows each subtitle as the person speaks. See [Subtitles from a link](#subtitles-from-a-link).
+- **Subtitles from a link (Windows, new in 0.6.0)**: Give Katydid the video's link first: it listens and translates ahead of you, then shows each subtitle as the person speaks. See [Subtitles from a link](#subtitles-from-a-link).
 - **Local mode**: With the Katydid local AI service and its offline switch on (both are the default), recognition, translation, notes, and voices run on your computer and Google Translate is never called. Records, recordings, and voiceprints are stored only on your computer. A few things still go online; see [What goes online](#what-goes-online).
 - **Built-in VAD & tuned defaults**: Voice Activity Detection filters silence before transcription; an `8192`-token context window, Flash Attention, and short translation prompts are pre-configured in the manifest.
 - **Katydid Dark Theme & Multilingual UI**: Cohesive dark UI across Windows, macOS, and Linux, fully localized in **Italian**, **English**, **Chinese**, **Japanese**, and **Korean**.

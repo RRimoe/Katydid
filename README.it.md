@@ -10,7 +10,7 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/RRimoe/Katydid/releases"><img src="https://img.shields.io/badge/Versione-v0.5.3-00C885?style=for-the-badge&logoColor=091311" alt="Versione v0.5.3"></a>
+  <a href="https://github.com/RRimoe/Katydid/releases"><img src="https://img.shields.io/badge/Versione-v0.6.0-00C885?style=for-the-badge&logoColor=091311" alt="Versione v0.6.0"></a>
   &nbsp;
   <a href="README.it.md"><img src="https://img.shields.io/badge/Italiano-Attivo-1C212C?style=for-the-badge" alt="Italiano"></a>
   &nbsp;
@@ -54,7 +54,7 @@ Al posto di chiedere API Key, URL locali, porte o l'installazione manuale di sof
 - **Gestione Dinamica della Memoria (Anti-Swap)**: controlla RAM e VRAM libere prima di ogni call, scala automaticamente su un profilo più leggero se la memoria scarseggia e rimuove i modelli dalla memoria quando chiudi la riunione. Su Windows i modelli si caricano all'apertura dell'app e restano in memoria (circa 4,5 GB con il profilo Leggero), così l'ascolto parte subito; un interruttore lo disattiva.
 - **Riunione o Video (Windows)**: la modalità Video mostra solo la traduzione mentre viene scritta, senza interlocutori né note, per il minimo ritardo.
 - **Doppia un video (novità della 0.5.0)**: incolla un link o trascina un file: Katydid traduce le battute, le recita con una voce clonata da chi parla, conserva musica ed effetti e salva un MKV con entrambe le tracce audio ed entrambi i sottotitoli. Vedi [Doppia un video](#doppia-un-video).
-- **Sottotitoli da un link (Windows)**: dai prima a Katydid il link del video: ascolta e traduce in anticipo, poi mostra ogni sottotitolo insieme alla voce. Vedi [Sottotitoli da un link](#sottotitoli-da-un-link).
+- **Sottotitoli da un link (Windows, novità della 0.6.0)**: dai prima a Katydid il link del video: ascolta e traduce in anticipo, poi mostra ogni sottotitolo insieme alla voce. Vedi [Sottotitoli da un link](#sottotitoli-da-un-link).
 - **Modalità locale**: con il servizio AI locale di Katydid e il suo interruttore offline attivi (entrambi predefiniti), trascrizione, traduzione, note e voci girano sul tuo computer e Google Traduttore non viene mai chiamato. Registrazioni, archivio e impronte vocali restano solo sul tuo computer. Alcune cose vanno comunque online: vedi [Cosa va online](#cosa-va-online).
 - **VAD integrato e impostazioni pre-tarate**: il filtro Voice Activity Detection taglia i silenzi prima della trascrizione; context window da `8192` token, Flash Attention e prompt brevi per la traduzione sono già pre-impostati nel manifest.
 - **Tema Scuro Katydid & Interfaccia in Italiano**: interfaccia scura coerente su Windows, macOS e Linux, localizzata in **Italiano**, **Inglese**, **Cinese**, **Giapponese** e **Coreano**.
