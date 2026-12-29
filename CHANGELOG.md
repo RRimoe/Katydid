@@ -8,6 +8,34 @@ Katydid is a fork of [Cicada](https://github.com/wquguru/cicada) 1.11.0. Everyth
 release is in [Cicada's changelog](https://github.com/wquguru/cicada/blob/main/CHANGELOG.md); the
 sections below are Katydid's own.
 
+## 0.5.3 — 2026-12-29
+
+Dubbed videos sound more natural: voices speak without the accent of the original language, and each character keeps one voice from start to end.
+
+### Mac
+
+#### Fixed
+
+- In a dubbed video each character keeps the same voice ([98f0e31](https://github.com/RRimoe/Katydid/commit/98f0e319f649fc9ecf42f7ca17c95a2bece440c3))
+- Dubbed voices speak the new language without the accent of the original one ([4110191](https://github.com/RRimoe/Katydid/commit/41101916e30af204e35b0aa00a28c0654ff810fc))
+- A dubbed video no longer leaves a well translated line in the original language ([d662dd1](https://github.com/RRimoe/Katydid/commit/d662dd172db2f5aa919db20ac22ae9638509fc89))
+
+### Windows
+
+#### Fixed
+
+- In a dubbed video each character keeps the same voice ([98f0e31](https://github.com/RRimoe/Katydid/commit/98f0e319f649fc9ecf42f7ca17c95a2bece440c3))
+- Dubbed voices speak the new language without the accent of the original one ([4110191](https://github.com/RRimoe/Katydid/commit/41101916e30af204e35b0aa00a28c0654ff810fc))
+- A dubbed video no longer leaves a well translated line in the original language ([d662dd1](https://github.com/RRimoe/Katydid/commit/d662dd172db2f5aa919db20ac22ae9638509fc89))
+
+### Linux
+
+#### Fixed
+
+- In a dubbed video each character keeps the same voice ([98f0e31](https://github.com/RRimoe/Katydid/commit/98f0e319f649fc9ecf42f7ca17c95a2bece440c3))
+- Dubbed voices speak the new language without the accent of the original one ([4110191](https://github.com/RRimoe/Katydid/commit/41101916e30af204e35b0aa00a28c0654ff810fc))
+- A dubbed video no longer leaves a well translated line in the original language ([d662dd1](https://github.com/RRimoe/Katydid/commit/d662dd172db2f5aa919db20ac22ae9638509fc89))
+
 ## 0.5.0 — 2026-12-29
 
 Local translation is much faster and better: Gemma 4 E2B in the light profile, speech recognition that stays loaded, translations that appear as they are written, and notes written after the meeting. On Windows a Video mode shows only the translation, and the models load when the app opens.
