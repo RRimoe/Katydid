@@ -351,7 +351,6 @@ pub fn drift(pieces: &[Piece], original: &[Span]) -> f64 {
 
 #[cfg(test)]
 mod tests {
-    use super::super::plan::MIN_TEMPO;
     use super::*;
 
     fn sound(parts: &[(f64, f32)]) -> Sound {
@@ -386,7 +385,7 @@ mod tests {
         assert!(close(one_comma[1].at, 3.8), "{one_comma:?}");
         let spread = align(&[(0.0, 4.0)], &[(0.0, 1.4), (1.6, 2.8)], 0.0);
         assert_eq!(spread.len(), 2);
-        assert!(close(spread[1].at, 1.6 / MIN_TEMPO + LONGEST_PAUSE), "{spread:?}");
+        assert!(close(spread[1].at, 1.6 + LONGEST_PAUSE), "{spread:?}");
     }
 
     #[test]

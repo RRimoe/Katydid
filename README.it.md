@@ -10,7 +10,7 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/RRimoe/Katydid/releases"><img src="https://img.shields.io/badge/Versione-v0.6.1-00C885?style=for-the-badge&logoColor=091311" alt="Versione v0.6.1"></a>
+  <a href="https://github.com/RRimoe/Katydid/releases"><img src="https://img.shields.io/badge/Versione-v0.6.2-00C885?style=for-the-badge&logoColor=091311" alt="Versione v0.6.2"></a>
   &nbsp;
   <a href="README.it.md"><img src="https://img.shields.io/badge/Italiano-Attivo-1C212C?style=for-the-badge" alt="Italiano"></a>
   &nbsp;
@@ -101,8 +101,8 @@ Apri **Doppia un video** dal pannello nella barra delle applicazioni su Windows,
 1. Le voci vengono separate da musica ed effetti.
 2. Ogni battuta viene trascritta, abbinata a chi la dice e misurata sul suono reale della voce, pause comprese. Urla e risate senza parole tengono la voce originale.
 3. L'LLM locale scrive traduzioni pensate per durare quanto la battuta originale e Katydid sceglie quella che ci sta meglio.
-4. Qwen3-TTS clona dal video la voce di ogni persona e recita la battuta. Katydid tiene la prova che è chiara, somiglia di più alla persona originale e sta nei tempi; una battuta troppo lunga o troppo corta viene riscritta.
-5. Ogni frase parte dove parte quella originale, una più corta viene un po' rallentata e fa le pause dove le fa chi parla, e le nuove voci vengono mixate con la musica originale in una cartella `Katydid` tra i tuoi video.
+4. Qwen3-TTS clona dal video la voce di ogni persona e recita la battuta. Katydid tiene la prova che è chiara, somiglia di più alla persona originale e sta nei tempi; una battuta troppo lunga viene riscritta, e una di almeno otto parole che finirebbe troppo presto viene detta con più parole, se un controllo trova lo stesso significato.
+5. Ogni frase parte dove parte quella originale, una più corta resta a velocità naturale e fa le pause dove le fa chi parla, e le nuove voci vengono mixate con la musica originale in una cartella `Katydid` tra i tuoi video.
 
 **Rapida** fa una traduzione e una prova per battuta, **Bilanciata** confronta diverse traduzioni e fino a tre prove, **Cinema** fa fino a sei prove e usa una separazione delle voci più pulita. Una battuta viene recitata di nuovo solo quando è probabile che un'altra prova suoni meglio. Senza scheda grafica le voci sono lente: conta circa cinque secondi per ogni secondo di parlato, per ogni prova. Un film è pensato per la notte: Katydid tiene sveglio il computer mentre doppia, riprova da solo se qualcosa si inceppa e dopo otto ore di lavoro smette di fare prove in più. Tieni il portatile collegato alla corrente e aperto, e lascia circa 5 GB liberi per un film di due ore. Tutto si può mettere in pausa, riprende da dove era rimasto e aspetta mentre c'è una riunione. Doppia solo video che hai il diritto di usare; i metadati del file dicono che il doppiaggio è fatto con l'AI.
 

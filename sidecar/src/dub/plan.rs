@@ -2,6 +2,7 @@ use super::scripts;
 use super::timing::{Sound, Span};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
+use std::collections::HashSet;
 
 pub const SENTENCE_GAP: f64 = 0.7;
 pub const MERGE_GAP: f64 = 0.45;
@@ -17,10 +18,14 @@ const FASTEST_SPEECH: f64 = 10.0;
 pub const MAX_LINE: f64 = 11.0;
 pub const MAX_TEMPO: f64 = 1.3;
 pub const GOOD_TEMPO: f64 = 1.12;
-pub const MIN_TEMPO: f64 = 0.82;
 const TOO_SHORT: f64 = 0.72;
 const ENOUGH_TAKES: usize = 8;
 const CLEAR_ENOUGH: f64 = 0.8;
+pub const EARLY: f64 = 0.88;
+const FULL_WORDS: usize = 8;
+const FULLEST: f64 = 1.05;
+const WORTH_MORE: f64 = 1.08;
+const STEM: usize = 4;
 pub const LINE_SPACING: f64 = 0.08;
 pub const MAX_OVERRUN: f64 = 0.8;
 
@@ -43,6 +48,8 @@ pub struct Take {
     pub likeness: Option<f64>,
     #[serde(default)]
     pub words: Vec<f64>,
+    #[serde(default)]
+    pub missing: f64,
 }
 
 impl Take {
@@ -53,7 +60,7 @@ impl Take {
     pub fn score(&self) -> f64 {
         let clarity = self.clarity.unwrap_or(1.0);
         let muddled = if self.clear() { 0.0 } else { 1.0 };
-        clarity.min(0.95) + self.likeness.unwrap_or(0.0) * 0.8 - self.drift * 0.7 - muddled
+        clarity.min(0.95) + self.likeness.unwrap_or(0.0) * 0.8 - self.drift * 0.7 - self.missing * 0.5 - muddled
     }
 }
 
@@ -80,6 +87,14 @@ pub struct Line {
 impl Line {
     pub fn seconds(&self) -> f64 {
         (self.end - self.start).max(0.1)
+    }
+
+    pub fn voiced(&self) -> f64 {
+        self.spans().iter().map(|p| p.1 - p.0).sum()
+    }
+
+    pub fn missing(&self, seconds: f64) -> f64 {
+        (1.0 - seconds / self.voiced().max(0.1)).max(0.0)
     }
 
     pub fn best(&self) -> Option<&Take> {
@@ -276,6 +291,42 @@ pub fn padded(option: &str, original: &str) -> bool {
     scripts::latin(original) && sentences(option) > sentences(original)
 }
 
+pub fn wanted_words(line: &Line, text: &str, rate: f64) -> Option<usize> {
+    let spoken = line.voiced();
+    let seconds = estimate_seconds(text, rate);
+    if !scripts::latin(&line.text) || word_count(&line.text) < FULL_WORDS || seconds >= spoken * EARLY {
+        return None;
+    }
+    let now = word_count(text);
+    let more = (spoken / seconds).min(1.45) - 1.0;
+    Some(((now as f64 * (1.0 + more * 0.8)).round() as usize).max(now + 1))
+}
+
+pub fn fuller(options: Vec<String>, line: &Line, text: &str, rate: f64) -> Vec<String> {
+    let spoken = line.voiced();
+    let seconds = |t: &str| estimate_seconds(t, rate);
+    let least = seconds(text) * WORTH_MORE;
+    let mut out: Vec<String> = options.into_iter().filter(|o| (least..=spoken * FULLEST).contains(&seconds(o)) && !padded(o, text)).collect();
+    out.sort_by(|a, b| seconds(b).total_cmp(&seconds(a)));
+    out
+}
+
+pub fn numbered_lines(reply: &str) -> Vec<String> {
+    let text = |l: &str| l.trim().trim_start_matches(|c: char| c.is_ascii_digit()).trim_start_matches(['.', ')']).trim().to_string();
+    reply.lines().map(text).filter(|l| !l.is_empty()).collect()
+}
+
+fn stems(text: &str) -> HashSet<String> {
+    normalized(text).split(' ').filter(|w| w.chars().count() >= STEM).map(|w| w.chars().take(STEM).collect()).collect()
+}
+
+pub fn same_ideas(original: &str, short: &str, full: &str) -> bool {
+    let (said, short, full) = (stems(original), stems(short), stems(full));
+    let added = full.iter().filter(|w| !said.contains(*w) && !short.contains(*w)).count();
+    let lost = said.iter().filter(|w| short.contains(*w) && !full.contains(*w)).count();
+    added + lost <= (word_count(original) / 2).max(1)
+}
+
 pub fn natural_chars(text: &str, target: &str) -> Option<usize> {
     scripts::latin(text).then(|| (syllables(text) as f64 * 1.5 * chars_per_syllable(target)) as usize)
 }
@@ -351,6 +402,11 @@ pub fn estimate_seconds(text: &str, rate: f64) -> f64 {
     syllables(text) as f64 / rate.max(1.0) + pauses as f64 * 0.12
 }
 
+pub fn measured_rate(text: &str, seconds: f64) -> f64 {
+    let pauses = estimate_seconds(text, f64::MAX);
+    syllables(text) as f64 / (seconds - pauses).max(0.1)
+}
+
 pub fn shortest_seconds(text: &str) -> f64 {
     (syllables(text) as f64 / FASTEST_SPEECH).max(0.15)
 }
@@ -393,11 +449,7 @@ pub fn acceptable(line: &Line, seconds: f64, room: f64) -> bool {
 }
 
 pub fn tempo_for(seconds: f64, slot: f64, room: f64) -> f64 {
-    if seconds <= slot {
-        (seconds / slot).clamp(MIN_TEMPO, 1.0)
-    } else {
-        (seconds / (slot + room)).clamp(1.0, MAX_TEMPO)
-    }
+    (seconds / (slot + room)).clamp(1.0, MAX_TEMPO)
 }
 
 pub fn fits(seconds: f64, slot: f64, room: f64) -> bool {
@@ -762,12 +814,38 @@ mod tests {
     }
 
     #[test]
+    fn only_long_lines_that_end_early_are_made_fuller() {
+        let said = "In questo momento sto lavorando in una società di recupero crediti.";
+        let short = "I'm currently working at a debt recovery company.";
+        let line = Line { start: 0.0, end: 5.2, text: said.into(), phrases: vec![(0.0, 3.3), (3.5, 5.2)], ..Default::default() };
+        assert!(wanted_words(&line, short, 5.2).is_some_and(|w| (10..=13).contains(&w)));
+        assert_eq!(wanted_words(&Line { end: 3.0, phrases: Vec::new(), ..line.clone() }, short, 5.2), None);
+        assert_eq!(wanted_words(&Line { text: "Ciao, come stai?".into(), ..line.clone() }, "Hi.", 5.2), None);
+        let good = "At the moment I'm working for a company that deals with debt recovery.";
+        let endless = format!("{good} And it is a very large company with many different offices in Italy.");
+        assert_eq!(fuller(vec![short.into(), good.into(), endless], &line, short, 5.2), [good]);
+        let rate = measured_rate("First, then the end.", 2.0);
+        assert!((estimate_seconds("First, then the end.", rate) - 2.0).abs() < 1e-6);
+        let take = |seconds| Take { seconds, missing: line.missing(seconds), ..Default::default() };
+        assert!(take(4.5).score() > take(3.0).score() + 0.1);
+    }
+
+    #[test]
+    fn a_fuller_line_may_not_bring_new_ideas() {
+        let said = "The doctor thinks that the girl will wake up tomorrow.";
+        let short = "The doctor thinks the girl will wake up tomorrow.";
+        assert!(same_ideas(said, short, "The doctor believes that the girl will wake up tomorrow."));
+        assert!(!same_ideas(said, short, "The doctor believes the girl will wake up early another morning."));
+        assert_eq!(numbered_lines("1. Uno due\n\n2) Tre\nQuattro"), ["Uno due", "Tre", "Quattro"]);
+    }
+
+    #[test]
     fn tempo_stays_natural() {
         assert_eq!(tempo_for(2.0, 2.0, 0.0), 1.0);
         assert_eq!(tempo_for(2.3, 2.0, 0.5), 1.0);
         assert!((tempo_for(2.2, 2.0, 0.0) - 1.1).abs() < 1e-9);
         assert_eq!(tempo_for(9.0, 2.0, 0.0), MAX_TEMPO);
-        assert_eq!(tempo_for(0.5, 2.0, 0.0), MIN_TEMPO);
+        assert_eq!(tempo_for(0.5, 2.0, 0.0), 1.0);
         assert!(!fits(3.0, 2.0, 0.2) && !fits(1.2, 2.0, 0.2));
         assert!(fits(2.3, 2.0, 0.2) && fits(1.8, 2.0, 0.2) && fits(0.5, 1.0, 0.2));
     }

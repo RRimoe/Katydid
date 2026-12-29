@@ -38,6 +38,8 @@ const REFERENCE_SECONDS: f64 = 10.0;
 const OWN_VOICE_SECONDS: f64 = 1.0;
 const QUIET_MUSIC: f64 = 0.97;
 const EXTRA_TAKES: usize = 2;
+const FULLER_OPTIONS: usize = 4;
+const FULLER_TRIES: usize = 3;
 const ON_TIME: f64 = 0.15;
 const LATEST_START: f64 = 0.5;
 const PIECE_FADE: f64 = 0.008;
@@ -847,12 +849,73 @@ impl Pipeline {
             line.translated = choice.is_some();
             line.translation = choice.map(|c| options[c].clone()).unwrap_or_default();
             line.options = if options.is_empty() { vec![String::new()] } else { options };
+            let (text, rate) = (self.p.lines[i].translation.clone(), self.p.speakers[self.p.lines[i].speaker].rate);
+            self.lengthen(i, &text, rate)?;
             self.save()?;
         }
         if !self.p.lines.iter().any(|l| l.translated) {
             return Err(Failure::new("translation_failed", "no line could be translated"));
         }
         Ok(())
+    }
+
+    fn lengthen(&mut self, index: usize, short: &str, rate: f64) -> Step<bool> {
+        for _ in 0..FULLER_TRIES {
+            if let Some(full) = self.fuller(index, short, rate)? {
+                let line = &mut self.p.lines[index];
+                line.options.push(full.clone());
+                line.translation = full;
+                return Ok(true);
+            }
+        }
+        Ok(false)
+    }
+
+    fn fuller(&self, index: usize, short: &str, rate: f64) -> Step<Option<String>> {
+        let line = &self.p.lines[index];
+        let said = &line.text;
+        let Some(words) = plan::wanted_words(line, short, rate).filter(|_| line.translated) else { return Ok(None) };
+        let (from, to) = (plan::language_name(&self.p.language), plan::language_name(&self.p.target));
+        if from == plan::language_name("") {
+            return Ok(None);
+        }
+        let system = format!(
+            "You adapt dubbing scripts in {to}. The voice actor finishes too early, so you say the same line in more words. Ways to do it: full forms instead of \
+             short ones, a longer everyday expression for the same thing, a verb phrase instead of one word, words that only connect. Use simple \
+             everyday words, like friends talking, never formal or written ones, and do not say the same thing twice. It must sound natural when spoken, by the same person, in the same tone. Never add a fact, a reason, a name, a feeling, a question or a second sentence that the original does \
+             not say. Reply ONLY with the numbered {to} lines."
+        );
+        let now = short.split_whitespace().count();
+        let listener = plan::listener(&self.p.lines, index).and_then(|one| self.p.speakers[one].pitch);
+        let user = format!(
+            "Original {from} line: {said}\n{to} line now, {now} words: {short}\n\nWrite {FULLER_OPTIONS} different {to} versions of about {words} words each.{}",
+            plan::who_talks(line.speaker + 1, self.p.speakers[line.speaker].pitch, listener, to)
+        );
+        let reply = self.ask(&system, &user, 120 + FULLER_OPTIONS * 120, 0.6)?;
+        let mut options = plan::parse_options(&reply, said, FULLER_OPTIONS);
+        options.retain(|o| plan::could_be(o, &self.p.target, &self.p.language));
+        let options = plan::fuller(options, line, short, rate);
+        if options.is_empty() {
+            return Ok(None);
+        }
+        let system = format!("Translate each numbered line from {to} to {from}, literally and completely. Reply ONLY with the numbered {from} lines.");
+        let list: Vec<String> = std::iter::once(short).chain(options.iter().map(String::as_str)).enumerate().map(|(n, o)| format!("{}. {o}", n + 1)).collect();
+        let back = plan::numbered_lines(&self.ask(&system, &list.join("\n"), 120 + list.len() * 120, 0.0)?);
+        if back.len() != list.len() {
+            return Ok(None);
+        }
+        let same = "Compare sentence A with sentence B. Does B say something that A does not say, or miss or change something that A says? Different words with \
+                    the same meaning are fine. Look at who, what, where, when, how and how sure. Reply SAME or DIFFERENT, one word.";
+        let spoken = format!("Is this a sentence that a native {to} speaker could really say aloud, with correct grammar? Reply YES or NO, one word.");
+        for (option, meaning) in options.into_iter().zip(&back[1..]) {
+            if plan::same_ideas(said, &back[0], meaning)
+                && self.ask(same, &format!("A: {said}\nB: {meaning}"), 4, 0.0)?.to_uppercase().starts_with("SAME")
+                && self.ask(&spoken, &option, 4, 0.0)?.to_uppercase().starts_with("YES")
+            {
+                return Ok(Some(option));
+            }
+        }
+        Ok(None)
     }
 
     fn versions(&self, index: usize, misfit: Option<(&str, f64)>) -> Step<Vec<String>> {
@@ -944,11 +1007,12 @@ impl Pipeline {
                     todo.retain(|&i| take <= EXTRA_TAKES && !self.p.lines[i].best().is_some_and(Take::clear));
                 }
             }
-            if todo.is_empty() {
-                continue;
-            }
             if take > 0 && take <= self.p.quality.rewrites() {
                 self.rewrite(&todo, total)?;
+                self.fill(&mut todo, take)?;
+            }
+            if todo.is_empty() {
+                continue;
             }
             self.rest_translator();
             let mut server = None;
@@ -1006,6 +1070,26 @@ impl Pipeline {
             if let Some(choice) = plan::choose(&fresh, &line.text, line.seconds(), room, rate) {
                 self.p.lines[i].translation = fresh.swap_remove(choice);
                 self.save()?;
+            }
+        }
+        Ok(())
+    }
+
+    fn fill(&mut self, todo: &mut Vec<usize>, take: usize) -> Step<()> {
+        let until = (self.worked() + NIGHT) / 2.0;
+        for i in 0..self.p.lines.len() {
+            self.check()?;
+            if self.worked() > until {
+                break;
+            }
+            let line = &self.p.lines[i];
+            let Some(best) = line.best().filter(|t| line.translated && line.tried <= take && t.clear()) else { continue };
+            let (text, rate) = (best.text.clone(), plan::measured_rate(&best.text, best.seconds));
+            if self.lengthen(i, &text, rate)? {
+                self.save()?;
+                if !todo.contains(&i) {
+                    todo.push(i);
+                }
             }
         }
         Ok(())
@@ -1072,7 +1156,8 @@ impl Pipeline {
             let pace = &mut self.p.speakers[speaker].rate;
             *pace = plan::updated_rate(*pace, &text, seconds);
             let text = self.p.lines[index].translation.clone();
-            self.p.lines[index].takes.push(Take { audio: name, text, seconds, drift, clarity: None, likeness: None, words: Vec::new() });
+            let missing = self.p.lines[index].missing(seconds);
+            self.p.lines[index].takes.push(Take { audio: name, text, seconds, drift, clarity: None, likeness: None, words: Vec::new(), missing });
             break;
         }
         self.p.lines[index].tried = take + 1;

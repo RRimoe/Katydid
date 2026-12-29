@@ -8,6 +8,31 @@ Katydid is a fork of [Cicada](https://github.com/wquguru/cicada) 1.11.0. Everyth
 release is in [Cicada's changelog](https://github.com/wquguru/cicada/blob/main/CHANGELOG.md); the
 sections below are Katydid's own.
 
+## 0.6.2 — 2026-12-29
+
+Dubbed sentences are written to last about as long as the original ones, so the voices keep their natural speed.
+
+### Mac
+
+#### Fixed
+
+- In a dubbed video a long line that would end too early is said in more words with the same meaning, so it lasts about as long as the original
+- In a dubbed video the voice is no longer slowed down to fill the time
+
+### Windows
+
+#### Fixed
+
+- In a dubbed video a long line that would end too early is said in more words with the same meaning, so it lasts about as long as the original
+- In a dubbed video the voice is no longer slowed down to fill the time
+
+### Linux
+
+#### Fixed
+
+- In a dubbed video a long line that would end too early is said in more words with the same meaning, so it lasts about as long as the original
+- In a dubbed video the voice is no longer slowed down to fill the time
+
 ## 0.6.1 — 2026-12-29
 
 Dubbed videos stay closer to the picture, and scraps of the original voice are no longer heard under the new one.
