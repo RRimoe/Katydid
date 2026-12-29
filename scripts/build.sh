@@ -18,7 +18,14 @@ cp Resources/Info.plist "$APP/Contents/Info.plist"
 cp Resources/sample/sample.m4a "$APP/Contents/Resources/"
 cp -R Resources/models/SpeakerEmbedding.mlpackage "$APP/Contents/Resources/"
 if command -v cargo >/dev/null 2>&1 && [ -f sidecar/Cargo.toml ]; then
-  cargo build --release --manifest-path sidecar/Cargo.toml && cp sidecar/target/release/katydid-sidecar "$APP/Contents/Resources/katydid-sidecar" || true
+  RUST_TARGET=aarch64-apple-darwin; [[ "$ARCH" == x86_64 ]] && RUST_TARGET=x86_64-apple-darwin
+  if [[ "$ARCH" == "$(uname -m)" ]]; then
+    cargo build --release --manifest-path sidecar/Cargo.toml && cp sidecar/target/release/katydid-sidecar "$APP/Contents/Resources/katydid-sidecar" || true
+  else
+    { ! command -v rustup >/dev/null 2>&1 || rustup target add "$RUST_TARGET"; } \
+      && cargo build --release --target "$RUST_TARGET" --manifest-path sidecar/Cargo.toml \
+      && cp "sidecar/target/$RUST_TARGET/release/katydid-sidecar" "$APP/Contents/Resources/katydid-sidecar" || true
+  fi
 fi
 cp -R Resources/*.lproj "$APP/Contents/Resources/"
 cp -R Resources/zh-Hans.lproj "$APP/Contents/Resources/zh-Hant.lproj"

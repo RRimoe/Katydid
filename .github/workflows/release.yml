@@ -71,7 +71,7 @@ jobs:
           MAC_CERT_PASSWORD: ${{ secrets.MAC_CERT_PASSWORD }}
           NOTARY_KEY_P8_BASE64: ${{ secrets.NOTARY_KEY_P8_BASE64 }}
         run: |
-          [[ -n "$MAC_CERT_P12_BASE64" && -n "$NOTARY_KEY_P8_BASE64" ]] || { echo "::error::missing Mac signing secrets"; exit 1; }
+          [[ -n "$MAC_CERT_P12_BASE64" && -n "$NOTARY_KEY_P8_BASE64" ]] || { echo "::warning::no Mac signing secrets: ad hoc signature, not notarized"; exit 0; }
           KEYCHAIN="$RUNNER_TEMP/signing.keychain-db"
           KEYCHAIN_PASSWORD=$(openssl rand -base64 24)
           security create-keychain -p "$KEYCHAIN_PASSWORD" "$KEYCHAIN"
@@ -90,13 +90,24 @@ jobs:
           base64 --decode <<< "$NOTARY_KEY_P8_BASE64" > "$RUNNER_TEMP/notary.p8"
           echo "NOTARY_KEY=$RUNNER_TEMP/notary.p8" >> "$GITHUB_ENV"
       - name: Build, sign, notarize and package
-        run: scripts/package.sh
+        run: |
+          scripts/package.sh
+          for z in build/Katydid-*.zip; do
+            rm -rf build/check && ditto -x -k "$z" build/check
+            app=build/check/Katydid.app
+            codesign --verify --deep --strict "$app"
+            want=$(lipo -archs "$app/Contents/MacOS/Katydid")
+            got=$(lipo -archs "$app/Contents/Resources/katydid-sidecar")
+            [[ "$want" == "$got" ]] || { echo "::error::$z: app is $want, local AI is $got"; exit 1; }
+          done
+          rm -rf build/check
         env:
           BUILD_NUMBER: ${{ github.run_number }}
           NOTARY_KEY_ID: ${{ secrets.NOTARY_KEY_ID }}
           NOTARY_ISSUER: ${{ secrets.NOTARY_ISSUER_ID }}
       - name: Check Gatekeeper accepts the packages
         run: |
+          [[ -n "${SIGN_IDENTITY:-}" ]] || { echo "ad hoc signature: nothing for Gatekeeper to accept"; exit 0; }
           for f in build/Katydid-*.dmg; do spctl -a -t open --context context:primary-signature -v "$f"; done
       - uses: actions/upload-artifact@v4
         with:
@@ -122,6 +133,15 @@ jobs:
           windows/build/tests/Katydid.Tests.exe
       - name: Translations
         run: python windows/scripts/strings.py
+      # The app embeds the local AI only when this exe exists; the static C runtime spares users the
+      # Visual C++ redistributable.
+      - name: Local AI
+        shell: bash
+        env:
+          RUSTFLAGS: -C target-feature=+crt-static
+        run: |
+          cargo build --release --locked --manifest-path sidecar/Cargo.toml
+          test -f sidecar/target/release/katydid-sidecar.exe
       - name: Build
         shell: pwsh
         run: |
@@ -152,10 +172,18 @@ jobs:
         with:
           ref: ${{ env.TAG }}
       - run: linux/native/build.sh
+      # Built on 22.04 too, or it asks for a newer glibc than 22.04 has. The runtimes the local AI
+      # downloads exist only for x86_64 on Linux.
+      - name: Local AI
+        if: matrix.runner == 'ubuntu-22.04'
+        run: |
+          sudo apt-get update -q && sudo apt-get install -y -q libssl-dev pkg-config
+          cargo build --release --locked --manifest-path sidecar/Cargo.toml
+          cp sidecar/target/release/katydid-sidecar linux/native/out/
       - uses: actions/upload-artifact@v4
         with:
           name: voice-${{ matrix.runner }}
-          path: linux/native/out/libkatydid-voice-*.so
+          path: linux/native/out/*
 
   linux:
     needs: [plan, linux-native]
@@ -185,6 +213,9 @@ jobs:
           mkdir -p "$RUNNER_TEMP/install" && tar -xzf dist/*.tar.gz -C "$RUNNER_TEMP/install"
           sh "$RUNNER_TEMP/install/katydid-linux/install.sh"
           test -x ~/.local/lib/katydid/bin/katydid
+          ~/.local/lib/katydid/bin/katydid-sidecar --port 18799 & pid=$!
+          curl -sf --retry 10 --retry-connrefused --retry-delay 1 http://127.0.0.1:18799/v1/katydid/health
+          kill $pid
       - name: Unit tests against the shipped voiceprint library
         working-directory: linux
         run: |
@@ -265,7 +296,7 @@ jobs:
         # again (history rewritten, tag moved) must not fail on the existing release: replace its files
         # and notes instead, leaving it a draft or public as it was.
         run: |
-          rm -f dist/libkatydid-voice-*.so  # the voiceprint libraries are inside the Linux tarball, not files of their own
+          rm -f dist/libkatydid-voice-*.so dist/katydid-sidecar  # both are inside the Linux tarball, not files of their own
           (cd dist && sha256sum -- * > checksums.txt)
           cat dist/checksums.txt
           scripts/release_notes.sh "${TAG#v}" > notes.md

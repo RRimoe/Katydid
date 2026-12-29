@@ -8,11 +8,84 @@ Katydid is a fork of [Cicada](https://github.com/wquguru/cicada) 1.11.0. Everyth
 release is in [Cicada's changelog](https://github.com/wquguru/cicada/blob/main/CHANGELOG.md); the
 sections below are Katydid's own.
 
-## Unreleased
+## 0.5.0 — 2026-12-29
 
 Local translation is much faster and better: Gemma 4 E2B in the light profile, speech recognition that stays loaded, translations that appear as they are written, and notes written after the meeting. On Windows a Video mode shows only the translation, and the models load when the app opens.
 
 Version 0.5.0 dubs a video from a link or a file, on your own computer and in voices close to the original ones, also from Japanese, Korean, Chinese and Cantonese.
+
+### Mac
+
+#### New
+
+- The light profile uses Gemma 4 E2B, which translates better and faster ([6f21ccd](https://github.com/RRimoe/Katydid/commit/6f21ccdd00ec1a8c82b53bf1f46d434a4e51418b))
+- The local AI streams translations and speech, and final transcription goes before drafts ([d0c2d76](https://github.com/RRimoe/Katydid/commit/d0c2d763a301d7bb1b44dab11e7111ce1a8b9329))
+- Local translations stream in on the Mac and sentences are cut sooner ([ef14cb2](https://github.com/RRimoe/Katydid/commit/ef14cb26c8a0d8a86f9f3b9a7152d6fb44e459a2))
+- Dub a video from a link or file into six languages, on your own computer ([d268fe7](https://github.com/RRimoe/Katydid/commit/d268fe7ba29d4431320419309986c5694be19895))
+- Dubbing a video calls its models less often, so it takes less time ([020d238](https://github.com/RRimoe/Katydid/commit/020d23833ed7a4ccfe577c216b8710530c6db242))
+
+#### Fixed
+
+- Keep your settings after the move to the Katydid bundle id ([5590b48](https://github.com/RRimoe/Katydid/commit/5590b48e561c59a9ebfc1a3a0aff12c3e06a2616))
+- Let the local AI download models over HTTPS ([3e753cc](https://github.com/RRimoe/Katydid/commit/3e753cc9fdad8cae27d6c5bfe8237c67f18752e1))
+- Say when the local AI has no models instead of reporting it ready ([60d52a5](https://github.com/RRimoe/Katydid/commit/60d52a5b6c7e6cd860391ac973072fea9bb2ba5e))
+- Pin the Parakeet model's SHA-256 so it downloads without the GitHub API ([d65c451](https://github.com/RRimoe/Katydid/commit/d65c4517f5ee1d51ffe034a1af7c8461edf932c2))
+- The local AI hears audio sent by the Windows app ([b1a5daa](https://github.com/RRimoe/Katydid/commit/b1a5daaef03d34e7e2f5a357b89960394265ed5b))
+- A second local AI process no longer locks the app out ([f07dc75](https://github.com/RRimoe/Katydid/commit/f07dc752d4f12f2bdc086fe4ba3fb1467c53eb65))
+- Local subtitles keep up by keeping the speech model loaded and not waiting for the notes ([3b0df4e](https://github.com/RRimoe/Katydid/commit/3b0df4e2499861a5566400bfa2f37babf3bfb4fd))
+- Local notes are no longer cut off and the light profile uses the graphics card ([0f108e1](https://github.com/RRimoe/Katydid/commit/0f108e18eabfb93eadffa8c250f299d3159a11bd))
+- Local transcription is fast again on many-core computers ([f9719b7](https://github.com/RRimoe/Katydid/commit/f9719b75b533efc1c067f3bf60b592259fb42e59))
+- Laptops with integrated graphics get the light profile recommended ([5466adb](https://github.com/RRimoe/Katydid/commit/5466adb9cd35e155c33c78589212c6dad5a553a2))
+- Local translations start appearing as soon as the model writes the first word ([4ee41fd](https://github.com/RRimoe/Katydid/commit/4ee41fdc9b4a90e8fc0a740308952be2f92ceef6))
+- Each local spoken clause starts playing as soon as it is synthesized ([5d461ae](https://github.com/RRimoe/Katydid/commit/5d461ae9fd47046117a88fab58b0c8cf8f2bc0d1))
+- A full stop heard at a short pause or a length cut no longer splits a sentence into two lines ([aed5cb3](https://github.com/RRimoe/Katydid/commit/aed5cb3072eb233b7baecf6323d659686cbb891a))
+- Slow computers have time to load the local models, and a loaded profile is not loaded again ([3ec10dc](https://github.com/RRimoe/Katydid/commit/3ec10dcefe6be9319381093d46aa2f131dd1779c))
+- The Light profile downloads again after the speech models were republished ([81f166c](https://github.com/RRimoe/Katydid/commit/81f166c43210d548f8008cc1d929beff4e118a36))
+
+### Windows
+
+#### New
+
+- Local notes are written after the meeting so subtitles stay fast ([d29eac7](https://github.com/RRimoe/Katydid/commit/d29eac7b32996ddf7af53c89d466740e604b00d5))
+- Words show while someone speaks and local translations arrive sooner ([eb18fe8](https://github.com/RRimoe/Katydid/commit/eb18fe83397c5058bf51ba0b01fb82e918051707))
+- Local translation knows what the conversation is about ([5644f99](https://github.com/RRimoe/Katydid/commit/5644f99c2ba2a51e8c5130647974a025aa81089c))
+- Draft translations show while someone speaks and speech starts clause by clause ([bc5141f](https://github.com/RRimoe/Katydid/commit/bc5141f123d1af1ec9ec203b5fe2656807346914))
+- A Video mode shows only the translation, and the local models load when the app opens ([11b27cd](https://github.com/RRimoe/Katydid/commit/11b27cdd511babdf560fc169d1d6cc6e0747321d))
+- Dub a video from a link or file into six languages, on your own computer ([29620e6](https://github.com/RRimoe/Katydid/commit/29620e63b80be752975c23a768b128518c71b013))
+- Dubbed voices sound closer to the original ones and each phrase starts when the original does ([32a7e67](https://github.com/RRimoe/Katydid/commit/32a7e67cc8bf52d1b345395f98002e12c63b1274))
+- A whole film can be dubbed overnight, with the computer kept awake and hiccups retried ([275e827](https://github.com/RRimoe/Katydid/commit/275e827d3f0e968263bbc8acf974c49e629db8a8))
+- Dub anime and films in Japanese, Korean, Chinese and other Asian languages ([01efedd](https://github.com/RRimoe/Katydid/commit/01efedd1b1262740df4f5aac9a9e43f58f3c6e04))
+- Dubbing a video calls its models less often, so it takes less time ([020d238](https://github.com/RRimoe/Katydid/commit/020d23833ed7a4ccfe577c216b8710530c6db242))
+
+#### Fixed
+
+- The local AI is started once and its errors are readable ([ed7e6ad](https://github.com/RRimoe/Katydid/commit/ed7e6ad8db67093b312222f9dd6a643b04280fe4))
+- Local notes always have topics and take half the time ([0b791d5](https://github.com/RRimoe/Katydid/commit/0b791d549bd3f695305fd25ab2649873da54b44f))
+- Spoken translations no longer start with the model's preamble or untranslated text ([1dbcd0e](https://github.com/RRimoe/Katydid/commit/1dbcd0e6889d1d20195cca3ba88d2b620e2c1398))
+- Live notes keep updating during speech with online AI services ([2567e3e](https://github.com/RRimoe/Katydid/commit/2567e3eb7290ddef5819425d83588fdd915d7c7a))
+- Late translations and corrections of earlier lines show up in the transcript ([1fd5b12](https://github.com/RRimoe/Katydid/commit/1fd5b123c4948b4d19e2f9fb6acbeac55115af25))
+- A full stop heard at a short pause no longer splits a sentence into two lines ([a435b3e](https://github.com/RRimoe/Katydid/commit/a435b3e414346e692f14ab535db8c834c5c0c6c8))
+- Local translations no longer repeat the line before ([569db55](https://github.com/RRimoe/Katydid/commit/569db55cb62c6c2bef061d6827501bdb3e14b471))
+- The meeting models are no longer loaded while a video is being dubbed ([efb6300](https://github.com/RRimoe/Katydid/commit/efb63002d5918840efcf70752b61d2f0d8fa07e3))
+- The dubbed track no longer drifts from the picture near the end of a long film ([8e1dc8a](https://github.com/RRimoe/Katydid/commit/8e1dc8a9b3d28206f73785cc691fc83470ff7d5b))
+- A sentence broken by a short pause is dubbed as one line, by one voice ([d72f6cb](https://github.com/RRimoe/Katydid/commit/d72f6cb71b993132340fbfc9abe864a33e367f67))
+- Dubbing no longer adds words the original does not say to fill the time ([8a951c5](https://github.com/RRimoe/Katydid/commit/8a951c51abed11de98fe9f2e4f756d4b0ed3a1be))
+- Dubbing uses feminine and masculine words that match who speaks and who listens ([ad201c7](https://github.com/RRimoe/Katydid/commit/ad201c766fd0ddeb5cbff44cc9e85ae6e8e49b26))
+- A dubbed line that comes out short stays short instead of getting new words ([fefdb23](https://github.com/RRimoe/Katydid/commit/fefdb235f0fb260aca2008b366abd3e776c54a67))
+
+### Linux
+
+#### New
+
+- Local words and translations show while someone speaks ([e8ec1d7](https://github.com/RRimoe/Katydid/commit/e8ec1d72e2096b66b7a2327795626726de2f682b))
+- Dub a video from a link or file into six languages, on your own computer ([017fdcb](https://github.com/RRimoe/Katydid/commit/017fdcb6f7b287d089fdaa061d3a1c5388f6a219))
+- Dubbing a video calls its models less often, so it takes less time ([020d238](https://github.com/RRimoe/Katydid/commit/020d23833ed7a4ccfe577c216b8710530c6db242))
+
+#### Fixed
+
+- Late translations and corrections of earlier lines show up in the transcript ([88e7f55](https://github.com/RRimoe/Katydid/commit/88e7f551b9247653ea6bf830c72c8f455a5fde67))
+- A full stop heard at a short pause no longer splits a sentence into two lines ([d402ab3](https://github.com/RRimoe/Katydid/commit/d402ab3f8e8aec35b3f419e00a81b136ad687db3))
+- Local translations no longer repeat the line before ([e39bb23](https://github.com/RRimoe/Katydid/commit/e39bb23f89fda584c67c821a2d2b1f075a26ea0f))
 
 ## 0.3.0 — 2026-11-30
 
