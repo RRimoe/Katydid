@@ -4,6 +4,12 @@ use super::plan::{ends_sentence, tempo_for, Line, Word, SENTENCE_GAP};
 const REACH: f64 = 0.45;
 const BREATH: f64 = 0.24;
 const BLIP: f64 = 0.08;
+const COMMA: f64 = 0.1;
+const WORD_REACH: f64 = 0.12;
+const WORD_DIP: f32 = 20.0;
+const SPLICE: f64 = 0.15;
+const LONGEST_PAUSE: f64 = 0.35;
+const LONGEST_SPILL: f64 = 0.6;
 const TURN_GAP: f64 = 0.32;
 const TURN_SLACK: f64 = 0.15;
 const GHOST: f64 = 0.16;
@@ -15,6 +21,7 @@ const BELOW_PEAK: f32 = 28.0;
 const SILENCE: f32 = -62.0;
 const DRIFT_COST: f32 = 30.0;
 const MOST_PHRASES: usize = 8;
+const MOST_CUTS: usize = 12;
 
 pub type Span = (f64, f64);
 
@@ -68,6 +75,52 @@ impl Sound {
     }
 
     pub fn phrases(&self, start: f64, end: f64) -> Vec<Span> {
+        self.runs(start, end, BREATH)
+    }
+
+    pub fn spoken(&self, start: f64, end: f64, words: &[f64]) -> Vec<Span> {
+        let mut out = self.runs(start, end, COMMA);
+        let peak = self.levels[self.frame(start)..self.frame(end)].iter().copied().fold(f32::MIN, f32::max);
+        for &word in words {
+            let Some(i) = out.iter().position(|p| word - p.0 > SHORTEST_TURN && p.1 - word > SHORTEST_TURN) else { continue };
+            let (a, b) = (self.frame(word - WORD_REACH), self.frame(word + WORD_REACH));
+            let quiet = |f: usize| self.levels[f] < peak - WORD_DIP;
+            let Some(low) = (a..b).min_by(|&x, &y| self.levels[x].total_cmp(&self.levels[y])).filter(|&f| quiet(f)) else { continue };
+            let (mut from, mut to) = (low, low + 1);
+            while from > a && quiet(from - 1) {
+                from -= 1;
+            }
+            while to < b && quiet(to) {
+                to += 1;
+            }
+            if to - from >= 2 {
+                let last = out[i].1;
+                out[i].1 = from as f64 * self.step;
+                out.insert(i + 1, (to as f64 * self.step, last));
+            }
+        }
+        out
+    }
+
+    pub fn spill(&self, line: Span, low: f64, high: f64) -> Span {
+        let (first, last) = (self.frame(low), self.frame(high));
+        let near = (BREATH / self.step) as usize;
+        let most = (LONGEST_SPILL / self.step) as usize;
+        let (start, end) = (self.frame(line.0).clamp(first, last), self.frame(line.1).clamp(first, last));
+        let mut from = start;
+        while let Some(f) = (from.saturating_sub(near).max(first)..from).find(|&f| self.active[f]) {
+            from = f;
+        }
+        let mut to = end;
+        while let Some(f) = (to..(to + near).min(last)).rev().find(|&f| self.active[f]) {
+            to = f + 1;
+        }
+        let from = if start - from <= most { from as f64 * self.step } else { line.0 };
+        let to = if to - end <= most { to as f64 * self.step } else { line.1 };
+        (from.min(line.0), to.max(line.1))
+    }
+
+    fn runs(&self, start: f64, end: f64, breath: f64) -> Vec<Span> {
         let (a, b) = (self.frame(start), self.frame(end));
         let mut out: Vec<Span> = Vec::new();
         let mut i = a;
@@ -82,7 +135,7 @@ impl Sound {
             }
             let run = (from as f64 * self.step, i as f64 * self.step);
             match out.last_mut() {
-                Some(last) if run.0 - last.1 < BREATH => last.1 = run.1,
+                Some(last) if run.0 - last.1 < breath => last.1 = run.1,
                 _ => out.push(run),
             }
         }
@@ -216,6 +269,10 @@ fn inner_pauses(spans: &[Span]) -> f64 {
     spans.windows(2).map(|w| w[1].0 - w[0].1).sum()
 }
 
+fn splice(gap: f64) -> f64 {
+    if gap < COMMA { SPLICE } else { 0.0 }
+}
+
 fn cost(original: &[Span], dubbed: &[Span], last: bool, room: f64) -> f64 {
     let slot = length(original);
     let seconds = length(dubbed);
@@ -224,8 +281,8 @@ fn cost(original: &[Span], dubbed: &[Span], last: bool, room: f64) -> f64 {
     slot * bend * bend * 2.0 + inner_pauses(original) * 0.4
 }
 
-fn squeeze(mut spans: Vec<Span>) -> Vec<Span> {
-    while spans.len() > MOST_PHRASES {
+fn squeeze(mut spans: Vec<Span>, most: usize) -> Vec<Span> {
+    while spans.len() > most {
         let gap = |i: usize| spans[i + 1].0 - spans[i].1;
         let i = (0..spans.len() - 1).min_by(|&a, &b| gap(a).total_cmp(&gap(b))).unwrap_or(0);
         spans[i].1 = spans[i + 1].1;
@@ -238,7 +295,7 @@ fn pairing(original: &[Span], dubbed: &[Span], room: f64) -> (f64, Vec<(usize, u
     let mut best = (cost(original, dubbed, true, room), vec![(original.len(), dubbed.len())]);
     for i in 1..original.len() {
         for j in 1..dubbed.len() {
-            let head = cost(&original[..i], &dubbed[..j], false, 0.0);
+            let head = cost(&original[..i], &dubbed[..j], false, 0.0) + splice(dubbed[j].0 - dubbed[j - 1].1);
             if head >= best.0 {
                 continue;
             }
@@ -255,7 +312,7 @@ pub fn align(original: &[Span], dubbed: &[Span], room: f64) -> Vec<Piece> {
     if original.is_empty() || dubbed.is_empty() {
         return Vec::new();
     }
-    let (original, dubbed) = (squeeze(original.to_vec()), squeeze(dubbed.to_vec()));
+    let (original, dubbed) = (squeeze(original.to_vec(), MOST_PHRASES), squeeze(dubbed.to_vec(), MOST_CUTS));
     let (_, groups) = pairing(&original, &dubbed, room);
     let (mut o, mut d) = (0, 0);
     let mut free = f64::MIN;
@@ -267,7 +324,16 @@ pub fn align(original: &[Span], dubbed: &[Span], room: f64) -> Vec<Piece> {
         let tempo = tempo_for(seconds, length(theirs), spare);
         let at = if n == 0 { theirs[0].0 } else { theirs[0].0.max(free) };
         free = at + seconds / tempo + 0.06;
-        out.push(Piece { from: ours[0].0, to: ours[j - 1].1, at, tempo });
+        let pauses = ours.windows(2).filter(|w| splice(w[1].0 - w[0].1) == 0.0).count();
+        let spread = ((theirs[i - 1].1 - at - seconds / tempo) / pauses.max(1) as f64).clamp(0.0, LONGEST_PAUSE);
+        let (mut from, mut start) = (ours[0].0, at);
+        for w in ours.windows(2).filter(|w| spread > 0.05 && splice(w[1].0 - w[0].1) == 0.0) {
+            out.push(Piece { from, to: w[0].1, at: start, tempo });
+            start += (w[1].0 - from) / tempo + spread;
+            free += spread;
+            from = w[1].0;
+        }
+        out.push(Piece { from, to: ours[j - 1].1, at: start, tempo });
         o += i;
         d += j;
     }
@@ -285,6 +351,7 @@ pub fn drift(pieces: &[Piece], original: &[Span]) -> f64 {
 
 #[cfg(test)]
 mod tests {
+    use super::super::plan::MIN_TEMPO;
     use super::*;
 
     fn sound(parts: &[(f64, f32)]) -> Sound {
@@ -309,6 +376,36 @@ mod tests {
         for (g, want) in got.iter().zip([(1.2, 2.6), (3.0, 5.0), (5.06, 6.06)]) {
             assert!(close(g.0, want.0) && close(g.1, want.1), "{got:?}");
         }
+    }
+
+    #[test]
+    fn a_short_dub_follows_the_pauses_of_the_original() {
+        let original = [(0.0, 3.2), (3.8, 6.0)];
+        let one_comma = align(&original, &[(0.0, 2.6), (2.75, 4.4)], 0.0);
+        assert_eq!(one_comma.len(), 2);
+        assert!(close(one_comma[1].at, 3.8), "{one_comma:?}");
+        let spread = align(&[(0.0, 4.0)], &[(0.0, 1.4), (1.6, 2.8)], 0.0);
+        assert_eq!(spread.len(), 2);
+        assert!(close(spread[1].at, 1.6 / MIN_TEMPO + LONGEST_PAUSE), "{spread:?}");
+    }
+
+    #[test]
+    fn words_give_places_to_cut_only_where_the_voice_drops() {
+        let s = sound(&[(1.0, 0.1), (0.06, 0.002), (1.0, 0.1), (0.06, 0.002), (1.0, 0.1)]);
+        let cut = s.spoken(0.0, 3.12, &[0.0, 0.5, 1.05]);
+        assert_eq!(cut.len(), 2, "{cut:?}");
+        assert!(close(cut[1].0, 1.06), "{cut:?}");
+        assert_eq!(s.spoken(0.0, 3.12, &[]).len(), 1);
+    }
+
+    #[test]
+    fn a_word_left_outside_the_line_is_silenced_but_a_laugh_is_not() {
+        let s = sound(&[(1.0, 0.0), (0.3, 0.05), (2.0, 0.1), (0.1, 0.0), (0.2, 0.05), (2.0, 0.0)]);
+        let (from, to) = s.spill((1.3, 3.3), 0.0, 5.6);
+        assert!(close(from, 1.0) && close(to, 3.6), "{from} {to}");
+        assert!(close(s.spill((1.3, 3.3), 1.2, 3.35).1, 3.3));
+        let laugh = sound(&[(2.0, 0.1), (0.1, 0.0), (2.0, 0.1), (1.0, 0.0)]);
+        assert!(close(laugh.spill((0.0, 2.0), 0.0, 5.1).1, 2.0));
     }
 
     #[test]

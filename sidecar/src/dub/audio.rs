@@ -259,6 +259,71 @@ impl VoiceGate {
     }
 }
 
+const ROOM_REACH: f64 = 10.0;
+const ROOM_FRAMES: usize = 25;
+const ROOM_BELOW_VOICE: f32 = 0.1;
+const LOUD_NOISE: f32 = 4.0;
+const MOSTLY_MUSIC: f64 = 0.5;
+
+pub struct RoomTone {
+    gains: Vec<f32>,
+    step: f64,
+}
+
+impl RoomTone {
+    pub fn new(voice: &[f32], back: &[f32], step: f64, lines: &[(f64, f64)]) -> Self {
+        let count = voice.len().min(back.len());
+        let frame = |at: f64| ((at / step + 1e-6) as usize).min(count);
+        let mut talking = vec![false; count];
+        for &(a, b) in lines {
+            talking[frame(a)..frame(b)].fill(true);
+        }
+        let mut gains = vec![1.0f32; count];
+        for &(a, b) in lines {
+            let (from, to) = (frame(a), frame(b));
+            let level = {
+                let mut levels = voice[from..to].to_vec();
+                levels.sort_by(|x, y| y.total_cmp(x));
+                levels.get(levels.len() / 4).copied().unwrap_or(0.0)
+            };
+            let around = frame((a - ROOM_REACH).max(0.0))..frame(b + ROOM_REACH);
+            let mut room: Vec<f32> = around.filter(|&i| !talking[i] && voice[i] < level * ROOM_BELOW_VOICE).map(|i| back[i]).collect();
+            if room.len() < ROOM_FRAMES {
+                continue;
+            }
+            room.sort_by(f32::total_cmp);
+            let most = room[room.len() * 4 / 5] * 1.4;
+            if most > level * ROOM_BELOW_VOICE {
+                continue;
+            }
+            let leak = |i: &usize| back[*i] > most && back[*i] < level * LOUD_NOISE;
+            let loud = |i: &usize| back[*i] > most.max(level * ROOM_BELOW_VOICE);
+            if (from..to).filter(loud).count() as f64 > (to - from) as f64 * MOSTLY_MUSIC {
+                continue;
+            }
+            for i in (from..to).filter(leak) {
+                gains[i] = gains[i].min(most / back[i]);
+            }
+        }
+        Self { gains, step }
+    }
+
+    pub fn quiet(&self, at: u64, channels: usize, rate: u32, samples: &mut [i16]) {
+        let gain = |i: usize| {
+            let near = &self.gains[i.saturating_sub(1).min(self.gains.len())..(i + 2).min(self.gains.len())];
+            near.iter().copied().fold(1.0, f32::min)
+        };
+        for (n, frame) in samples.chunks_mut(channels).enumerate() {
+            let place = ((at + n as u64) as f64 / rate as f64 / self.step - 0.5).max(0.0);
+            let (i, part) = (place as usize, place.fract() as f32);
+            let g = gain(i) * (1.0 - part) + gain(i + 1) * part;
+            if g < 1.0 {
+                frame.iter_mut().for_each(|s| *s = (*s as f32 * g) as i16);
+            }
+        }
+    }
+}
+
 pub fn mix_block(at: u64, channels: usize, music: &[i16], voices: &[i16], gate: &VoiceGate, lines: &[&Placed]) -> Vec<i16> {
     let frames = music.len() / channels;
     let mut out: Vec<f32> = music.iter().map(|&s| s as f32).collect();
@@ -354,6 +419,31 @@ mod tests {
         assert_eq!(cuts.last().unwrap().1, 60.0);
         assert!(cuts.windows(2).all(|p| p[0].1 == p[1].0));
         assert!(cuts.iter().all(|c| c.1 - c.0 <= 20.01));
+    }
+
+    #[test]
+    fn the_old_voice_left_in_a_quiet_room_goes_down_but_music_stays() {
+        let mut voice = vec![0.0f32; 300];
+        voice[100..200].fill(0.05);
+        let mut back = vec![0.0005f32; 300];
+        back[150..160].fill(0.02);
+        let room = RoomTone::new(&voice, &back, 0.02, &[(2.0, 4.0)]);
+        let level = |room: &RoomTone, at: f64| {
+            let mut s = [10_000i16; 2];
+            room.quiet((at * 1000.0) as u64, 2, 1000, &mut s);
+            s[0]
+        };
+        assert!(level(&room, 3.1) < 500);
+        assert_eq!((level(&room, 2.5), level(&room, 1.0), level(&room, 5.9)), (10_000, 10_000, 10_000));
+        let music = RoomTone::new(&voice, &[0.03; 300], 0.02, &[(2.0, 4.0)]);
+        assert_eq!(level(&music, 3.1), 10_000);
+        back[100..200].fill(0.03);
+        let song = RoomTone::new(&voice, &back, 0.02, &[(2.0, 4.0)]);
+        assert_eq!(level(&song, 3.1), 10_000);
+        back[100..200].fill(0.0005);
+        back[150..152].fill(0.5);
+        let slam = RoomTone::new(&voice, &back, 0.02, &[(2.0, 4.0)]);
+        assert_eq!(level(&slam, 3.02), 10_000);
     }
 
     #[test]

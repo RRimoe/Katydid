@@ -8,6 +8,31 @@ Katydid is a fork of [Cicada](https://github.com/wquguru/cicada) 1.11.0. Everyth
 release is in [Cicada's changelog](https://github.com/wquguru/cicada/blob/main/CHANGELOG.md); the
 sections below are Katydid's own.
 
+## 0.6.1 — 2026-12-29
+
+Dubbed videos stay closer to the picture, and scraps of the original voice are no longer heard under the new one.
+
+### Mac
+
+#### Fixed
+
+- In a dubbed video the new voice follows the pauses of the original one and no longer finishes long before the person stops talking
+- In a dubbed video recorded in a quiet place, scraps of the original voice are no longer heard under the new one
+
+### Windows
+
+#### Fixed
+
+- In a dubbed video the new voice follows the pauses of the original one and no longer finishes long before the person stops talking
+- In a dubbed video recorded in a quiet place, scraps of the original voice are no longer heard under the new one
+
+### Linux
+
+#### Fixed
+
+- In a dubbed video the new voice follows the pauses of the original one and no longer finishes long before the person stops talking
+- In a dubbed video recorded in a quiet place, scraps of the original voice are no longer heard under the new one
+
 ## 0.6.0 — 2026-12-29
 
 On Windows, subtitles can be prepared ahead from a video's link, so they appear in sync with the voice instead of a moment later. Mac and Linux have no changes in this version.

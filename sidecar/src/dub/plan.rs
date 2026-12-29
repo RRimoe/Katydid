@@ -17,7 +17,7 @@ const FASTEST_SPEECH: f64 = 10.0;
 pub const MAX_LINE: f64 = 11.0;
 pub const MAX_TEMPO: f64 = 1.3;
 pub const GOOD_TEMPO: f64 = 1.12;
-pub const MIN_TEMPO: f64 = 0.88;
+pub const MIN_TEMPO: f64 = 0.82;
 const TOO_SHORT: f64 = 0.72;
 const ENOUGH_TAKES: usize = 8;
 const CLEAR_ENOUGH: f64 = 0.8;
@@ -41,6 +41,8 @@ pub struct Take {
     pub clarity: Option<f64>,
     #[serde(default)]
     pub likeness: Option<f64>,
+    #[serde(default)]
+    pub words: Vec<f64>,
 }
 
 impl Take {

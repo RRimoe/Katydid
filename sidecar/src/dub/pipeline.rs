@@ -2,7 +2,7 @@ mod captions;
 
 pub use captions::prepared_until;
 
-use super::audio::{self, Placed, VoiceGate, WavReader, WavWriter};
+use super::audio::{self, Placed, RoomTone, VoiceGate, WavReader, WavWriter};
 use super::listener::{self, Ear, Job, Passage};
 use super::plan::{self, Line, Take};
 use super::run::{self, Finished};
@@ -467,6 +467,18 @@ impl Pipeline {
             levels.extend(floats.chunks(frame).map(audio::rms));
         }
         Ok(levels)
+    }
+
+    fn loudness(wav: &mut WavReader) -> Step<Vec<f32>> {
+        let step = (wav.rate as f64 * LEVEL_STEP) as usize;
+        let mut out = Vec::with_capacity(wav.frames as usize / step + 1);
+        let mut at = 0;
+        while at < wav.frames {
+            let block = wav.read(at, step * 1024)?;
+            at += (block.len() / wav.channels) as u64;
+            out.extend(block.chunks(step * wav.channels).map(|c| audio::rms(&c.iter().map(|&s| s as f32 / 32768.0).collect::<Vec<_>>())));
+        }
+        Ok(out)
     }
 
     fn audible(levels: &[f32], start: f64, end: f64) -> bool {
@@ -1055,12 +1067,12 @@ impl Pipeline {
             let name = format!("lines/{index:05}-{take}.wav");
             fs::write(self.dir.join(&name), crate::tts::encode_wav_i16(speech, rate)).map_err(|e| Failure::from(e.to_string()))?;
             let original = self.p.lines[index].spans();
-            let pieces = timing::align(&original, &Sound::of(speech, rate).phrases(0.0, seconds), room);
+            let pieces = timing::align(&original, &Sound::of(speech, rate).spoken(0.0, seconds, &[]), room);
             let drift = if pieces.is_empty() { plan::misfit(seconds, slot, room) } else { timing::drift(&pieces, &original) };
             let pace = &mut self.p.speakers[speaker].rate;
             *pace = plan::updated_rate(*pace, &text, seconds);
             let text = self.p.lines[index].translation.clone();
-            self.p.lines[index].takes.push(Take { audio: name, text, seconds, drift, clarity: None, likeness: None });
+            self.p.lines[index].takes.push(Take { audio: name, text, seconds, drift, clarity: None, likeness: None, words: Vec::new() });
             break;
         }
         self.p.lines[index].tried = take + 1;
@@ -1083,8 +1095,19 @@ impl Pipeline {
             let originals: Vec<String> = (0..self.p.speakers.len()).map(|s| format!("voices/{s}.wav")).collect();
             let spans: Vec<(&str, f64, f64)> = originals.iter().chain(&names).map(|n| (n.as_str(), 0.0, 12.0)).collect();
             let voices = self.voices(&spans)?;
+            let total = WavReader::open(&self.dir.join("audio.wav"))?.seconds();
             for (n, &(i, k)) in batch.iter().enumerate() {
+                let words: Vec<f64> = plan::words_from_asr(&heard[n], 0.0).iter().map(|w| w.start).collect();
+                let mut wav = WavReader::open(&self.dir.join(&names[n]))?;
+                let seconds = wav.seconds();
+                let spoken = Sound::of(&wav.read_mono(0.0, seconds)?, wav.rate).spoken(0.0, seconds, &words);
+                let original = self.p.lines[i].spans();
+                let pieces = timing::align(&original, &spoken, plan::room_after(&self.p.lines, i, total));
                 let line = &mut self.p.lines[i];
+                if !pieces.is_empty() {
+                    line.takes[k].drift = timing::drift(&pieces, &original);
+                }
+                line.takes[k].words = words;
                 let likeness = match (&voices[line.speaker], &voices[originals.len() + n]) {
                     (Some(a), Some(b)) => Some(speakers::dot(a, b) as f64),
                     _ => None,
@@ -1106,7 +1129,7 @@ impl Pipeline {
         let speech = wav.read_mono(0.0, seconds)?;
         let original = line.spans();
         let sound = Sound::of(&speech, wav.rate);
-        let mut heard = sound.phrases(0.0, seconds);
+        let mut heard = sound.spoken(0.0, seconds, &take.words);
         if heard.is_empty() {
             heard.push((0.0, seconds));
         }
@@ -1160,14 +1183,23 @@ impl Pipeline {
         let mut vocals = WavReader::open(&self.dir.join("vocals.wav"))?;
         let mut music = WavReader::open(&self.dir.join("music.wav"))?;
         let total = music.seconds();
+        let voice = Self::loudness(&mut vocals)?;
+        let back = Self::loudness(&mut music)?;
+        let both: Vec<f32> = voice.iter().zip(&back).map(|(v, b)| v.hypot(*b)).collect();
+        let sounds = [Sound::new(&voice, LEVEL_STEP), Sound::new(&both, LEVEL_STEP)];
         let mut starts: Vec<(usize, f64)> = Vec::new();
         let mut spans = Vec::new();
         let frames = |s: f64| (s.max(0.0) * RATE as f64) as u64;
         for (i, l) in self.p.lines.iter().enumerate().filter(|(_, l)| l.translated && !l.takes.is_empty()) {
             starts.push((i, l.start));
-            spans.push((frames(l.start - GATE_PAD), frames(l.end + GATE_PAD)));
+            let kept = |o: &&Line| !(o.translated && !o.takes.is_empty());
+            let low = self.p.lines[..i].iter().rfind(kept).map_or(0.0, |o| o.end);
+            let high = self.p.lines[i + 1..].iter().find(kept).map_or(total, |o| o.start);
+            let (from, to) = sounds.iter().map(|s| s.spill((l.start, l.end), low, high)).fold((l.start, l.end), |a, b| (a.0.min(b.0), a.1.max(b.1)));
+            spans.push(((from - GATE_PAD).max(0.0), to + GATE_PAD));
         }
-        let gate = VoiceGate::new(spans, RATE as u64 / 25);
+        let room = RoomTone::new(&voice, &back, LEVEL_STEP, &spans);
+        let gate = VoiceGate::new(spans.iter().map(|s| (frames(s.0), frames(s.1))).collect(), RATE as u64 / 25);
         let mut out = WavWriter::resume(&self.dir.join("dub.wav"), 2, RATE, 0)?;
         let block = RATE as usize * 10;
         let mut active: Vec<Placed> = Vec::new();
@@ -1193,7 +1225,8 @@ impl Pipeline {
                 active.extend(parts);
                 next += 1;
             }
-            let back = music.read(at, block)?;
+            let mut back = music.read(at, block)?;
+            room.quiet(at, 2, RATE, &mut back);
             let voice = vocals.read(at, block)?;
             let playing: Vec<&Placed> = active.iter().collect();
             out.write(&audio::mix_block(at, 2, &back, &voice, &gate, &playing))?;
