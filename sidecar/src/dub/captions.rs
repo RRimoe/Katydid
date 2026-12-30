@@ -27,12 +27,8 @@ pub struct Captions {
     starting: Mutex<()>,
 }
 
-pub fn wait(prepared: f64, seconds: f64, pace: f64) -> Option<f64> {
-    let need = (seconds * (1.0 - pace * CAUTION)).max(LEAD).min(seconds);
-    if prepared >= need {
-        return Some(0.0);
-    }
-    (pace > 0.0).then(|| (need - prepared) / pace)
+pub fn enough(prepared: f64, seconds: f64, pace: f64) -> bool {
+    prepared >= (seconds * (1.0 - pace * CAUTION)).max(LEAD).min(seconds)
 }
 
 impl Captions {
@@ -102,14 +98,12 @@ impl Captions {
         };
         let Some(p) = self.jobs.current(&id) else { return json!({ "job": null }) };
         let prepared = prepared_until(&p, playhead);
-        let left = if p.state == JobState::Done { Some(0.0) } else { wait(prepared - playhead, p.seconds - playhead, pace) };
-        let left = left.filter(|_| !p.parts.is_empty());
+        let ready = p.state == JobState::Done || enough(prepared - playhead, p.seconds - playhead, pace);
         json!({
             "job": p.summary(),
             "seconds": p.seconds,
             "prepared": prepared,
-            "ready": left == Some(0.0),
-            "wait": left,
+            "ready": ready && !p.parts.is_empty(),
         })
     }
 
@@ -177,12 +171,9 @@ mod tests {
 
     #[test]
     fn a_slow_computer_prepares_more_before_starting() {
-        assert_eq!(wait(30.0, 3600.0, 3.0), Some(0.0));
-        assert_eq!(wait(10.0, 3600.0, 2.0), Some(10.0));
-        let slow = wait(100.0, 1000.0, 0.5).unwrap();
-        assert!((940.0..960.0).contains(&slow), "{slow}");
-        assert_eq!(wait(12.0, 12.0, 0.1), Some(0.0));
-        assert_eq!(wait(0.0, 600.0, 0.0), None);
+        assert!(enough(30.0, 3600.0, 3.0) && !enough(29.0, 3600.0, 3.0));
+        assert!(enough(580.0, 1000.0, 0.5) && !enough(570.0, 1000.0, 0.5));
+        assert!(enough(12.0, 12.0, 0.1) && !enough(599.0, 600.0, 0.0));
     }
 
     #[test]

@@ -19,7 +19,6 @@ public sealed record CaptionStatus(
     [property: JsonPropertyName("seconds")] double Seconds,
     [property: JsonPropertyName("prepared")] double Prepared,
     [property: JsonPropertyName("ready")] bool Ready,
-    [property: JsonPropertyName("wait")] double? Wait,
     [property: JsonPropertyName("missing_bytes")] long MissingBytes
 )
 {
@@ -70,13 +69,6 @@ public static class Captions
         if (followed) return (lostFor >= LostAfter ? CaptionShow.Searching : CaptionShow.Nothing, null);
         return (status?.Ready == true ? CaptionShow.Ready : CaptionShow.Waiting, null);
     }
-
-    public static string WaitText(double? seconds) => seconds switch
-    {
-        null => L("正在准备字幕…"),
-        < 60 => L("正在准备字幕，不到一分钟就好…"),
-        var s => LF("正在准备字幕，大约还要 %lld 分钟…", (long)Math.Ceiling(s.Value / 60)),
-    };
 
     public static string StageName(DubJob job) => job.State == "queued" ? L("排队中") : job.Stage switch
     {

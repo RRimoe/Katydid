@@ -428,8 +428,6 @@
 "先结束正在听的会议或视频，再准备字幕。" = "Prima termina l'ascolto in corso, poi prepara i sottotitoli.";
 "第一次会下载 %@ 的组件。" = "La prima volta scarica %@ di componenti.";
 "正在准备字幕…" = "Preparo i sottotitoli…";
-"正在准备字幕，不到一分钟就好…" = "Preparo i sottotitoli, manca meno di un minuto…";
-"正在准备字幕，大约还要 %lld 分钟…" = "Preparo i sottotitoli, mancano circa %lld min…";
 "下载字幕所需的组件" = "Scarico i componenti per i sottotitoli";
 "下载视频的声音" = "Scarico l'audio del video";
 "听写并翻译" = "Trascrivo e traduco";
