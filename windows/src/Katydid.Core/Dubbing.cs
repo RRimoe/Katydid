@@ -80,6 +80,10 @@ public static class Dubbing
         _ => L("每句试几版译文、最多配三遍音，留下最像原声又合拍的。"),
     };
 
+    public static string FormatHint(string format) => format == "mkv"
+        ? L("画面和原声原样保留；iPhone 和 iPad 上要用 VLC 之类的播放器。")
+        : L("iPhone、电视和大多数设备都能直接播放。少见的画面格式会先转换，保存会慢一些。");
+
     public static string StageName(string stage) => stage switch
     {
         "setup" => L("下载配音所需的组件"),

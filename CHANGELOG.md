@@ -8,6 +8,31 @@ Katydid is a fork of [Cicada](https://github.com/wquguru/cicada) 1.11.0. Everyth
 release is in [Cicada's changelog](https://github.com/wquguru/cicada/blob/main/CHANGELOG.md); the
 sections below are Katydid's own.
 
+## 0.6.4 — 2026-12-30
+
+Dubbed videos are saved as MP4, ready for iPhone and TVs, or as MKV if you prefer.
+
+### Mac
+
+#### Added
+
+- Choose the format of a dubbed video: MP4, which opens on iPhone, TVs and almost every device, or MKV
+- A video that iPhone can't play is converted when you choose MP4
+
+### Windows
+
+#### Added
+
+- Choose the format of a dubbed video: MP4, which opens on iPhone, TVs and almost every device, or MKV
+- A video that iPhone can't play is converted when you choose MP4
+
+### Linux
+
+#### Added
+
+- Choose the format of a dubbed video: MP4, which opens on iPhone, TVs and almost every device, or MKV
+- A video that iPhone can't play is converted when you choose MP4
+
 ## 0.6.3 — 2026-12-30
 
 Katydid uses the graphics card whenever there is one, for translation, dubbing voices and subtitles from a link.

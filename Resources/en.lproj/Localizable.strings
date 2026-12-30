@@ -1714,6 +1714,9 @@
 "选择文件…" = "Choose file…";
 "配成" = "Dub into";
 "质量" = "Quality";
+"格式" = "Format";
+"iPhone、电视和大多数设备都能直接播放。少见的画面格式会先转换，保存会慢一些。" = "Opens on iPhone, TVs and almost every device. A video in a less common format is converted, so saving takes longer.";
+"画面和原声原样保留；iPhone 和 iPad 上要用 VLC 之类的播放器。" = "The picture and the original audio stay untouched. On iPhone and iPad you need an app like VLC.";
 "存到" = "Save to";
 "只给你有权使用的视频配音，也不要冒用别人的嗓音。结果会标明由 AI 配音。" = "Only dub videos you have the right to use, and don't pass off someone else's voice. The result is marked as dubbed by AI.";
 "第一次会下载 %@ 的配音组件。" = "The first time it downloads %@ of dubbing components.";

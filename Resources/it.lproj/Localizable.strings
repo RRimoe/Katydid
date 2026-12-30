@@ -1714,6 +1714,9 @@
 "选择文件…" = "Scegli file…";
 "配成" = "Doppia in";
 "质量" = "Qualità";
+"格式" = "Formato";
+"iPhone、电视和大多数设备都能直接播放。少见的画面格式会先转换，保存会慢一些。" = "Si apre su iPhone, TV e quasi tutti i dispositivi. Se il video è in un formato poco comune viene convertito e il salvataggio dura di più.";
+"画面和原声原样保留；iPhone 和 iPad 上要用 VLC 之类的播放器。" = "Immagine e audio originale restano identici. Su iPhone e iPad serve un'app come VLC.";
 "存到" = "Salva in";
 "只给你有权使用的视频配音，也不要冒用别人的嗓音。结果会标明由 AI 配音。" = "Doppia solo video che hai il diritto di usare e non spacciare per vera la voce di altri. Il risultato è segnalato come doppiato con l'AI.";
 "第一次会下载 %@ 的配音组件。" = "La prima volta scarica %@ di componenti per il doppiaggio.";

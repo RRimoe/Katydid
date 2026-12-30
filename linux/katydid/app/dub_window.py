@@ -27,6 +27,7 @@ class DubWindow(Gtk.Window):
         s = app.settings
         self.target = s.dubTarget if s.dubTarget in dubbing.TARGETS else dubbing.target_for(s.target_code)
         self.quality = s.dubQuality if s.dubQuality in dubbing.QUALITIES else "balanced"
+        self.format = s.dubFormat if s.dubFormat in dubbing.FORMATS else "mp4"
         self.folder = s.dubFolder or default_folder()
         self._shown = None
         self._progress = {}
@@ -71,9 +72,12 @@ class DubWindow(Gtk.Window):
         qualities = ui.segmented([(q, dubbing.quality_name(q)) for q in dubbing.QUALITIES], self.quality,
                                  lambda v: self._set("quality", v))
         self.hint = ui.text("", 11, "tertiary", width_chars=40)
+        formats = ui.segmented([(f, f.upper()) for f in dubbing.FORMATS], self.format, lambda v: self._set("format", v))
+        self.format_hint = ui.text("", 11, "tertiary", width_chars=40)
         self.place = ui.text("", 11, "tertiary", wrap=False)
         self.place.set_ellipsize(Pango.EllipsizeMode.MIDDLE)
         rows = ui.boxed([ui.prow(L("配成"), languages), ui.prow(L("质量"), qualities, subtitle_widget=self.hint),
+                         ui.prow(L("格式"), formats, subtitle_widget=self.format_hint),
                          ui.prow(L("存到"), ui.soft_button(L("更改…"), self._choose_folder), subtitle_widget=self.place)])
         self.needs = ui.text("", 12, "secondary", width_chars=60)
         self.problem = ui.text("", 12, "warn", width_chars=60)
@@ -87,7 +91,7 @@ class DubWindow(Gtk.Window):
     def _set(self, name: str, value: str) -> None:
         setattr(self, name, value)
         s = self.app.settings
-        s.dubTarget, s.dubQuality = self.target, self.quality
+        s.dubTarget, s.dubQuality, s.dubFormat = self.target, self.quality, self.format
         s.save()
         self.refresh()
 
@@ -143,10 +147,10 @@ class DubWindow(Gtk.Window):
             self._fail(L("这不是视频链接，也不是这台电脑上的文件。"))
             return
         self.go.set_sensitive(False)
-        target, quality, folder = self.target, self.quality, self.folder
+        target, quality, fmt, folder = self.target, self.quality, self.format, self.folder
 
         def run():
-            error = self.app.dubs.start(src, target, quality, folder)
+            error = self.app.dubs.start(src, target, quality, fmt, folder)
             if error is None and self.app.listen.listening:
                 self.app.dubs.hold()
             GLib.idle_add(lambda: done(error) and False)
@@ -161,6 +165,7 @@ class DubWindow(Gtk.Window):
 
     def refresh(self) -> None:
         ui.retext(self.hint, dubbing.quality_hint(self.quality))
+        ui.retext(self.format_hint, dubbing.format_hint(self.format))
         ui.retext(self.place, short_path(self.folder))
         self.place.set_tooltip_text(self.folder)
         count = dubbing.missing(self.app.dubs.listing, self.target, self.quality)

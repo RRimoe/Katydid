@@ -54,10 +54,10 @@ sealed class DubCenter
         else if (job.State == "failed") app.Toast(L("视频没能配音"), Dubbing.Problem(job.Error), app.ShowDub);
     }
 
-    public async Task<string?> Start(string source, string target, string quality, string folder)
+    public async Task<string?> Start(string source, string target, string quality, string format, string folder)
     {
         await app.EnsureSidecarAsync();
-        var problem = await app.Sidecar.StartDubAsync(source, target, quality, folder);
+        var problem = await app.Sidecar.StartDubAsync(source, target, quality, format, folder);
         await Refresh();
         return problem;
     }
@@ -93,12 +93,13 @@ sealed class DubWindow : Window
     readonly TextBox source = new();
     readonly TextBlock placeholder = Ui.Text(L("粘贴视频链接，或拖入一个文件"), 14, Palette.Tertiary, wrap: false);
     readonly TextBlock hint = Ui.Helper("");
+    readonly TextBlock formatHint = Ui.Helper("");
     readonly TextBlock needs = Ui.Helper("");
     readonly TextBlock place = Ui.Text("", 13, Palette.Secondary, wrap: false);
     readonly TextBlock problem = Ui.Text("", 13, Palette.Danger);
     readonly StackPanel jobs = new();
     readonly Button start;
-    string target, quality, folder;
+    string target, quality, format, folder;
     string shown = "";
 
     public DubWindow(Controller app)
@@ -106,6 +107,7 @@ sealed class DubWindow : Window
         this.app = app;
         target = Dubbing.Targets.Contains(app.Settings.DubTarget) ? app.Settings.DubTarget : Dubbing.TargetFor(Ui.CurrentTarget(app.Settings.Target));
         quality = app.Settings.DubQuality is "fast" or "cinema" ? app.Settings.DubQuality : "balanced";
+        format = app.Settings.DubFormat == "mkv" ? "mkv" : "mp4";
         folder = app.Settings.DubFolder.Length > 0 ? app.Settings.DubFolder : Dubbing.DefaultFolder;
         Title = L("给视频配音") + " · " + L("Katydid");
         Width = 720; Height = Math.Min(760, SystemParameters.WorkArea.Height - 24); MinWidth = 600; MinHeight = 480;
@@ -161,10 +163,11 @@ sealed class DubWindow : Window
 
         var language = Line(L("配成"), Ui.Choice(Dubbing.Targets.Select(t => (t, Dubbing.TargetName(t))), target, v => { target = v; app.Settings.DubTarget = v; Save(); }));
         var how = Line(L("质量"), Ui.Segmented(new[] { "fast", "balanced", "cinema" }.Select(q => (q, Dubbing.QualityName(q))), quality, v => { quality = v; app.Settings.DubQuality = v; Save(); }));
+        var kind = Line(L("格式"), Ui.Segmented(new[] { "mp4", "mkv" }.Select(f => (f, f.ToUpperInvariant())), format, v => { format = v; app.Settings.DubFormat = v; Save(); }));
         place.TextTrimming = TextTrimming.CharacterEllipsis;
         place.MaxWidth = 300;
         var where = Line(L("存到"), Ui.Row(10, place, Ui.Button(L("更改…"), ChooseFolder, height: 32)));
-        return Ui.Card(Ui.Stack(14, from, language, Ui.Stack(6, how, hint), where, needs, problem, start,
+        return Ui.Card(Ui.Stack(14, from, language, Ui.Stack(6, how, hint), Ui.Stack(6, kind, formatHint), where, needs, problem, start,
             Ui.Helper(L("只给你有权使用的视频配音，也不要冒用别人的嗓音。结果会标明由 AI 配音。"))));
     }
 
@@ -180,6 +183,7 @@ sealed class DubWindow : Window
     void Describe()
     {
         hint.Text = Dubbing.QualityHint(quality);
+        formatHint.Text = Dubbing.FormatHint(format);
         place.Text = FolderExportUi.ShortPath(folder);
         place.ToolTip = folder;
         var parts = new List<string>();
@@ -218,7 +222,7 @@ sealed class DubWindow : Window
         start.IsEnabled = false;
         try
         {
-            var error = await app.Dubs.Start(from, target, quality, folder);
+            var error = await app.Dubs.Start(from, target, quality, format, folder);
             if (error is null) source.Clear();
             Fail(error switch
             {

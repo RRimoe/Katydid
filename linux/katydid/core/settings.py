@@ -55,6 +55,7 @@ class AppSettings:
         "silenceMinutes": 10,
         "dubTarget": "",
         "dubQuality": "balanced",
+        "dubFormat": "mp4",
         "dubFolder": "",
     }
 

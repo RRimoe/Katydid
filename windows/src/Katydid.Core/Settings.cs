@@ -23,6 +23,7 @@ public sealed class AppSettings
     [JsonPropertyName("listenFor")] public string ListenFor { get; set; } = "meeting";
     [JsonPropertyName("dubTarget")] public string DubTarget { get; set; } = "";
     [JsonPropertyName("dubQuality")] public string DubQuality { get; set; } = "balanced";
+    [JsonPropertyName("dubFormat")] public string DubFormat { get; set; } = "mp4";
     [JsonPropertyName("dubFolder")] public string DubFolder { get; set; } = "";
     [JsonPropertyName("captionTarget")] public string CaptionTarget { get; set; } = "";
     [JsonPropertyName("localPreload")] public bool LocalPreload { get; set; } = true;

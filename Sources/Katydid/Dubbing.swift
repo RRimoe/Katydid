@@ -32,6 +32,7 @@ struct DubList: Decodable, Equatable {
 enum Dubbing {
     static let targets = ["it", "en", "es", "fr", "de", "pt"]
     static let qualities = ["fast", "balanced", "cinema"]
+    static let formats = ["mp4", "mkv"]
 
     static var defaultFolder: URL {
         let movies = FileManager.default.urls(for: .moviesDirectory, in: .userDomainMask).first
@@ -85,6 +86,12 @@ enum Dubbing {
         case "cinema": return L("人声和配乐分得最干净，每句最多配六遍音，留下最像原声的；最慢。")
         default: return L("每句试几版译文、最多配三遍音，留下最像原声又合拍的。")
         }
+    }
+
+    static func formatHint(_ format: String) -> String {
+        format == "mkv"
+            ? L("画面和原声原样保留；iPhone 和 iPad 上要用 VLC 之类的播放器。")
+            : L("iPhone、电视和大多数设备都能直接播放。少见的画面格式会先转换，保存会慢一些。")
     }
 
     static func stageName(_ stage: String) -> String {
@@ -162,6 +169,7 @@ final class DubCenter: ObservableObject {
     @Published private(set) var held: Set<String> = []
     @Published var target: String { didSet { defaults.set(target, forKey: "dubTarget") } }
     @Published var quality: String { didSet { defaults.set(quality, forKey: "dubQuality") } }
+    @Published var format: String { didSet { defaults.set(format, forKey: "dubFormat") } }
     @Published var folder: URL { didSet { defaults.set(folder.path, forKey: "dubFolder") } }
     var windowActive: () -> Bool = { false }
     private let defaults = UserDefaults.standard
@@ -175,6 +183,7 @@ final class DubCenter: ObservableObject {
         target = Dubbing.targets.contains(saved) ? saved : Dubbing.target(for: Bundle.main.preferredLocalizations.first ?? "en")
         let quality = defaults.string(forKey: "dubQuality") ?? ""
         self.quality = Dubbing.qualities.contains(quality) ? quality : "balanced"
+        format = defaults.string(forKey: "dubFormat") == "mkv" ? "mkv" : "mp4"
         folder = defaults.string(forKey: "dubFolder").map { URL(fileURLWithPath: $0, isDirectory: true) } ?? Dubbing.defaultFolder
     }
 
@@ -209,7 +218,7 @@ final class DubCenter: ObservableObject {
     func start(_ source: String) async -> String? {
         guard await KatydidSidecar.ensureRunning(port: settings.sidecarPort) else { return "internal" }
         askToNotify()
-        let body = ["source": source, "target": target, "quality": quality, "output_dir": folder.path]
+        let body = ["source": source, "target": target, "quality": quality, "format": format, "output_dir": folder.path]
         let error = await KatydidSidecar.dub("", body, port: settings.sidecarPort)
         await refresh()
         return error

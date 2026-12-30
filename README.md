@@ -10,7 +10,7 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/RRimoe/Katydid/releases"><img src="https://img.shields.io/badge/Version-v0.6.3-00C885?style=for-the-badge&logoColor=091311" alt="Version v0.6.3"></a>
+  <a href="https://github.com/RRimoe/Katydid/releases"><img src="https://img.shields.io/badge/Version-v0.6.4-00C885?style=for-the-badge&logoColor=091311" alt="Version v0.6.4"></a>
   &nbsp;
   <a href="README.md"><img src="https://img.shields.io/badge/English-Active-1C212C?style=for-the-badge" alt="English"></a>
   &nbsp;
@@ -53,7 +53,7 @@ Instead of asking users to register API keys, configure local ports, or manually
 - **Automatic Hardware Acceleration**: Uses the graphics card whenever there is one, through **Vulkan** (NVIDIA, AMD, Intel) or **Metal** (Apple Silicon): it loads as much of the translation and voice models as the free memory holds and leaves the rest to the CPU. Whisper also uses **CUDA** on NVIDIA cards on Windows.
 - **Dynamic Memory Guard (Anti-Swap)**: Checks free RAM and VRAM before every meeting, safely downgrades to a lighter profile if memory is tight, and unloads the models when the call ends. On Windows the models load when the app opens and stay in memory (about 4.5 GB with the Light profile) so listening starts at once; one switch turns that off.
 - **Meeting or Video (Windows)**: Video mode shows only the translation as it is written, without speakers or notes, for the lowest delay.
-- **Dub a video (new in 0.5.0)**: Paste a link or drop a file: Katydid translates the lines, speaks them in a voice cloned from each person, keeps the music and effects, and saves an MKV with both audio tracks and both subtitles. See [Dub a video](#dub-a-video).
+- **Dub a video (new in 0.5.0)**: Paste a link or drop a file: Katydid translates the lines, speaks them in a voice cloned from each person, keeps the music and effects, and saves an MP4 or MKV with both audio tracks and both subtitles. See [Dub a video](#dub-a-video).
 - **Subtitles from a link (Windows, new in 0.6.0)**: Give Katydid the video's link first: it listens and translates ahead of you, then shows each subtitle as the person speaks. See [Subtitles from a link](#subtitles-from-a-link).
 - **Local mode**: With the Katydid local AI service and its offline switch on (both are the default), recognition, translation, notes, and voices run on your computer and Google Translate is never called. Records, recordings, and voiceprints are stored only on your computer. A few things still go online; see [What goes online](#what-goes-online).
 - **Built-in VAD & tuned defaults**: Voice Activity Detection filters silence before transcription; an `8192`-token context window, Flash Attention, and short translation prompts are pre-configured in the manifest.
@@ -103,6 +103,8 @@ Open **Dub a video** from the tray panel on Windows, the menu bar panel or the F
 3. The local LLM writes translations meant to last as long as the original line, and Katydid picks the best fit.
 4. Qwen3-TTS clones each person's voice from the video and speaks the line. Katydid keeps the take that is clear, sounds most like the original person, and lands on time; a line that runs too long is rewritten, and one of eight words or more that ends too early is said in more words, if a check finds the same meaning.
 5. Each phrase starts where the original phrase starts, a shorter one keeps its natural speed and pauses where the person pauses, and the new voices are mixed with the original music into a `Katydid` folder in your videos.
+
+The file is an **MP4** unless you choose otherwise: it opens on iPhone, iPad, TVs and almost every device. A video in a format those don't play (VP9, AV1, 10-bit H.264) is converted, which makes saving longer. **MKV** never touches the picture or the original audio, but on iPhone and iPad it needs an app like VLC. Both hold the dubbed audio, the original audio and the two subtitles, which start switched off.
 
 **Fast** writes one translation and one take per line, **Balanced** compares several translations and up to three takes, **Cinema** makes up to six takes and uses a cleaner voice separation. A line is spoken again only when another take is likely to sound better. Without a graphics card the voices are slow: count about five seconds for every second of speech, for each take. A film is meant to run overnight: Katydid keeps the computer awake while it dubs, tries again by itself after a hiccup, and stops making extra takes after eight hours of work. Keep the laptop plugged in and open, and leave about 5 GB of free space for a two-hour film. Everything can be paused, picks up where it left off, and waits while a meeting is on. Only dub videos you have the right to use; the file's metadata says the dubbing was made with AI.
 

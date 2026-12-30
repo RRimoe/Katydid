@@ -66,6 +66,9 @@ struct DubView: View {
                 SettingsRow(title: L("质量"), detail: Dubbing.qualityHint(center.quality)) {
                     Segments(options: Dubbing.qualities.map { ($0, Dubbing.qualityName($0)) }, value: center.quality) { center.quality = $0 }
                 }
+                SettingsRow(title: L("格式"), detail: Dubbing.formatHint(center.format)) {
+                    Segments(options: Dubbing.formats.map { ($0, $0.uppercased()) }, value: center.format) { center.format = $0 }
+                }
                 SettingsRow(title: L("存到"), detail: FolderExporter.shortPath(center.folder), divider: false) {
                     SoftButton(L("更改…")) { chooseFolder() }
                 }

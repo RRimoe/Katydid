@@ -353,8 +353,8 @@ public sealed class SidecarClient
         catch (Exception e) { Log.Debug($"dub: list failed {e.GetType().Name}"); return null; }
     }
 
-    public Task<string?> StartDubAsync(string source, string target, string quality, string folder) =>
-        DubPostAsync("", JsonSerializer.Serialize(new { source, target, quality, output_dir = folder }));
+    public Task<string?> StartDubAsync(string source, string target, string quality, string format, string folder) =>
+        DubPostAsync("", JsonSerializer.Serialize(new { source, target, quality, format, output_dir = folder }));
 
     public Task<string?> PauseDubAsync(string id) => DubPostAsync("/pause", JsonSerializer.Serialize(new { id }));
     public Task<string?> ResumeDubAsync(string id) => DubPostAsync("/resume", JsonSerializer.Serialize(new { id }));

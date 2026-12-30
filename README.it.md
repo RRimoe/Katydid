@@ -10,7 +10,7 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/RRimoe/Katydid/releases"><img src="https://img.shields.io/badge/Versione-v0.6.3-00C885?style=for-the-badge&logoColor=091311" alt="Versione v0.6.3"></a>
+  <a href="https://github.com/RRimoe/Katydid/releases"><img src="https://img.shields.io/badge/Versione-v0.6.4-00C885?style=for-the-badge&logoColor=091311" alt="Versione v0.6.4"></a>
   &nbsp;
   <a href="README.it.md"><img src="https://img.shields.io/badge/Italiano-Attivo-1C212C?style=for-the-badge" alt="Italiano"></a>
   &nbsp;
@@ -53,7 +53,7 @@ Al posto di chiedere API Key, URL locali, porte o l'installazione manuale di sof
 - **Auto-rilevamento Accelerazione Hardware**: usa la scheda grafica ogni volta che c'è, tramite **Vulkan** (NVIDIA, AMD, Intel) o **Metal** (Apple Silicon): carica quanto sta nella memoria libera dei modelli di traduzione e voce e lascia il resto alla CPU. Su Windows, con schede NVIDIA, Whisper usa anche **CUDA**.
 - **Gestione Dinamica della Memoria (Anti-Swap)**: controlla RAM e VRAM libere prima di ogni call, scala automaticamente su un profilo più leggero se la memoria scarseggia e rimuove i modelli dalla memoria quando chiudi la riunione. Su Windows i modelli si caricano all'apertura dell'app e restano in memoria (circa 4,5 GB con il profilo Leggero), così l'ascolto parte subito; un interruttore lo disattiva.
 - **Riunione o Video (Windows)**: la modalità Video mostra solo la traduzione mentre viene scritta, senza interlocutori né note, per il minimo ritardo.
-- **Doppia un video (novità della 0.5.0)**: incolla un link o trascina un file: Katydid traduce le battute, le recita con una voce clonata da chi parla, conserva musica ed effetti e salva un MKV con entrambe le tracce audio ed entrambi i sottotitoli. Vedi [Doppia un video](#doppia-un-video).
+- **Doppia un video (novità della 0.5.0)**: incolla un link o trascina un file: Katydid traduce le battute, le recita con una voce clonata da chi parla, conserva musica ed effetti e salva un MP4 o MKV con entrambe le tracce audio ed entrambi i sottotitoli. Vedi [Doppia un video](#doppia-un-video).
 - **Sottotitoli da un link (Windows, novità della 0.6.0)**: dai prima a Katydid il link del video: ascolta e traduce in anticipo, poi mostra ogni sottotitolo insieme alla voce. Vedi [Sottotitoli da un link](#sottotitoli-da-un-link).
 - **Modalità locale**: con il servizio AI locale di Katydid e il suo interruttore offline attivi (entrambi predefiniti), trascrizione, traduzione, note e voci girano sul tuo computer e Google Traduttore non viene mai chiamato. Registrazioni, archivio e impronte vocali restano solo sul tuo computer. Alcune cose vanno comunque online: vedi [Cosa va online](#cosa-va-online).
 - **VAD integrato e impostazioni pre-tarate**: il filtro Voice Activity Detection taglia i silenzi prima della trascrizione; context window da `8192` token, Flash Attention e prompt brevi per la traduzione sono già pre-impostati nel manifest.
@@ -103,6 +103,8 @@ Apri **Doppia un video** dal pannello nella barra delle applicazioni su Windows,
 3. L'LLM locale scrive traduzioni pensate per durare quanto la battuta originale e Katydid sceglie quella che ci sta meglio.
 4. Qwen3-TTS clona dal video la voce di ogni persona e recita la battuta. Katydid tiene la prova che è chiara, somiglia di più alla persona originale e sta nei tempi; una battuta troppo lunga viene riscritta, e una di almeno otto parole che finirebbe troppo presto viene detta con più parole, se un controllo trova lo stesso significato.
 5. Ogni frase parte dove parte quella originale, una più corta resta a velocità naturale e fa le pause dove le fa chi parla, e le nuove voci vengono mixate con la musica originale in una cartella `Katydid` tra i tuoi video.
+
+Il file è un **MP4**, se non scegli altro: si apre su iPhone, iPad, TV e quasi tutti i dispositivi. Un video in un formato che questi non leggono (VP9, AV1, H.264 a 10 bit) viene convertito, e il salvataggio dura di più. **MKV** non tocca mai l'immagine né l'audio originale, ma su iPhone e iPad serve un'app come VLC. Entrambi contengono l'audio doppiato, quello originale e i due sottotitoli, che all'inizio sono spenti.
 
 **Rapida** fa una traduzione e una prova per battuta, **Bilanciata** confronta diverse traduzioni e fino a tre prove, **Cinema** fa fino a sei prove e usa una separazione delle voci più pulita. Una battuta viene recitata di nuovo solo quando è probabile che un'altra prova suoni meglio. Senza scheda grafica le voci sono lente: conta circa cinque secondi per ogni secondo di parlato, per ogni prova. Un film è pensato per la notte: Katydid tiene sveglio il computer mentre doppia, riprova da solo se qualcosa si inceppa e dopo otto ore di lavoro smette di fare prove in più. Tieni il portatile collegato alla corrente e aperto, e lascia circa 5 GB liberi per un film di due ore. Tutto si può mettere in pausa, riprende da dove era rimasto e aspetta mentre c'è una riunione. Doppia solo video che hai il diritto di usare; i metadati del file dicono che il doppiaggio è fatto con l'AI.
 
