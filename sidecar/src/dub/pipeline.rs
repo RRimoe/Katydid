@@ -12,9 +12,10 @@ use super::{awake, scripts, speakers, tools, Failure, Project, Speaker};
 use crate::downloader::{self, DownloadProgress};
 use crate::hardware::HardwareInfo;
 use crate::manifest::ModelSpec;
-use crate::server::{start_profile_download, AppState};
-use crate::worker::{find_file_matching, find_file_recursive, runtime_library_near, stt_threads, ChatJob};
+use crate::server::{start_engine_update, start_profile_download, AppState};
+use crate::worker::{find_file_matching, find_file_recursive, runtime_library_near, stt_threads, uses_gpu, ChatJob};
 use serde_json::{json, Value};
+use std::cell::Cell;
 use std::collections::HashMap;
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -62,6 +63,7 @@ pub struct Pipeline {
     hw: HardwareInfo,
     begun: Instant,
     before: f64,
+    gpu_failed: Cell<bool>,
 }
 
 impl Pipeline {
@@ -69,7 +71,7 @@ impl Pipeline {
         let dir = state.desk(p.captions).dir(&p.id);
         let hw = state.hardware_now();
         let before = p.worked;
-        Self { state, p, dir, hw, begun: Instant::now(), before }
+        Self { state, p, dir, hw, begun: Instant::now(), before, gpu_failed: Cell::new(false) }
     }
 
     pub fn run(mut self) -> Step<()> {
@@ -191,7 +193,7 @@ impl Pipeline {
                 w.profile_ready(profile, &self.state.manifest) && w.runtime_binary("llama.cpp", &self.state.manifest).is_some()
             };
             if ready {
-                return Ok(());
+                return self.gpu_engine();
             }
             if !self.state.downloading.load(Ordering::SeqCst) {
                 if asked {
@@ -205,6 +207,18 @@ impl Pipeline {
             self.show("setup", percent);
             thread::sleep(Duration::from_millis(500));
         }
+    }
+
+    fn gpu_engine(&mut self) -> Step<()> {
+        let lacks = |s: &Self| s.state.workers.lock().unwrap_or_else(|e| e.into_inner()).lacks_gpu_engine(&s.state.manifest, &s.hw);
+        if lacks(self) {
+            start_engine_update(Arc::clone(&self.state));
+        }
+        while self.state.updating_engine.load(Ordering::SeqCst) {
+            self.check()?;
+            thread::sleep(Duration::from_millis(500));
+        }
+        Ok(())
     }
 
     fn tool(&self, role: &str) -> Step<PathBuf> {
@@ -545,6 +559,7 @@ impl Pipeline {
                 if heard.is_ok() {
                     break;
                 }
+                self.leave_gpu(&mut server);
             }
             match heard {
                 Ok(text) if scripts::believable(&text, &line.text, seconds) => line.text = text,
@@ -738,7 +753,10 @@ impl Pipeline {
                     }
                 }
                 Err(_) if self.stopped() => return self.check().map(|_| None),
-                Err(e) => eprintln!("katydid-sidecar: dub voice {speaker}: {e}"),
+                Err(e) => {
+                    eprintln!("katydid-sidecar: dub voice {speaker}: {e}");
+                    self.leave_gpu(server);
+                }
             }
         }
         if takes.is_empty() {
@@ -1110,10 +1128,24 @@ impl Pipeline {
             .runtime_binary("llama.cpp", &self.state.manifest)
             .ok_or_else(|| Failure::new("models_missing", "llama.cpp is not installed"))?;
         let (model, codec) = (self.tool(model)?, self.tool(codec)?);
-        let start = |gpu| VoiceServer::start(&binary, &model, &codec, self.hw.cpu_cores.clamp(2, 8), gpu);
-        let gpu = matches!(self.hw.accelerator.as_str(), "cuda" | "metal" | "vulkan");
-        let server = if gpu { start(true).or_else(|_| start(false)) } else { start(false) };
+        let start = |gpu| VoiceServer::start(&binary, &model, &codec, &self.hw, gpu);
+        let gpu = uses_gpu(&binary, &self.hw) && !self.gpu_failed.get();
+        let server = if gpu {
+            start(true).or_else(|e| {
+                eprintln!("katydid-sidecar: {e} on the GPU, using the CPU");
+                start(false)
+            })
+        } else {
+            start(false)
+        };
         server.map_err(|e| Failure::new("voice_failed", e))
+    }
+
+    fn leave_gpu(&self, server: &mut Option<VoiceServer>) {
+        if server.as_ref().is_some_and(|s| s.gpu) {
+            self.gpu_failed.set(true);
+            *server = None;
+        }
     }
 
     fn perform(&mut self, server: &mut Option<VoiceServer>, index: usize, take: usize, total: f64) -> Step<()> {
@@ -1140,6 +1172,7 @@ impl Pipeline {
                 Err(_) if self.stopped() => return self.check(),
                 Err(e) => {
                     eprintln!("katydid-sidecar: dub line {index}: {e}");
+                    self.leave_gpu(server);
                     continue;
                 }
             };

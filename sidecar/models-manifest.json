@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "manifest_version": "2026.12.3",
+  "manifest_version": "2026.12.4",
   "remote_url": "https://raw.githubusercontent.com/RRimoe/Katydid/main/sidecar/models-manifest.json",
   "defaults": {
     "port": 18765,
@@ -269,12 +269,11 @@
       "binary_unix": "llama-server",
       "targets": {
         "windows-x64-cuda": {
-          "url": "https://github.com/ggml-org/llama.cpp/releases/download/b12774/llama-b12774-bin-win-cuda-12.4-x64.zip",
-          "asset_match": ["bin-win-cuda-12", "x64.zip"],
-          "asset_fallback": ["bin-win-vulkan-x64.zip"],
-          "asset_exclude": ["cudart"],
-          "sha256": "7c2f8e99f7ffe244e5cba92e6c2b65f1d04fbabe8d4eb304d3fa200778ccf8f3",
-          "asset_name": "llama-b12774-bin-win-cuda-12.4-x64.zip"
+          "url": "https://github.com/ggml-org/llama.cpp/releases/download/b12774/llama-b12774-bin-win-vulkan-x64.zip",
+          "asset_match": ["bin-win-vulkan-x64.zip"],
+          "asset_fallback": ["bin-win-cpu-x64.zip"],
+          "sha256": "d29a16265d26ef7598209caaf1a544cbfa6abe2858c24b0ce4ae6bff87a76f22",
+          "asset_name": "llama-b12774-bin-win-vulkan-x64.zip"
         },
         "windows-x64-vulkan": {
           "url": "https://github.com/ggml-org/llama.cpp/releases/download/b12774/llama-b12774-bin-win-vulkan-x64.zip",

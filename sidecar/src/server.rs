@@ -23,6 +23,7 @@ pub struct AppState {
     pub workers: Mutex<WorkerManager>,
     pub download: Arc<Mutex<DownloadProgress>>,
     pub downloading: AtomicBool,
+    pub updating_engine: AtomicBool,
     pub shutdown: AtomicBool,
     pub token: String,
     pub stt_queue: SttQueue,
@@ -47,6 +48,7 @@ impl AppState {
             selected_profile: Mutex::new(default_profile),
             download: Arc::new(Mutex::new(DownloadProgress::default())),
             downloading: AtomicBool::new(false),
+            updating_engine: AtomicBool::new(false),
             shutdown: AtomicBool::new(false),
             token,
             stt_queue: SttQueue::new(),
@@ -563,6 +565,33 @@ fn transcribe(
             })
         }
     }
+}
+
+pub fn start_engine_update(state: Arc<AppState>) {
+    let hw = state.hardware_now();
+    if !state.workers.lock().unwrap_or_else(|e| e.into_inner()).lacks_gpu_engine(&state.manifest, &hw) {
+        return;
+    }
+    let Some((rt, target)) = state.manifest.runtime_target("llama.cpp", &hw.os, &hw.arch, &hw.accelerator) else { return };
+    if !target.url.contains("vulkan") || target.sha256.is_empty() || state.updating_engine.swap(true, Ordering::SeqCst) {
+        return;
+    }
+    let runtimes = state.data_dir.join("runtimes");
+    let dir = runtimes.join("llama.cpp").join(format!("{}-gpu", rt.version));
+    let fresh = runtimes.join("llama-gpu.new");
+    let (url, sha) = (target.url.clone(), target.sha256.clone());
+    let archive = runtimes.join(url.rsplit('/').next().unwrap_or("llama-gpu.zip"));
+    thread::spawn(move || {
+        let progress = Arc::new(Mutex::new(DownloadProgress::default()));
+        let _ = std::fs::remove_dir_all(&fresh);
+        let done = downloader::download_file(&url, &archive, &sha, false, 0, "llama.cpp (GPU)", &progress)
+            .and_then(|_| downloader::extract_archive(&archive, &fresh))
+            .and_then(|_| std::fs::rename(&fresh, &dir).map_err(|e| e.to_string()));
+        if let Err(e) = done {
+            eprintln!("katydid-sidecar: the GPU engine was not installed: {e}");
+        }
+        state.updating_engine.store(false, Ordering::SeqCst);
+    });
 }
 
 pub fn start_profile_download(state: Arc<AppState>, profile_id: String) -> (u16, Value) {

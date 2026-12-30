@@ -477,6 +477,21 @@ pub struct TtsBackend {
     pub threads: usize,
 }
 
+const GPU_ENGINE: &str = if cfg!(target_os = "windows") { "ggml-vulkan.dll" } else { "libggml-vulkan.so" };
+const SPARE_VRAM_MB: std::ops::RangeInclusive<u64> = 192..=1024;
+
+pub fn uses_gpu(binary: &Path, hw: &HardwareInfo) -> bool {
+    hardware::has_gpu(hw) && (hw.accelerator == "metal" || binary.with_file_name(GPU_ENGINE).is_file())
+}
+
+pub fn llama_device_args(gpu: bool, hw: &HardwareInfo) -> Vec<String> {
+    if !gpu {
+        return ["-ngl", "0", "-dev", "none"].map(String::from).to_vec();
+    }
+    let spare = (hw.total_vram_mb / 10).clamp(*SPARE_VRAM_MB.start(), *SPARE_VRAM_MB.end());
+    ["-ngl", "auto", "-fit", "on", "-fitt", &spare.to_string()].map(String::from).to_vec()
+}
+
 pub struct WorkerManager {
     pub data_dir: PathBuf,
     pub llm: Option<WorkerProcess>,
@@ -486,6 +501,8 @@ pub struct WorkerManager {
     pub loaded_request: Option<String>,
     pub last_guard: Option<MemoryGuardResult>,
     pub last_activity: Instant,
+    pub llm_on_gpu: bool,
+    pub gpu_failed: bool,
 }
 
 impl WorkerManager {
@@ -499,6 +516,8 @@ impl WorkerManager {
             loaded_request: None,
             last_guard: None,
             last_activity: Instant::now(),
+            llm_on_gpu: false,
+            gpu_failed: false,
         }
     }
 
@@ -540,6 +559,12 @@ impl WorkerManager {
             (&rt.binary_unix, &rt.fallback_binary_unix)
         };
         let bases = self.runtime_bases(engine, &rt.version);
+        if engine == "llama.cpp" {
+            let gpu = bases.iter().filter_map(|b| find_file_recursive(b, primary)).find(|p| p.with_file_name(GPU_ENGINE).is_file());
+            if let Some(p) = gpu {
+                return Some((p, false));
+            }
+        }
         for base in &bases {
             if let Some(p) = find_file_recursive(base, primary) {
                 return Some((p, false));
@@ -553,6 +578,24 @@ impl WorkerManager {
             }
         }
         None
+    }
+
+    pub fn lacks_gpu_engine(&self, manifest: &Manifest, hw: &HardwareInfo) -> bool {
+        matches!(hw.accelerator.as_str(), "cuda" | "vulkan")
+            && self.runtime_binary("llama.cpp", manifest).is_some_and(|(binary, _)| !uses_gpu(&binary, hw))
+    }
+
+    pub fn drop_replaced_engine(&self, manifest: &Manifest) {
+        let Some((binary, _)) = self.runtime_binary("llama.cpp", manifest) else { return };
+        let Some(rt) = manifest.runtimes.get("llama.cpp") else { return };
+        if !binary.with_file_name(GPU_ENGINE).is_file() || rt.version.is_empty() || rt.version == "latest" {
+            return;
+        }
+        for base in self.runtime_bases("llama.cpp", &rt.version) {
+            if !binary.starts_with(&base) {
+                let _ = fs::remove_dir_all(base);
+            }
+        }
     }
 
     fn runtime_bases(&self, engine: &str, version: &str) -> Vec<PathBuf> {
@@ -748,10 +791,13 @@ impl WorkerManager {
                 return Ok(guard);
             }
         }
+        if self.llm_on_gpu && self.llm.as_mut().is_some_and(|w| !matches!(w.child.try_wait(), Ok(None))) {
+            eprintln!("katydid-sidecar: llama-server stopped while using the GPU, continuing on the CPU");
+            self.gpu_failed = true;
+        }
         let guard = hardware::guard_profile(requested, hw, manifest);
         if self.loaded_profile.as_deref() == Some(guard.effective_profile.as_str())
-            && self.llm.is_some()
-            && self.stt.is_some()
+            && self.alive()
         {
             self.touch();
             self.last_guard = Some(guard.clone());
@@ -852,47 +898,6 @@ impl WorkerManager {
             }
         };
 
-        let llm_port = allocate_port()?;
-        let mut llm_cmd = Command::new(&llama_bin);
-        llm_cmd
-            .arg("-m")
-            .arg(self.model_path(llm_model))
-            .arg("--host")
-            .arg("127.0.0.1")
-            .arg("--port")
-            .arg(llm_port.to_string())
-            .arg("-c")
-            .arg(profile.llm_params.ctx_size.to_string())
-            .arg("-t")
-            .arg((hw.cpu_cores / 2).clamp(2, 8).to_string())
-            .arg("-ngl")
-            .arg(if matches!(hw.accelerator.as_str(), "cuda" | "metal" | "vulkan") {
-                profile.llm_params.gpu_layers.to_string()
-            } else {
-                "0".to_string()
-            })
-            .stdin(Stdio::null())
-            .stdout(Stdio::null())
-            .stderr(Stdio::null());
-        llm_cmd.arg("-np").arg("2").arg("-kvu");
-        if profile.llm_params.flash_attn {
-            llm_cmd.arg("-fa").arg("on");
-        }
-        hide_window(&mut llm_cmd);
-        let llm_child = match llm_cmd.spawn() {
-            Ok(c) => c,
-            Err(e) => {
-                let mut stt_cleanup = stt_backend;
-                stt_cleanup.kill();
-                return Err(format!("Impossibile avviare llama-server: {e}"));
-            }
-        };
-
-        self.llm = Some(WorkerProcess {
-            child: llm_child,
-            port: llm_port,
-            model_id: llm_model.id.clone(),
-        });
         let stt_health_port = match &stt_backend {
             SttBackend::WhisperServer(w) => Some(w.port),
             _ => None,
@@ -901,15 +906,26 @@ impl WorkerManager {
             crate::stt::warm(model);
         }
         self.stt = Some(stt_backend);
-
-        if let Err(e) = wait_health(llm_port, "/health", Duration::from_secs(120)) {
-            self.unload();
-            return Err(format!("llama-server non pronto: {e}"));
-        }
         if let Some(port) = stt_health_port {
             if let Err(e) = wait_health(port, "/", Duration::from_secs(60)) {
                 self.unload();
                 return Err(format!("whisper-server non pronto: {e}"));
+            }
+        }
+
+        let gpu = uses_gpu(&llama_bin, hw) && !self.gpu_failed;
+        let model_path = self.model_path(llm_model);
+        let mut started = start_llama(&llama_bin, &model_path, &llm_model.id, profile, hw, gpu);
+        self.llm_on_gpu = gpu && started.is_ok();
+        if let (true, Err(e)) = (gpu, &started) {
+            eprintln!("katydid-sidecar: llama-server did not start on the GPU ({e}), using the CPU");
+            started = start_llama(&llama_bin, &model_path, &llm_model.id, profile, hw, false);
+        }
+        match started {
+            Ok(w) => self.llm = Some(w),
+            Err(e) => {
+                self.unload();
+                return Err(e);
             }
         }
 
@@ -1042,6 +1058,49 @@ pub(crate) fn allocate_port() -> Result<u16, String> {
         .local_addr()
         .map(|a| a.port())
         .map_err(|e| format!("local_addr failed: {e}"))
+}
+
+fn start_llama(binary: &Path, model: &Path, model_id: &str, profile: &HardwareProfile, hw: &HardwareInfo, gpu: bool) -> Result<WorkerProcess, String> {
+    let port = allocate_port()?;
+    let mut cmd = Command::new(binary);
+    cmd.arg("-m")
+        .arg(model)
+        .args(["--host", "127.0.0.1", "--port", &port.to_string()])
+        .args(["-c", &profile.llm_params.ctx_size.to_string()])
+        .args(["-t", &(hw.cpu_cores / 2).clamp(2, 8).to_string()])
+        .args(["-np", "2", "-kvu"])
+        .stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .stderr(Stdio::null());
+    if gpu && hw.accelerator == "metal" {
+        cmd.args(["-ngl", &profile.llm_params.gpu_layers.to_string()]);
+    } else {
+        cmd.args(llama_device_args(gpu, hw));
+    }
+    if profile.llm_params.flash_attn {
+        cmd.args(["-fa", "on"]);
+    }
+    hide_window(&mut cmd);
+    let mut child = cmd.spawn().map_err(|e| format!("Impossibile avviare llama-server: {e}"))?;
+    if let Err(e) = wait_ready(&mut child, port, "/health", Duration::from_secs(120)) {
+        let _ = child.kill();
+        let _ = child.wait();
+        return Err(format!("llama-server non pronto: {e}"));
+    }
+    Ok(WorkerProcess { child, port, model_id: model_id.to_string() })
+}
+
+pub(crate) fn wait_ready(child: &mut std::process::Child, port: u16, path: &str, timeout: Duration) -> Result<(), String> {
+    let deadline = Instant::now() + timeout;
+    while Instant::now() < deadline {
+        if let Ok(Some(status)) = child.try_wait() {
+            return Err(format!("processo terminato durante il caricamento ({status})"));
+        }
+        if wait_health(port, path, Duration::from_secs(1)).is_ok() {
+            return Ok(());
+        }
+    }
+    Err("timeout attesa avvio worker".to_string())
 }
 
 pub(crate) fn wait_health(port: u16, path: &str, timeout: Duration) -> Result<(), String> {

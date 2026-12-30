@@ -10,7 +10,7 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/RRimoe/Katydid/releases"><img src="https://img.shields.io/badge/Versione-v0.6.2-00C885?style=for-the-badge&logoColor=091311" alt="Versione v0.6.2"></a>
+  <a href="https://github.com/RRimoe/Katydid/releases"><img src="https://img.shields.io/badge/Versione-v0.6.3-00C885?style=for-the-badge&logoColor=091311" alt="Versione v0.6.3"></a>
   &nbsp;
   <a href="README.it.md"><img src="https://img.shields.io/badge/Italiano-Attivo-1C212C?style=for-the-badge" alt="Italiano"></a>
   &nbsp;
@@ -50,7 +50,7 @@ Al posto di chiedere API Key, URL locali, porte o l'installazione manuale di sof
 
 - **AI Locale Zero-Config**: nessuna API Key, nessun indirizzo manuale, nessun tool esterno da configurare. Apri Katydid, scegli un profilo e inizia ad ascoltare.
 - **3 Profili Hardware 1-Click**: accoppiate leggere e pre-tarate di Trascrizione (STT) + Traduzione/Note (LLM) per laptop solo CPU, GPU da 8 GB / Apple Silicon e GPU da 12 GB+.
-- **Auto-rilevamento Accelerazione Hardware**: seleziona automaticamente **CUDA** (NVIDIA), **Metal** (Apple Silicon), **Vulkan** o **CPU AVX2** all'avvio.
+- **Auto-rilevamento Accelerazione Hardware**: usa la scheda grafica ogni volta che c'è, tramite **Vulkan** (NVIDIA, AMD, Intel) o **Metal** (Apple Silicon): carica quanto sta nella memoria libera dei modelli di traduzione e voce e lascia il resto alla CPU. Su Windows, con schede NVIDIA, Whisper usa anche **CUDA**.
 - **Gestione Dinamica della Memoria (Anti-Swap)**: controlla RAM e VRAM libere prima di ogni call, scala automaticamente su un profilo più leggero se la memoria scarseggia e rimuove i modelli dalla memoria quando chiudi la riunione. Su Windows i modelli si caricano all'apertura dell'app e restano in memoria (circa 4,5 GB con il profilo Leggero), così l'ascolto parte subito; un interruttore lo disattiva.
 - **Riunione o Video (Windows)**: la modalità Video mostra solo la traduzione mentre viene scritta, senza interlocutori né note, per il minimo ritardo.
 - **Doppia un video (novità della 0.5.0)**: incolla un link o trascina un file: Katydid traduce le battute, le recita con una voce clonata da chi parla, conserva musica ed effetti e salva un MKV con entrambe le tracce audio ed entrambi i sottotitoli. Vedi [Doppia un video](#doppia-un-video).
@@ -151,7 +151,7 @@ Nel manifest sono inoltre pre-configurati **Gemma 4 E4B** (`Q4_K_M`), **Ministra
 
 In modalità locale (**Impostazioni › Servizio AI › Katydid AI locale** con **Modalità 100% locale offline** attiva, come da impostazione predefinita), trascrizione, traduzione, note e voci girano sul tuo computer tramite il sidecar su `127.0.0.1`. Katydid si collega comunque a Internet in questi casi:
 
-- **Download dei modelli**: quando scegli un profilo, il sidecar scarica modelli e runtime (`llama.cpp`, `whisper.cpp`, `sherpa-onnx`) da Hugging Face e GitHub Releases. Dopo funzionano offline.
+- **Download dei modelli**: quando scegli un profilo, il sidecar scarica modelli e runtime (`llama.cpp`, `whisper.cpp`, `sherpa-onnx`) da Hugging Face e GitHub Releases. Dopo funzionano offline. Se il `llama.cpp` installato non sa usare la tua scheda grafica, il sidecar scarica da GitHub quello adatto (circa 40 MB) quando si avvia.
 - **Doppiaggio**: la prima volta che doppi un video, il sidecar scarica i componenti per il doppiaggio da Hugging Face e GitHub Releases. Per un link, `yt-dlp` contatta il sito del video dal tuo computer e il sidecar controlla su GitHub una volta al giorno se c'è una versione più recente di `yt-dlp`. Trascrizione, traduzione e voci girano sul tuo computer.
 - **Sottotitoli da un link**: gli stessi download del doppiaggio, senza le voci: `yt-dlp` prende l'audio del video dal suo sito. L'audio del computer viene confrontato solo sul tuo computer.
 - **Manifest dei modelli**: a ogni avvio il sidecar scarica `sidecar/models-manifest.json` dal ramo `main` di questo repository su GitHub.

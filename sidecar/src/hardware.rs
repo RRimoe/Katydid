@@ -74,9 +74,12 @@ pub fn detect(manifest: &Manifest) -> HardwareInfo {
     info
 }
 
+pub fn has_gpu(hw: &HardwareInfo) -> bool {
+    matches!(hw.accelerator.as_str(), "cuda" | "metal" | "vulkan")
+}
+
 pub fn own_vram_mb(hw: &HardwareInfo) -> u64 {
-    let has_gpu = matches!(hw.accelerator.as_str(), "cuda" | "metal" | "vulkan");
-    if has_gpu && matches!(hw.gpu_kind, GpuKind::Discrete | GpuKind::Apple) {
+    if has_gpu(hw) && matches!(hw.gpu_kind, GpuKind::Discrete | GpuKind::Apple) {
         hw.total_vram_mb
     } else {
         0
@@ -103,12 +106,11 @@ pub fn guard_profile(requested: &str, hw: &HardwareInfo, manifest: &Manifest) ->
 
     let order = ["high", "balanced", "light"];
     let start_idx = order.iter().position(|&p| p == target).unwrap_or(2);
-    let has_gpu = matches!(hw.accelerator.as_str(), "cuda" | "metal" | "vulkan");
 
     for &candidate in &order[start_idx..] {
         if let Some(p) = manifest.profile(candidate) {
             let ram_ok = hw.free_ram_mb >= p.min_free_ram_mb || candidate == "light";
-            let vram_ok = p.min_free_vram_mb == 0 || (has_gpu && hw.free_vram_mb >= p.min_free_vram_mb);
+            let vram_ok = p.min_free_vram_mb == 0 || (has_gpu(hw) && hw.free_vram_mb >= p.min_free_vram_mb);
             if ram_ok && vram_ok {
                 let downgraded = candidate != target;
                 let reason = if downgraded {

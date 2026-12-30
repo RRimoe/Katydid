@@ -8,6 +8,32 @@ Katydid is a fork of [Cicada](https://github.com/wquguru/cicada) 1.11.0. Everyth
 release is in [Cicada's changelog](https://github.com/wquguru/cicada/blob/main/CHANGELOG.md); the
 sections below are Katydid's own.
 
+## 0.6.3 — 2026-12-30
+
+Katydid uses the graphics card whenever there is one, for translation, dubbing voices and subtitles from a link.
+
+### Mac
+
+#### Fixed
+
+- If the local AI stops unexpectedly, it starts again by itself
+
+### Windows
+
+#### Fixed
+
+- On a PC with an NVIDIA card, translation and dubbing voices use the graphics card; before, they ran on the processor without saying so
+- A graphics card with little memory takes the part of the models that fits, and if it fails the work goes on with the processor
+- If the local AI stops unexpectedly, it starts again by itself
+- Subtitles from a link say sooner when to start the video, and no longer show a wrong number of minutes
+
+### Linux
+
+#### Fixed
+
+- A graphics card with little memory takes the part of the models that fits, and if it fails the work goes on with the processor
+- If the local AI stops unexpectedly, it starts again by itself
+
 ## 0.6.2 — 2026-12-29
 
 Dubbed sentences are written to last about as long as the original ones, so the voices keep their natural speed.
