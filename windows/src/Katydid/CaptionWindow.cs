@@ -163,7 +163,7 @@ sealed class CaptionStrip : Window
         var words = show switch
         {
             CaptionShow.Line => line!.Shown,
-            CaptionShow.Waiting => Captions.WaitText(app.Captions.Status?.Wait),
+            CaptionShow.Waiting => L("正在准备字幕…"),
             CaptionShow.Ready => L("字幕准备好了，播放视频吧"),
             CaptionShow.Searching => L("正在找视频放到哪里…"),
             CaptionShow.NotYet => L("这一段还在准备…"),
@@ -291,7 +291,7 @@ sealed class CaptionWindow : Window
             null => L("正在准备字幕…"),
             { State: "failed" } => Captions.Problem(job.Error),
             _ when status!.Ready => L("字幕准备好了，播放视频吧"),
-            { Stage: "listen" or "translate" } => Captions.WaitText(status!.Wait),
+            { Stage: "listen" or "translate" } => L("正在准备字幕…"),
             _ => $"{Captions.StageName(job)} · {job.Percent:0}%",
         };
         var title = Ui.Text(job?.Title ?? "", 15, Palette.Ink, Palette.Strong, wrap: false);

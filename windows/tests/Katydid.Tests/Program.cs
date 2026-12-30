@@ -2289,7 +2289,7 @@ static class Tests
         Equal(10.5, Captions.Now(point, 1), "the clock runs between answers");
         Equal(13.5, Captions.Now(point, 60), "but not for long without one");
         Equal(9.0, Captions.Now(point with { State = "paused" }, 5), "a pause holds it");
-        var status = Captions.ParseStatus("""{"job":{"id":"1","source":"https://a.b/c","target":"it","quality":"fast","title":"Clip","state":"running","stage":"listen","percent":3,"error":null,"detail":null,"speakers":0,"lines":2,"output":null},"seconds":60,"prepared":30,"ready":true,"wait":0,"missing_bytes":7}""")!;
+        var status = Captions.ParseStatus("""{"job":{"id":"1","source":"https://a.b/c","target":"it","quality":"fast","title":"Clip","state":"running","stage":"listen","percent":3,"error":null,"detail":null,"speakers":0,"lines":2,"output":null},"seconds":60,"prepared":30,"ready":true,"missing_bytes":7}""")!;
         Check(status.Working && status.Followable, "status");
         CaptionShow See(CaptionPoint? p, double since = 0, bool followed = false, double lost = 0, bool ready = true) => Captions.View(status with { Ready = ready }, p, since, followed, lost).Show;
         Equal(CaptionShow.Waiting, See(null, ready: false), "not ready");
