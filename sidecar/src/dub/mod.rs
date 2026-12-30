@@ -1,6 +1,7 @@
 pub mod audio;
 mod awake;
 pub mod captions;
+mod export;
 pub mod follow;
 pub mod listener;
 mod pipeline;
@@ -13,6 +14,7 @@ pub mod tools;
 pub mod voice;
 
 use crate::server::AppState;
+use export::Format;
 use plan::Line;
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
@@ -130,6 +132,8 @@ pub struct Project {
     pub quality: Quality,
     pub profile: String,
     pub output_dir: PathBuf,
+    #[serde(default)]
+    pub format: Format,
     pub created: u64,
     pub title: String,
     pub state: JobState,
@@ -180,6 +184,7 @@ impl Project {
             "source": self.source,
             "target": self.target,
             "quality": self.quality,
+            "format": self.format,
             "title": self.title,
             "state": self.state,
             "stage": self.stage,
@@ -328,10 +333,11 @@ impl DubManager {
         if !output_dir.is_absolute() {
             return Err("bad_output_dir".into());
         }
-        self.add(source, target, quality, profile, output_dir, false)
+        let format = Format::parse(&text("format")).ok_or("bad_format")?;
+        self.add(source, target, quality, profile, (output_dir, format), false)
     }
 
-    fn add(&self, source: String, target: String, quality: Quality, profile: String, output_dir: PathBuf, captions: bool) -> Result<Project, String> {
+    fn add(&self, source: String, target: String, quality: Quality, profile: String, (output_dir, format): (PathBuf, Format), captions: bool) -> Result<Project, String> {
         let is_link = is_link(&source);
         let title = if is_link {
             source.clone()
@@ -352,6 +358,7 @@ impl DubManager {
             quality,
             profile,
             output_dir,
+            format,
             created,
             title,
             state: JobState::Queued,
@@ -605,6 +612,15 @@ mod tests {
         let mut relative = request("https://example.com/v");
         relative["output_dir"] = json!("Videos");
         assert_eq!(m.create(&relative, "light".into()).unwrap_err(), "bad_output_dir");
+        let format = |name: &str| {
+            let mut body = request("https://example.com/v");
+            body["format"] = json!(name);
+            m.create(&body, "light".into()).map(|p| p.format)
+        };
+        assert_eq!((format("mp4"), format("avi")), (Ok(Format::Mp4), Err("bad_format".into())));
+        let mut saved = serde_json::to_value(m.create(&request("https://example.com/v"), "light".into()).unwrap()).unwrap();
+        saved.as_object_mut().unwrap().remove("format");
+        assert_eq!(serde_json::from_value::<Project>(saved).unwrap().format, Format::Mkv);
     }
 
     #[test]

@@ -3,6 +3,7 @@ mod captions;
 pub use captions::prepared_until;
 
 use super::audio::{self, Placed, RoomTone, VoiceGate, WavReader, WavWriter};
+use super::export::{self, Format, Streams};
 use super::listener::{self, Ear, Job, Passage};
 use super::plan::{self, Line, Take};
 use super::run::{self, Finished};
@@ -1355,6 +1356,14 @@ impl Pipeline {
         Ok(())
     }
 
+    fn streams(&self, media: &Path) -> Step<Streams> {
+        let mut cmd = Command::new(self.tool("ffmpeg")?);
+        cmd.args(["-nostdin", "-hide_banner", "-loglevel", "info", "-nostats", "-i"])
+            .arg(media)
+            .args(["-map", "0:V:0?", "-map", "0:a:0", "-map_metadata", "-1", "-c", "copy", "-t", "0", "-f", "null", "-"]);
+        Ok(Streams::read(&self.exec(cmd, |_| {})?.errors))
+    }
+
     fn export(&mut self) -> Step<PathBuf> {
         let lines = &self.p.lines;
         let original: Vec<(f64, f64, &str)> = lines.iter().map(|l| (l.start, l.end, l.text.as_str())).collect();
@@ -1367,25 +1376,38 @@ impl Pipeline {
         }
         fs::create_dir_all(&self.p.output_dir).map_err(|e| Failure::new("output_failed", e.to_string()))?;
         let name = format!("{} ({})", plan::safe_file_name(&self.p.title), self.p.target.to_uppercase());
-        let output = free_path(&self.p.output_dir, &name);
-        let part = self.p.output_dir.join(format!(".katydid-{}.mkv", self.p.id));
+        let format = self.p.format;
+        let output = free_path(&self.p.output_dir, &name, format.extension());
+        let part = self.p.output_dir.join(format!(".katydid-{}.{}", self.p.id, format.extension()));
         let (from, to) = (plan::iso639_2(&self.p.language), plan::iso639_2(&self.p.target));
+        let media = self.p.media.clone().ok_or_else(|| Failure::new("bad_media", "no video"))?;
+        let streams = self.streams(&media)?;
+        let total = WavReader::open(&self.dir.join("dub.wav"))?.seconds();
         let mut cmd = Command::new(self.tool("ffmpeg")?);
         cmd.current_dir(&self.dir)
-            .args(["-nostdin", "-hide_banner", "-loglevel", "error", "-y", "-i"])
-            .arg(self.p.media.as_ref().ok_or_else(|| Failure::new("bad_media", "no video"))?)
+            .args(["-nostdin", "-hide_banner", "-loglevel", "error", "-nostats", "-progress", "pipe:1", "-y", "-i"])
+            .arg(&media)
             .args(["-i", "dub.wav", "-i", "translated.srt", "-i", "original.srt"])
             .args(["-map", "0:V:0?", "-map", "1:a", "-map", "0:a:0", "-map", "2", "-map", "3"])
-            .args(["-c", "copy", "-c:a:0", "aac", "-b:a:0", "192k", "-c:s", "srt"])
-            .args(["-metadata:s:a:0", &format!("language={to}"), "-metadata:s:a:0", "title=Katydid (AI)"])
-            .args(["-metadata:s:a:1", &format!("language={from}"), "-metadata:s:a:1", "title=Original"])
+            .args(format.codecs(&streams))
+            .args(["-metadata:s:a:0", &format!("language={to}"), "-metadata:s:a:0", "title=Katydid (AI)", "-metadata:s:a:0", "handler_name=Katydid (AI)"])
+            .args(["-metadata:s:a:1", &format!("language={from}"), "-metadata:s:a:1", "title=Original", "-metadata:s:a:1", "handler_name=Original"])
             .args(["-metadata:s:s:0", &format!("language={to}"), "-metadata:s:s:1", &format!("language={from}")])
             .args(["-disposition:a:0", "default", "-disposition:a:1", "0", "-disposition:s:0", "0", "-disposition:s:1", "0"])
             .args(["-metadata", &format!("title={}", self.p.title), "-metadata", "comment=AI dubbing made with Katydid"])
             .arg(&part);
-        let r = self.exec(cmd, |_| {});
+        let converts = streams.converts(format);
+        let r = self.exec(cmd, |line| {
+            let at = line.strip_prefix("out_time_us=").and_then(|t| t.parse::<f64>().ok()).filter(|_| converts && total > 0.0);
+            if let Some(us) = at {
+                self.desk().show(&self.p.id, "export", 97.0 + 2.9 * (us / 1e6 / total).clamp(0.0, 1.0));
+            }
+        });
         match r {
             Ok(r) if r.ok => {
+                if format == Format::Mp4 {
+                    export::subtitles_off(&part).map_err(|e| Failure::new("output_failed", e.to_string()))?;
+                }
                 fs::rename(&part, &output).map_err(|e| Failure::new("output_failed", e.to_string()))?;
                 Ok(output)
             }
@@ -1403,11 +1425,11 @@ pub fn missing_listener(state: &AppState) -> Option<ModelSpec> {
     (!installed).then(|| model.clone())
 }
 
-fn free_path(dir: &Path, name: &str) -> PathBuf {
-    let mut path = dir.join(format!("{name}.mkv"));
+fn free_path(dir: &Path, name: &str, extension: &str) -> PathBuf {
+    let mut path = dir.join(format!("{name}.{extension}"));
     let mut n = 2;
     while path.exists() {
-        path = dir.join(format!("{name} {n}.mkv"));
+        path = dir.join(format!("{name} {n}.{extension}"));
         n += 1;
     }
     path

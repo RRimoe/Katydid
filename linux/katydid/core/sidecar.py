@@ -123,8 +123,8 @@ class SidecarClient:
     def dubs(self) -> dict | None:
         return self._get("/v1/katydid/dub", 10.0)
 
-    def start_dub(self, source: str, target: str, quality: str, folder: str) -> str | None:
-        return self._dub("", {"source": source, "target": target, "quality": quality, "output_dir": folder})
+    def start_dub(self, source: str, target: str, quality: str, fmt: str, folder: str) -> str | None:
+        return self._dub("", {"source": source, "target": target, "quality": quality, "format": fmt, "output_dir": folder})
 
     def dub_action(self, action: str, job_id: str) -> str | None:
         return self._dub("/" + action, {"id": job_id})

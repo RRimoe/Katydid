@@ -61,6 +61,11 @@ class DubbingTests(unittest.TestCase):
         self.assertEqual(side.sent, [("pause", "1"), ("resume", "1")])
         self.assertFalse(q.held)
 
+    def test_the_format_reaches_the_sidecar(self):
+        side = Sidecar([])
+        dubbing.DubQueue(side, lambda f: f()).start("/a.mov", "pt", "fast", "mp4", "/out")
+        self.assertEqual(side.sent, [("start", "/a.mov", "pt", "fast", "mp4", "/out")])
+
     def test_the_end_is_told_once(self):
         ended = []
         side = Sidecar([{"id": "1", "state": "running"}])

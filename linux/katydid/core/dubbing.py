@@ -7,6 +7,7 @@ from .strings import L
 
 TARGETS = ("it", "en", "es", "fr", "de", "pt")
 QUALITIES = ("fast", "balanced", "cinema")
+FORMATS = ("mp4", "mkv")
 MEDIA_EXTENSIONS = ("mp4", "mkv", "mov", "webm", "avi", "m4v", "ts", "mp3", "m4a", "wav", "flac", "ogg")
 
 
@@ -58,6 +59,12 @@ def quality_hint(quality: str) -> str:
         "fast": L("每句只译一版，最快完成。"),
         "cinema": L("人声和配乐分得最干净，每句最多配六遍音，留下最像原声的；最慢。"),
     }.get(quality) or L("每句试几版译文、最多配三遍音，留下最像原声又合拍的。")
+
+
+def format_hint(fmt: str) -> str:
+    if fmt == "mkv":
+        return L("画面和原声原样保留；iPhone 和 iPad 上要用 VLC 之类的播放器。")
+    return L("iPhone、电视和大多数设备都能直接播放。少见的画面格式会先转换，保存会慢一些。")
 
 
 def stage_name(stage: str) -> str:
@@ -138,10 +145,10 @@ class DubQueue:
         if self.busy:
             self.run(self.refresh)
 
-    def start(self, src: str, target: str, quality: str, folder: str) -> str | None:
+    def start(self, src: str, target: str, quality: str, fmt: str, folder: str) -> str | None:
         if not self.sidecar.ensure_running():
             return "internal"
-        error = self.sidecar.start_dub(src, target, quality, folder)
+        error = self.sidecar.start_dub(src, target, quality, fmt, folder)
         self.refresh()
         return error
 
