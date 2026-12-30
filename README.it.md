@@ -10,7 +10,7 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/RRimoe/Katydid/releases"><img src="https://img.shields.io/badge/Versione-v0.6.4-00C885?style=for-the-badge&logoColor=091311" alt="Versione v0.6.4"></a>
+  <a href="https://github.com/RRimoe/Katydid/releases"><img src="https://img.shields.io/badge/Versione-v0.6.5-00C885?style=for-the-badge&logoColor=091311" alt="Versione v0.6.5"></a>
   &nbsp;
   <a href="README.it.md"><img src="https://img.shields.io/badge/Italiano-Attivo-1C212C?style=for-the-badge" alt="Italiano"></a>
   &nbsp;
@@ -101,7 +101,7 @@ Apri **Doppia un video** dal pannello nella barra delle applicazioni su Windows,
 1. Le voci vengono separate da musica ed effetti.
 2. Ogni battuta viene trascritta, abbinata a chi la dice e misurata sul suono reale della voce, pause comprese. Urla e risate senza parole tengono la voce originale.
 3. L'LLM locale scrive traduzioni pensate per durare quanto la battuta originale e Katydid sceglie quella che ci sta meglio.
-4. Qwen3-TTS clona dal video la voce di ogni persona e recita la battuta. Katydid tiene la prova che è chiara, somiglia di più alla persona originale e sta nei tempi; una battuta troppo lunga viene riscritta, e una di almeno otto parole che finirebbe troppo presto viene detta con più parole, se un controllo trova lo stesso significato.
+4. Qwen3-TTS clona dal video la voce di ogni persona e recita la battuta. Katydid tiene la prova che è chiara, somiglia di più alla persona originale, con lo stesso tono, e sta nei tempi; una battuta troppo lunga viene riscritta, e una di almeno otto parole che finirebbe troppo presto viene detta con più parole, se un controllo trova lo stesso significato. Poi Chatterbox avvicina la voce della prova scelta a quella originale, e quella versione resta solo se è davvero più vicina e altrettanto chiara.
 5. Ogni frase parte dove parte quella originale, una più corta resta a velocità naturale e fa le pause dove le fa chi parla, e le nuove voci vengono mixate con la musica originale in una cartella `Katydid` tra i tuoi video.
 
 Il file è un **MP4**, se non scegli altro: si apre su iPhone, iPad, TV e quasi tutti i dispositivi. Un video in un formato che questi non leggono (VP9, AV1, H.264 a 10 bit) viene convertito, e il salvataggio dura di più. **MKV** non tocca mai l'immagine né l'audio originale, ma su iPhone e iPad serve un'app come VLC. Entrambi contengono l'audio doppiato, quello originale e i due sottotitoli, che all'inizio sono spenti.
@@ -118,6 +118,7 @@ Il file è un **MP4**, se non scegli altro: si apre su iPhone, iPad, TV e quasi 
 | [SenseVoice Small](https://github.com/FunAudioLLM/SenseVoice) | Trovare il momento esatto delle parole in giapponese, coreano, cinese e cantonese (scaricato solo quando serve) | FunASR Model License |
 | [WeSpeaker](https://github.com/wenet-e2e/wespeaker) ResNet34-LM | Riconoscere chi parla | CC BY 4.0 |
 | [Qwen3-TTS](https://github.com/QwenLM/Qwen3-TTS) 1.7B | Voci clonate (1,7 GB) | Apache 2.0 |
+| Conversione della voce di [Chatterbox](https://github.com/resemble-ai/chatterbox), [versione ONNX](https://huggingface.co/onnx-community/chatterbox-multilingual-ONNX) | Avvicinare ogni voce doppiata a quella originale (1,1 GB) | MIT |
 
 ---
 

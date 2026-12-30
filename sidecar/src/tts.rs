@@ -873,7 +873,7 @@ pub(crate) mod native {
         CString::new(s).map_err(|_| "stringa con byte NUL".to_string())
     }
 
-    fn onnxruntime_name() -> &'static str {
+    pub(crate) fn onnxruntime_name() -> &'static str {
         if cfg!(target_os = "windows") {
             "onnxruntime.dll"
         } else if cfg!(target_os = "macos") {

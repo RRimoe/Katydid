@@ -9,7 +9,7 @@ use super::plan::{self, Line, Take};
 use super::run::{self, Finished};
 use super::timing::{self, Sound};
 use super::voice::{Sample, VoiceServer};
-use super::{awake, scripts, speakers, tools, Failure, Project, Speaker};
+use super::{awake, scripts, speakers, timbre, tools, Failure, Project, Speaker};
 use crate::downloader::{self, DownloadProgress};
 use crate::hardware::HardwareInfo;
 use crate::manifest::ModelSpec;
@@ -40,6 +40,7 @@ const REFERENCE_SECONDS: f64 = 10.0;
 const OWN_VOICE_SECONDS: f64 = 1.0;
 const QUIET_MUSIC: f64 = 0.97;
 const EXTRA_TAKES: usize = 2;
+const VOICE_ROUNDS: usize = 3;
 const FULLER_OPTIONS: usize = 4;
 const FULLER_TRIES: usize = 3;
 const ON_TIME: f64 = 0.15;
@@ -105,6 +106,11 @@ impl Pipeline {
         self.p.stage = stage.to_string();
         self.p.percent = percent;
         self.desk().show(&self.p.id, stage, percent);
+    }
+
+    fn night(&self) -> f64 {
+        let speech: f64 = self.p.lines.iter().filter(|l| l.translated).map(|l| l.seconds()).sum();
+        (NIGHT - speech * timbre::PACE).max(NIGHT / 2.0)
     }
 
     fn worked(&self) -> f64 {
@@ -736,9 +742,16 @@ impl Pipeline {
         let voice = self.sample(speaker)?;
         let (shortest, longest) = (plan::shortest_seconds(text), plan::estimate_seconds(text, self.p.speakers[speaker].rate) * 2.2 + 1.0);
         self.rest_translator();
+        let tries = self.p.quality.voices();
         let mut takes: Vec<Take> = Vec::new();
-        for n in 0..self.p.quality.voices() {
+        for n in 0..tries * VOICE_ROUNDS {
             self.check()?;
+            if n > 0 && n % tries == 0 {
+                self.judge_voices(speaker, &mut takes)?;
+                if takes.iter().any(|t| t.clear() && t.tone <= plan::SAME_TONE) {
+                    break;
+                }
+            }
             if server.as_mut().is_none_or(|s| !s.alive()) {
                 *server = Some(self.model_server("voice", "voice-codec")?);
             }
@@ -750,7 +763,8 @@ impl Pipeline {
                     if seconds >= shortest && seconds <= longest {
                         let audio = format!("voices/{speaker}-native{n}.wav");
                         fs::write(self.dir.join(&audio), crate::tts::encode_wav_i16(speech, rate)).map_err(|e| Failure::from(e.to_string()))?;
-                        takes.push(Take { audio, text: text.to_string(), seconds, ..Default::default() });
+                        let tone = plan::tone_apart(audio::pitch(speech, rate), self.p.speakers[speaker].pitch);
+                        takes.push(Take { audio, text: text.to_string(), seconds, tone, ..Default::default() });
                     }
                 }
                 Err(_) if self.stopped() => return self.check().map(|_| None),
@@ -760,19 +774,25 @@ impl Pipeline {
                 }
             }
         }
-        if takes.is_empty() {
-            return Ok(None);
+        self.judge_voices(speaker, &mut takes)?;
+        let best = takes.into_iter().filter(Take::clear).max_by(|a, b| a.score().total_cmp(&b.score()));
+        Ok(best.map(|t| t.audio))
+    }
+
+    fn judge_voices(&self, speaker: usize, takes: &mut [Take]) -> Step<()> {
+        let fresh: Vec<&mut Take> = takes.iter_mut().filter(|t| t.clarity.is_none()).collect();
+        if fresh.is_empty() {
+            return Ok(());
         }
-        let heard = self.transcribe(false, takes.iter().map(|t| (t.audio.clone(), 0.0, LONGEST_TAKE)).collect(), |_| self.p.percent)?;
+        let heard = self.transcribe(false, fresh.iter().map(|t| (t.audio.clone(), 0.0, LONGEST_TAKE)).collect(), |_| self.p.percent)?;
         let original = self.p.speakers[speaker].reference.clone().unwrap_or_else(|| format!("voices/{speaker}.wav"));
-        let spans: Vec<(&str, f64, f64)> = std::iter::once(&original).chain(takes.iter().map(|t| &t.audio)).map(|n| (n.as_str(), 0.0, 12.0)).collect();
+        let spans: Vec<(&str, f64, f64)> = std::iter::once(&original).chain(fresh.iter().map(|t| &t.audio)).map(|n| (n.as_str(), 0.0, 12.0)).collect();
         let voices = self.voices(&spans)?;
-        for (n, take) in takes.iter_mut().enumerate() {
+        for (n, take) in fresh.into_iter().enumerate() {
             take.clarity = Some(plan::similarity(&take.text, heard[n]["text"].as_str().unwrap_or("")));
             take.likeness = voices[0].as_ref().zip(voices[n + 1].as_ref()).map(|(a, b)| speakers::dot(a, b) as f64);
         }
-        let best = takes.into_iter().filter(Take::clear).max_by(|a, b| a.score().total_cmp(&b.score()));
-        Ok(best.map(|t| t.audio))
+        Ok(())
     }
 
     fn ask(&self, system: &str, user: &str, max_tokens: usize, temperature: f64) -> Step<String> {
@@ -1022,7 +1042,7 @@ impl Pipeline {
             if take > 0 {
                 let score = |i: usize| self.p.lines[i].best().map_or(f64::NEG_INFINITY, Take::score);
                 todo.sort_by(|&a, &b| score(a).total_cmp(&score(b)));
-                if self.worked() > NIGHT {
+                if self.worked() > self.night() {
                     todo.retain(|&i| take <= EXTRA_TAKES && !self.p.lines[i].best().is_some_and(Take::clear));
                 }
             }
@@ -1037,7 +1057,7 @@ impl Pipeline {
             let mut server = None;
             for (n, &i) in todo.iter().enumerate() {
                 self.check()?;
-                if take > 0 && self.worked() > NIGHT && self.p.lines[i].best().is_some_and(Take::clear) {
+                if take > 0 && self.worked() > self.night() && self.p.lines[i].best().is_some_and(Take::clear) {
                     continue;
                 }
                 let stage = if take < takes { "voice" } else { "check" };
@@ -1048,6 +1068,7 @@ impl Pipeline {
             drop(server);
             self.judge()?;
         }
+        self.bring_closer()?;
         for (i, line) in self.p.lines.iter_mut().enumerate().filter(|(_, l)| l.translated) {
             match line.best().map(|t| t.text.clone()) {
                 Some(text) => line.translation = text,
@@ -1062,7 +1083,7 @@ impl Pipeline {
 
     fn good(&self, index: usize, total: f64, demanding: bool) -> bool {
         let line = &self.p.lines[index];
-        let alike = |t: &Take| t.likeness.is_none_or(|l| l >= self.p.quality.likeness()) && t.drift <= ON_TIME;
+        let alike = |t: &Take| t.likeness.is_none_or(|l| l >= self.p.quality.likeness()) && t.drift <= ON_TIME && t.tone <= plan::NEAR_TONE;
         line.best().is_some_and(|t| t.clear() && (!demanding || alike(t)) && plan::acceptable(line, t.seconds, plan::room_after(&self.p.lines, index, total)))
     }
 
@@ -1073,7 +1094,7 @@ impl Pipeline {
     }
 
     fn rewrite(&mut self, todo: &[usize], total: f64) -> Step<()> {
-        let until = (self.worked() + NIGHT) / 2.0;
+        let until = (self.worked() + self.night()) / 2.0;
         for &i in todo {
             self.check()?;
             if self.worked() > until {
@@ -1095,7 +1116,7 @@ impl Pipeline {
     }
 
     fn fill(&mut self, todo: &mut Vec<usize>, take: usize) -> Step<()> {
-        let until = (self.worked() + NIGHT) / 2.0;
+        let until = (self.worked() + self.night()) / 2.0;
         for i in 0..self.p.lines.len() {
             self.check()?;
             if self.worked() > until {
@@ -1191,11 +1212,81 @@ impl Pipeline {
             *pace = plan::updated_rate(*pace, &text, seconds);
             let text = self.p.lines[index].translation.clone();
             let missing = self.p.lines[index].missing(seconds);
-            self.p.lines[index].takes.push(Take { audio: name, text, seconds, drift, clarity: None, likeness: None, words: Vec::new(), missing });
+            self.p.lines[index].takes.push(Take { audio: name, text, seconds, drift, clarity: None, likeness: None, words: Vec::new(), missing, tone: 0.0 });
             break;
         }
         self.p.lines[index].tried = take + 1;
         Ok(())
+    }
+
+    fn bring_closer(&mut self) -> Step<()> {
+        let closer = |i: usize| format!("lines/{i:05}-closer.wav");
+        let mut made = self.already_closer(closer);
+        let mut jobs = Vec::new();
+        for (index, speaker) in self.p.speakers.iter().enumerate() {
+            let lines: Vec<(String, String)> = self
+                .p
+                .lines
+                .iter()
+                .enumerate()
+                .filter(|(i, l)| l.speaker == index && !made.contains(&closer(*i)) && !l.takes.iter().any(|t| t.audio == closer(*i)))
+                .filter_map(|(i, l)| Some((l.best().filter(|t| t.clear() && t.seconds >= plan::CONVERTIBLE)?.audio.clone(), closer(i))))
+                .collect();
+            let Some(reference) = speaker.reference.as_ref().filter(|_| !lines.is_empty()) else { continue };
+            let voice = format!("voices/{index}-guide.wav");
+            let mut cmd = Command::new(self.tool("ffmpeg")?);
+            cmd.current_dir(&self.dir).args(["-nostdin", "-loglevel", "error", "-y", "-i", reference, "-ac", "1", "-ar"]);
+            cmd.arg(timbre::RATE.to_string()).args(["-c:a", "pcm_s16le", &voice]);
+            if self.exec(cmd, |_| {})?.ok {
+                jobs.push(timbre::Job { voice, lines });
+            }
+        }
+        let count: usize = jobs.iter().map(|j| j.lines.len()).sum();
+        if count > 0 {
+            self.rest_translator();
+            self.show("check", 90.0);
+            let text = serde_json::to_string(&jobs).map_err(|e| Failure::from(e.to_string()))?;
+            fs::write(self.dir.join("closer.json"), text).map_err(|e| Failure::from(e.to_string()))?;
+            let library = self.sherpa_library()?.with_file_name(crate::tts::native::onnxruntime_name());
+            let mut cmd = Command::new(std::env::current_exe().map_err(|e| Failure::from(e.to_string()))?);
+            cmd.current_dir(&self.dir).arg(timbre::WORKER_ARG).arg(library).arg(self.tool("timbre-encoder")?).arg(self.tool("timbre-decoder")?);
+            cmd.arg(self.hw.cpu_cores.clamp(2, 8).to_string()).arg("closer.json");
+            let before = made.len();
+            let r = self.exec(cmd, |line| {
+                if let Some(name) = timbre::finished(line) {
+                    made.push(name.to_string());
+                    self.desk().show(&self.p.id, &self.p.stage, 90.0 + 3.0 * (made.len() - before) as f64 / count as f64);
+                }
+            })?;
+            let _ = fs::remove_file(self.dir.join("closer.json"));
+            self.check()?;
+            if !r.ok || made.len() - before < count {
+                eprintln!("katydid-sidecar: {} of {count} lines brought closer to the original voice. {}", made.len() - before, r.errors);
+            }
+        }
+        let mut raw = Vec::new();
+        for (i, line) in self.p.lines.iter_mut().enumerate() {
+            let audio = closer(i);
+            if let Some(best) = line.best().filter(|_| made.contains(&audio)).cloned() {
+                raw.push((i, best.clone()));
+                line.takes.push(Take { audio, clarity: None, likeness: None, words: Vec::new(), ..best });
+            }
+        }
+        self.judge()?;
+        for (i, raw) in raw {
+            self.p.lines[i].takes.retain(|t| t.audio != closer(i) || t.improves(&raw));
+        }
+        self.save()
+    }
+
+    fn already_closer(&self, closer: impl Fn(usize) -> String) -> Vec<String> {
+        let saved = |name: &str| fs::metadata(self.dir.join(name)).and_then(|m| m.modified()).ok();
+        let fresh = |i: usize, l: &plan::Line| {
+            let name = closer(i);
+            let after = saved(&name)? > saved(&l.best()?.audio)?;
+            (after && !l.takes.iter().any(|t| t.audio == name)).then_some(name)
+        };
+        self.p.lines.iter().enumerate().filter_map(|(i, l)| fresh(i, l)).collect()
     }
 
     fn judge(&mut self) -> Step<()> {
@@ -1219,7 +1310,9 @@ impl Pipeline {
                 let words: Vec<f64> = plan::words_from_asr(&heard[n], 0.0).iter().map(|w| w.start).collect();
                 let mut wav = WavReader::open(&self.dir.join(&names[n]))?;
                 let seconds = wav.seconds();
-                let spoken = Sound::of(&wav.read_mono(0.0, seconds)?, wav.rate).spoken(0.0, seconds, &words);
+                let sound = wav.read_mono(0.0, seconds)?;
+                let tone = plan::tone_apart(audio::pitch(&sound, wav.rate), self.p.speakers[self.p.lines[i].speaker].pitch);
+                let spoken = Sound::of(&sound, wav.rate).spoken(0.0, seconds, &words);
                 let original = self.p.lines[i].spans();
                 let pieces = timing::align(&original, &spoken, plan::room_after(&self.p.lines, i, total));
                 let line = &mut self.p.lines[i];
@@ -1234,6 +1327,7 @@ impl Pipeline {
                 let take = &mut line.takes[k];
                 take.clarity = Some(plan::similarity(&take.text, heard[n]["text"].as_str().unwrap_or("")));
                 take.likeness = likeness;
+                take.tone = tone;
             }
             self.save()?;
         }

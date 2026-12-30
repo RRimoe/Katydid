@@ -9,6 +9,7 @@ pub mod plan;
 mod run;
 pub mod scripts;
 pub mod speakers;
+pub mod timbre;
 pub mod timing;
 pub mod tools;
 pub mod voice;

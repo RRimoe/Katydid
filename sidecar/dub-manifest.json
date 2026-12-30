@@ -152,6 +152,42 @@
    "license": "Apache-2.0"
   },
   {
+   "role": "timbre-encoder",
+   "label": "Chatterbox voice conversion",
+   "url": "https://huggingface.co/onnx-community/chatterbox-multilingual-ONNX/resolve/452d3f434aa592098f1eedac9099f33642ab2da5/onnx/speech_encoder.onnx",
+   "path": "models/dub/chatterbox/speech_encoder.onnx",
+   "size_bytes": 1184608,
+   "sha256": "8f1c8a0f89b77bf9cd5dd8f2e034eb2c79dc00fe70d41196b28c257643b00ccb",
+   "license": "MIT"
+  },
+  {
+   "role": "timbre-encoder-data",
+   "label": "Chatterbox voice conversion",
+   "url": "https://huggingface.co/onnx-community/chatterbox-multilingual-ONNX/resolve/452d3f434aa592098f1eedac9099f33642ab2da5/onnx/speech_encoder.onnx_data",
+   "path": "models/dub/chatterbox/speech_encoder.onnx_data",
+   "size_bytes": 591274880,
+   "sha256": "92f8f290fc9720e169bc2412c507209e20b03f6564bc3243739e25c56f7dfb8f",
+   "license": "MIT"
+  },
+  {
+   "role": "timbre-decoder",
+   "label": "Chatterbox voice conversion",
+   "url": "https://huggingface.co/onnx-community/chatterbox-multilingual-ONNX/resolve/452d3f434aa592098f1eedac9099f33642ab2da5/onnx/conditional_decoder.onnx",
+   "path": "models/dub/chatterbox/conditional_decoder.onnx",
+   "size_bytes": 6350448,
+   "sha256": "1656d0d31332bae1854839959a3139300ebb67c178651dfa3f8c5fbfa5351351",
+   "license": "MIT"
+  },
+  {
+   "role": "timbre-decoder-data",
+   "label": "Chatterbox voice conversion",
+   "url": "https://huggingface.co/onnx-community/chatterbox-multilingual-ONNX/resolve/452d3f434aa592098f1eedac9099f33642ab2da5/onnx/conditional_decoder.onnx_data",
+   "path": "models/dub/chatterbox/conditional_decoder.onnx_data",
+   "size_bytes": 533970816,
+   "sha256": "51d58345a272747665ec9d5bb61e01835258a940e321a288582ac4c18cf01b5a",
+   "license": "MIT"
+  },
+  {
    "role": "language",
    "label": "Whisper tiny",
    "url": "https://huggingface.co/csukuangfj/sherpa-onnx-whisper-tiny/resolve/65176e2deb88badc814a94058666cadccc29b61c/tiny-encoder.int8.onnx",

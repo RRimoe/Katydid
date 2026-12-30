@@ -65,7 +65,7 @@ pub fn needed(best_separation: bool, from_link: bool, hw: &HardwareInfo) -> Vec<
         .iter()
         .filter(|f| f.os.is_empty() || (f.os == hw.os && f.arch == hw.arch))
         .filter(|f| match f.role.as_str() {
-            "ffmpeg" | "language" | "language-decoder" | "speakers" | "voice" | "voice-codec" => true,
+            "ffmpeg" | "language" | "language-decoder" | "speakers" | "voice" | "voice-codec" | "timbre-encoder" | "timbre-encoder-data" | "timbre-decoder" | "timbre-decoder-data" => true,
             "deno" => from_link,
             role => role == separate,
         })

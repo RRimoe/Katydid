@@ -8,6 +8,34 @@ Katydid is a fork of [Cicada](https://github.com/wquguru/cicada) 1.11.0. Everyth
 release is in [Cicada's changelog](https://github.com/wquguru/cicada/blob/main/CHANGELOG.md); the
 sections below are Katydid's own.
 
+## 0.6.5 — 2026-12-30
+
+Dubbed voices sound more like the people in the video, in every language.
+
+### Mac
+
+#### Fixed
+
+- A dubbed voice keeps the pitch of the original one; in some languages, such as Portuguese, it could come out higher
+- Dubbed lines are brought closer to the original voice when that helps, without spoiling the pronunciation
+- Dubbing downloads one more component, about 1.1 GB, the first time
+
+### Windows
+
+#### Fixed
+
+- A dubbed voice keeps the pitch of the original one; in some languages, such as Portuguese, it could come out higher
+- Dubbed lines are brought closer to the original voice when that helps, without spoiling the pronunciation
+- Dubbing downloads one more component, about 1.1 GB, the first time
+
+### Linux
+
+#### Fixed
+
+- A dubbed voice keeps the pitch of the original one; in some languages, such as Portuguese, it could come out higher
+- Dubbed lines are brought closer to the original voice when that helps, without spoiling the pronunciation
+- Dubbing downloads one more component, about 1.1 GB, the first time
+
 ## 0.6.4 — 2026-12-30
 
 Dubbed videos are saved as MP4, ready for iPhone and TVs, or as MKV if you prefer.

@@ -21,6 +21,13 @@ pub const GOOD_TEMPO: f64 = 1.12;
 const TOO_SHORT: f64 = 0.72;
 const ENOUGH_TAKES: usize = 8;
 const CLEAR_ENOUGH: f64 = 0.8;
+pub const SAME_TONE: f64 = 1.0;
+pub const NEAR_TONE: f64 = 2.5;
+const TONE_COST: f64 = 0.1;
+const WORST_TONE: f64 = 6.0;
+pub const CONVERTIBLE: f64 = 1.2;
+const WORTH_CONVERTING: f64 = 0.06;
+const CLARITY_LOST: f64 = 0.1;
 pub const EARLY: f64 = 0.88;
 const FULL_WORDS: usize = 8;
 const FULLEST: f64 = 1.05;
@@ -50,6 +57,12 @@ pub struct Take {
     pub words: Vec<f64>,
     #[serde(default)]
     pub missing: f64,
+    #[serde(default)]
+    pub tone: f64,
+}
+
+pub fn tone_apart(voice: Option<f32>, original: Option<f32>) -> f64 {
+    voice.zip(original).map_or(0.0, |(a, b)| (12.0 * (a as f64 / b as f64).log2().abs()).min(WORST_TONE))
 }
 
 impl Take {
@@ -57,10 +70,16 @@ impl Take {
         self.clarity.is_none_or(|c| c >= CLEAR_ENOUGH)
     }
 
+    pub fn improves(&self, raw: &Take) -> bool {
+        let closer = self.likeness.unwrap_or(0.0) - raw.likeness.unwrap_or(0.0);
+        let lost = raw.clarity.unwrap_or(1.0) - self.clarity.unwrap_or(1.0);
+        closer >= WORTH_CONVERTING && lost <= CLARITY_LOST
+    }
+
     pub fn score(&self) -> f64 {
         let clarity = self.clarity.unwrap_or(1.0);
         let muddled = if self.clear() { 0.0 } else { 1.0 };
-        clarity.min(0.95) + self.likeness.unwrap_or(0.0) * 0.8 - self.drift * 0.7 - self.missing * 0.5 - muddled
+        clarity.min(0.95) + self.likeness.unwrap_or(0.0) * 0.8 - self.drift * 0.7 - self.missing * 0.5 - (self.tone - SAME_TONE).max(0.0) * TONE_COST - muddled
     }
 }
 
@@ -741,6 +760,24 @@ mod tests {
         let merged = merge_short(vec![line(0.0, 2.6, "この動物の"), line(3.4, 5.4, "羽毛は"), line(6.0, 8.0, "栗色です。"), line(8.9, 10.5, "そう")]);
         assert_eq!(merged.iter().map(|l| l.text.as_str()).collect::<Vec<_>>(), ["この動物の羽毛は栗色です。", "そう"]);
         assert_eq!(merge_short(vec![line(0.0, 2.0, "of the Phantom"), line(3.0, 5.0, "We are done")]).len(), 2);
+    }
+
+    #[test]
+    fn a_converted_take_stays_only_when_it_is_closer_and_as_clear() {
+        let take = |likeness: f64, clarity: f64| Take { likeness: Some(likeness), clarity: Some(clarity), ..Default::default() };
+        let raw = take(0.5, 1.0);
+        assert!(take(0.6, 0.95).improves(&raw));
+        assert!(!take(0.53, 1.0).improves(&raw));
+        assert!(!take(0.6, 0.8).improves(&raw));
+    }
+
+    #[test]
+    fn a_take_at_the_wrong_pitch_loses_to_a_less_alike_one() {
+        let take = |likeness, voice| Take { likeness: Some(likeness), clarity: Some(1.0), tone: tone_apart(Some(voice), Some(109.0)), ..Default::default() };
+        assert!(take(0.7, 113.0).score() > take(0.8, 132.0).score());
+        assert!(take(0.8, 114.0).score() > take(0.7, 109.0).score());
+        assert_eq!(tone_apart(None, Some(109.0)), 0.0);
+        assert!((tone_apart(Some(109.0), Some(218.0)) - WORST_TONE).abs() < 1e-9);
     }
 
     #[test]

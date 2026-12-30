@@ -10,7 +10,7 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/RRimoe/Katydid/releases"><img src="https://img.shields.io/badge/Version-v0.6.4-00C885?style=for-the-badge&logoColor=091311" alt="Version v0.6.4"></a>
+  <a href="https://github.com/RRimoe/Katydid/releases"><img src="https://img.shields.io/badge/Version-v0.6.5-00C885?style=for-the-badge&logoColor=091311" alt="Version v0.6.5"></a>
   &nbsp;
   <a href="README.md"><img src="https://img.shields.io/badge/English-Active-1C212C?style=for-the-badge" alt="English"></a>
   &nbsp;
@@ -101,7 +101,7 @@ Open **Dub a video** from the tray panel on Windows, the menu bar panel or the F
 1. The voices are separated from the music and effects.
 2. Each line is transcribed, matched to who says it, and timed on the actual sound of the voice, pauses included. Screams and laughs without words keep the original voice.
 3. The local LLM writes translations meant to last as long as the original line, and Katydid picks the best fit.
-4. Qwen3-TTS clones each person's voice from the video and speaks the line. Katydid keeps the take that is clear, sounds most like the original person, and lands on time; a line that runs too long is rewritten, and one of eight words or more that ends too early is said in more words, if a check finds the same meaning.
+4. Qwen3-TTS clones each person's voice from the video and speaks the line. Katydid keeps the take that is clear, sounds most like the original person, at the same pitch, and lands on time; a line that runs too long is rewritten, and one of eight words or more that ends too early is said in more words, if a check finds the same meaning. Chatterbox then brings the voice of the chosen take closer to the original one, and that version stays only if it really is closer and just as clear.
 5. Each phrase starts where the original phrase starts, a shorter one keeps its natural speed and pauses where the person pauses, and the new voices are mixed with the original music into a `Katydid` folder in your videos.
 
 The file is an **MP4** unless you choose otherwise: it opens on iPhone, iPad, TVs and almost every device. A video in a format those don't play (VP9, AV1, 10-bit H.264) is converted, which makes saving longer. **MKV** never touches the picture or the original audio, but on iPhone and iPad it needs an app like VLC. Both hold the dubbed audio, the original audio and the two subtitles, which start switched off.
@@ -118,6 +118,7 @@ The file is an **MP4** unless you choose otherwise: it opens on iPhone, iPad, TV
 | [SenseVoice Small](https://github.com/FunAudioLLM/SenseVoice) | Timing the words in Japanese, Korean, Chinese and Cantonese (downloaded only when needed) | FunASR Model License |
 | [WeSpeaker](https://github.com/wenet-e2e/wespeaker) ResNet34-LM | Telling speakers apart | CC BY 4.0 |
 | [Qwen3-TTS](https://github.com/QwenLM/Qwen3-TTS) 1.7B | Cloned voices (1.7 GB) | Apache 2.0 |
+| [Chatterbox](https://github.com/resemble-ai/chatterbox) voice conversion, [ONNX build](https://huggingface.co/onnx-community/chatterbox-multilingual-ONNX) | Bringing each dubbed voice closer to the original one (1.1 GB) | MIT |
 
 ---
 
