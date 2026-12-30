@@ -192,6 +192,43 @@ fn pinned_runtime_without_a_version_folder_is_found() {
 }
 
 #[test]
+fn an_engine_without_gpu_files_is_noticed_and_then_replaced() {
+    let tmp = TempDir::new("engine");
+    let mgr = WorkerManager::new(tmp.0.clone());
+    let manifest = Manifest::bundled();
+    let version = &manifest.runtimes["llama.cpp"].version;
+    let root = mgr.runtimes_dir().join("llama.cpp");
+    let put = |dir: &str, gpu: bool| {
+        fs::create_dir_all(root.join(dir)).unwrap();
+        fs::write(root.join(dir).join(exe("llama-server")), b"x").unwrap();
+        if gpu {
+            fs::write(root.join(dir).join(GPU_ENGINE), b"x").unwrap();
+        }
+    };
+    assert!(!mgr.lacks_gpu_engine(&manifest, &hw("cuda", 4)), "nothing installed: the profile download brings it");
+    put(version, false);
+    assert!(mgr.lacks_gpu_engine(&manifest, &hw("cuda", 4)));
+    assert!(!mgr.lacks_gpu_engine(&manifest, &hw("cpu-avx2", 4)));
+    mgr.drop_replaced_engine(&manifest);
+    assert!(root.join(version).exists(), "the only engine is never removed");
+
+    put(&format!("{version}-gpu"), true);
+    assert!(!mgr.lacks_gpu_engine(&manifest, &hw("cuda", 4)));
+    let (binary, _) = mgr.runtime_binary("llama.cpp", &manifest).unwrap();
+    assert!(binary.starts_with(root.join(format!("{version}-gpu"))));
+    mgr.drop_replaced_engine(&manifest);
+    assert!(!root.join(version).exists() && binary.exists());
+}
+
+#[test]
+fn a_small_card_keeps_a_small_reserve() {
+    let mut small = hw("cuda", 4);
+    small.total_vram_mb = 2048;
+    assert!(llama_device_args(true, &small).ends_with(&["-fitt".to_string(), "204".to_string()]));
+    assert_eq!(llama_device_args(false, &small), ["-ngl", "0", "-dev", "none"]);
+}
+
+#[test]
 fn load_profile_errors_when_files_are_missing() {
     let tmp = TempDir::new("missing");
     let mut mgr = WorkerManager::new(tmp.0.clone());
@@ -423,6 +460,7 @@ http.server.HTTPServer(('127.0.0.1', port), H).serve_forever()
         };
         install_model(&mgr, &manifest, HIGH_LLM);
         install_model(&mgr, &manifest, WHISPER_Q8);
+        add_gpu_engine(&mgr);
         let hw = hw("cuda", 1);
 
         let guard = mgr.load_profile("high", &manifest, &hw).unwrap();
@@ -432,10 +470,49 @@ http.server.HTTPServer(('127.0.0.1', port), H).serve_forever()
 
         let la = read_argv(&llama_argv);
         assert_eq!(arg_after(&la, "-c"), "8192");
-        assert_eq!(arg_after(&la, "-ngl"), "-1");
+        assert_eq!(arg_after(&la, "-ngl"), "auto");
+        assert_eq!(arg_after(&la, "-fitt"), "1024");
+        assert!(mgr.llm_on_gpu);
         assert_eq!(arg_after(&la, "-t"), "2", "threads are at least 2");
         assert!(la.contains(&"-fa".to_string()));
         assert!(arg_after(&la, "-m").ends_with("Qwen3.5-9B-Q4_K_M.gguf"));
+        mgr.unload();
+    }
+
+    fn add_gpu_engine(mgr: &WorkerManager) {
+        fs::write(runtime_path(mgr, "llama.cpp", "llama-server").with_file_name(GPU_ENGINE), b"x").unwrap();
+    }
+
+    #[test]
+    fn a_card_that_cannot_load_the_model_leaves_it_to_the_cpu() {
+        let Some((_tmp, mut mgr, manifest, llama_argv, _)) = whisper_setup("nogpu") else {
+            return;
+        };
+        add_gpu_engine(&mgr);
+        let llama = runtime_path(&mgr, "llama.cpp", "llama-server");
+        let works = fs::read_to_string(&llama).unwrap();
+        write_script(&llama, &works.replacen("#!/bin/sh\n", "#!/bin/sh\ncase \"$*\" in *auto*) exit 1;; esac\n", 1), 0o755);
+        mgr.load_profile("light", &manifest, &hw("cuda", 4)).unwrap();
+        assert!(!mgr.llm_on_gpu && !mgr.gpu_failed);
+        let la = read_argv(&llama_argv);
+        assert_eq!((arg_after(&la, "-ngl").as_str(), arg_after(&la, "-dev").as_str()), ("0", "none"));
+        mgr.unload();
+    }
+
+    #[test]
+    fn a_crash_on_the_gpu_moves_the_next_load_to_the_cpu() {
+        let Some((_tmp, mut mgr, manifest, _, _)) = whisper_setup("crash") else {
+            return;
+        };
+        add_gpu_engine(&mgr);
+        let hw = hw("vulkan", 4);
+        mgr.load_profile("light", &manifest, &hw).unwrap();
+        assert!(mgr.llm_on_gpu);
+        let llm = mgr.llm.as_mut().unwrap();
+        llm.child.kill().unwrap();
+        llm.child.wait().unwrap();
+        mgr.load_profile("light", &manifest, &hw).unwrap();
+        assert!(mgr.gpu_failed && !mgr.llm_on_gpu);
         mgr.unload();
     }
 
@@ -549,7 +626,6 @@ http.server.HTTPServer(('127.0.0.1', port), H).serve_forever()
     }
 
     #[test]
-    #[ignore = "wait_health polls for the full 30 s even when the runtime has already exited"]
     fn crashing_llama_errors_instead_of_hanging() {
         let Some((_tmp, mut mgr, manifest, _, _)) = whisper_setup("crash") else {
             return;
@@ -560,7 +636,7 @@ http.server.HTTPServer(('127.0.0.1', port), H).serve_forever()
         let started = Instant::now();
         let err = mgr.load_profile("light", &manifest, &hw("cpu-avx2", 4)).unwrap_err();
         assert!(err.contains("llama-server non pronto"), "{err}");
-        assert!(started.elapsed() < Duration::from_secs(40));
+        assert!(started.elapsed() < Duration::from_secs(10));
         assert!(mgr.llm.is_none() && mgr.stt.is_none() && mgr.loaded_profile.is_none());
     }
 }

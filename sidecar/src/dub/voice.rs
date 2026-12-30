@@ -1,6 +1,7 @@
 use crate::dub::audio::WavReader;
 use crate::tts::encode_base64;
-use crate::worker::{allocate_port, hide_window, wait_health};
+use crate::hardware::{own_vram_mb, HardwareInfo};
+use crate::worker::{allocate_port, hide_window, llama_device_args, wait_ready};
 use serde_json::json;
 use std::fs;
 use std::io::Read;
@@ -11,6 +12,7 @@ use std::thread;
 use std::time::Duration;
 
 const READY_TIMEOUT: Duration = Duration::from_secs(120);
+const CODEC_VRAM_MB: u64 = 3900;
 const LINE_TIMEOUT: Duration = Duration::from_secs(600);
 const FRAMES_PER_SECOND: f64 = 12.5;
 const TOKENS_HEARD_PER_SECOND: f64 = 14.0;
@@ -24,28 +26,29 @@ pub struct Sample {
 pub struct VoiceServer {
     child: Child,
     port: u16,
+    pub gpu: bool,
 }
 
 impl VoiceServer {
-    pub fn start(binary: &Path, model: &Path, codec: &Path, threads: usize, gpu: bool) -> Result<Self, String> {
+    pub fn start(binary: &Path, model: &Path, codec: &Path, hw: &HardwareInfo, gpu: bool) -> Result<Self, String> {
         let port = allocate_port()?;
         let mut cmd = Command::new(binary);
         cmd.arg("-m").arg(model).arg("-mm").arg(codec);
-        cmd.args(["--host", "127.0.0.1", "--port", &port.to_string(), "-c", "2048", "-np", "1", "-t", &threads.to_string()]);
-        cmd.args(if gpu { &["-ngl", "99"][..] } else { &["-ngl", "0", "--no-mmproj-offload"][..] });
+        cmd.args(["--host", "127.0.0.1", "--port", &port.to_string(), "-c", "2048", "-np", "1", "-t", &hw.cpu_cores.clamp(2, 8).to_string()]);
+        if gpu && hw.accelerator == "metal" {
+            cmd.args(["-ngl", "99"]);
+        } else {
+            cmd.args(llama_device_args(gpu, hw));
+            if !codec_on_gpu(gpu, hw) {
+                cmd.arg("--no-mmproj-offload");
+            }
+        }
         cmd.stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null());
         hide_window(&mut cmd);
         let child = cmd.spawn().map_err(|e| format!("voice server: {e}"))?;
-        let mut server = Self { child, port };
-        for _ in 0..READY_TIMEOUT.as_secs() {
-            if !server.alive() {
-                return Err("voice server: ended while loading".into());
-            }
-            if wait_health(port, "/health", Duration::from_secs(1)).is_ok() {
-                return Ok(server);
-            }
-        }
-        Err("voice server: timeout".into())
+        let mut server = Self { child, port, gpu };
+        wait_ready(&mut server.child, port, "/health", READY_TIMEOUT).map_err(|e| format!("voice server: {e}"))?;
+        Ok(server)
     }
 
     pub fn alive(&mut self) -> bool {
@@ -95,6 +98,10 @@ impl VoiceServer {
         let _ = fs::remove_file(scratch);
         Ok((wav.rate, samples))
     }
+}
+
+fn codec_on_gpu(gpu: bool, hw: &HardwareInfo) -> bool {
+    gpu && (own_vram_mb(hw) == 0 || own_vram_mb(hw) >= CODEC_VRAM_MB)
 }
 
 fn post(url: &str, body: serde_json::Value) -> Result<Vec<u8>, String> {

@@ -123,6 +123,7 @@ impl Pipeline {
             l.translated = self.p.language == head;
         }
         let begun = Instant::now();
+        let mut loading = None;
         let already = seconds_done(&self.p);
         let mut batch = 1;
         loop {
@@ -130,7 +131,11 @@ impl Pipeline {
             let at = self.state.captions.playhead();
             let (line, part) = (next_line(&self.p.lines, at), next_part(&self.p.parts, at));
             match (line, part) {
-                (Some(l), p) if p.is_none_or(|p| line_first(&self.p.lines[l], &self.p.parts[p], at)) => self.caption_line(l)?,
+                (Some(l), p) if p.is_none_or(|p| line_first(&self.p.lines[l], &self.p.parts[p], at)) => {
+                    let asked = Instant::now();
+                    self.caption_line(l)?;
+                    loading.get_or_insert(asked.elapsed());
+                }
                 (_, Some(p)) => {
                     self.hear_parts(timed, p, batch)?;
                     batch = (batch * 2).min(MOST_PARTS);
@@ -138,7 +143,7 @@ impl Pipeline {
                 _ => break,
             }
             let done = seconds_done(&self.p);
-            let elapsed = begun.elapsed().as_secs_f64();
+            let elapsed = (begun.elapsed() - loading.unwrap_or_default()).as_secs_f64();
             if elapsed >= PACE_AFTER {
                 self.state.captions.paced((done - already) / elapsed);
             }

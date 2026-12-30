@@ -721,7 +721,7 @@ mod tests {
     }
 
     #[test]
-    fn llama_cuda_skips_cudart_archive() {
+    fn nvidia_gets_the_engine_that_needs_no_cuda_files() {
         let assets: Vec<Value> = [
             "cudart-llama-bin-win-cuda-12.4-x64.zip",
             "llama-b9000-bin-win-cuda-12.4-x64.zip",
@@ -733,6 +733,6 @@ mod tests {
         let manifest = crate::manifest::Manifest::bundled();
         let target = &manifest.runtimes["llama.cpp"].targets["windows-x64-cuda"];
         let hit = pick_github_asset_excluding(&assets, &target.asset_match, &target.asset_fallback, &target.asset_exclude);
-        assert_eq!(hit.map(|(n, _)| n).as_deref(), Some("llama-b9000-bin-win-cuda-12.4-x64.zip"));
+        assert_eq!(hit.map(|(n, _)| n).as_deref(), Some("llama-b9000-bin-win-vulkan-x64.zip"));
     }
 }

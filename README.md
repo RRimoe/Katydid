@@ -10,7 +10,7 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/RRimoe/Katydid/releases"><img src="https://img.shields.io/badge/Version-v0.6.2-00C885?style=for-the-badge&logoColor=091311" alt="Version v0.6.2"></a>
+  <a href="https://github.com/RRimoe/Katydid/releases"><img src="https://img.shields.io/badge/Version-v0.6.3-00C885?style=for-the-badge&logoColor=091311" alt="Version v0.6.3"></a>
   &nbsp;
   <a href="README.md"><img src="https://img.shields.io/badge/English-Active-1C212C?style=for-the-badge" alt="English"></a>
   &nbsp;
@@ -50,7 +50,7 @@ Instead of asking users to register API keys, configure local ports, or manually
 
 - **Zero-Config Local AI**: No API keys, no local URLs, no external AI apps required. Open Katydid, pick a hardware profile, and start listening.
 - **3 One-Click Hardware Profiles**: Pre-tuned Speech-to-Text (STT) + Translation/Notes (LLM) stacks for CPU laptops, 8 GB GPUs / Apple Silicon, and 12 GB+ GPUs.
-- **Automatic Hardware Acceleration**: Auto-detects **CUDA** (NVIDIA), **Metal** (Apple Silicon), **Vulkan**, or **CPU AVX2** at startup without manual flags.
+- **Automatic Hardware Acceleration**: Uses the graphics card whenever there is one, through **Vulkan** (NVIDIA, AMD, Intel) or **Metal** (Apple Silicon): it loads as much of the translation and voice models as the free memory holds and leaves the rest to the CPU. Whisper also uses **CUDA** on NVIDIA cards on Windows.
 - **Dynamic Memory Guard (Anti-Swap)**: Checks free RAM and VRAM before every meeting, safely downgrades to a lighter profile if memory is tight, and unloads the models when the call ends. On Windows the models load when the app opens and stay in memory (about 4.5 GB with the Light profile) so listening starts at once; one switch turns that off.
 - **Meeting or Video (Windows)**: Video mode shows only the translation as it is written, without speakers or notes, for the lowest delay.
 - **Dub a video (new in 0.5.0)**: Paste a link or drop a file: Katydid translates the lines, speaks them in a voice cloned from each person, keeps the music and effects, and saves an MKV with both audio tracks and both subtitles. See [Dub a video](#dub-a-video).
@@ -151,7 +151,7 @@ Additional pre-configured models available in the manifest include **Gemma 4 E4B
 
 In local mode (**Settings › AI Service › Katydid Local AI** with **100% local offline mode** on, the default), speech recognition, translation, notes, and voices run on your computer through the sidecar on `127.0.0.1`. Katydid still connects to the internet in these cases:
 
-- **Model downloads**: when you pick a profile, the sidecar downloads its models and runtimes (`llama.cpp`, `whisper.cpp`, `sherpa-onnx`) from Hugging Face and GitHub Releases. After that they run offline.
+- **Model downloads**: when you pick a profile, the sidecar downloads its models and runtimes (`llama.cpp`, `whisper.cpp`, `sherpa-onnx`) from Hugging Face and GitHub Releases. After that they run offline. If the installed `llama.cpp` can't use your graphics card, the sidecar downloads the one that can (about 40 MB) from GitHub when it starts.
 - **Dubbing**: the first time you dub a video, the sidecar downloads the dubbing components from Hugging Face and GitHub Releases. For a link, `yt-dlp` contacts the video's site from your computer, and the sidecar checks GitHub once a day for a newer `yt-dlp`. Transcription, translation, and voices run on your computer.
 - **Subtitles from a link**: the same downloads as dubbing, without the voices: `yt-dlp` fetches the video's audio from its site. The sound of the computer is compared with it on your computer only.
 - **Model manifest**: each time the sidecar starts, it fetches `sidecar/models-manifest.json` from this repository's `main` branch on GitHub.

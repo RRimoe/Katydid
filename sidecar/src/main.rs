@@ -89,6 +89,11 @@ fn main() {
     let listen_port = port.unwrap_or(state.manifest.defaults.port);
     let idle_secs = state.manifest.defaults.idle_unload_seconds;
 
+    state.workers.lock().unwrap().drop_replaced_engine(&state.manifest);
+    if allow_remote {
+        server::start_engine_update(Arc::clone(&state));
+    }
+
     let watchdog_state = Arc::clone(&state);
     thread::spawn(move || {
         while !watchdog_state.shutdown.load(Ordering::Relaxed) {
