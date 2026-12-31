@@ -115,7 +115,7 @@ sealed class Controller
         var ui = Settings.UiLanguage == "system" ? null : Settings.UiLanguage;
         Strings.Load(Bundled.Strings, ui);
         Key = new AIKey(new DpapiProtector(), service: () => Settings.AiProvider);
-        Sidecar = new SidecarClient(Settings.SidecarPort);
+        Sidecar = new SidecarClient(Settings.SidecarPort) { AppVersion = Version, Bundled = Bundled.Sidecar };
         Sidecar.Changed += Changed;
         Dubs = new DubCenter(this);
         Captions = new CaptionCenter(this);
@@ -697,7 +697,6 @@ sealed class Controller
 
     public async Task EnsureSidecarAsync()
     {
-        if (SidecarClient.FindBinary() is null) Bundled.ExtractSidecar(Paths.Root);
         if (!await Sidecar.EnsureRunningAsync()) return;
         await Ling.Check();
         await PreloadAsync();

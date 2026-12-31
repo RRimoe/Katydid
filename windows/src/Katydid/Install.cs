@@ -104,14 +104,10 @@ static class Install
         }
         var legacyAutoStart = legacy && RetireLegacy();
         var siblingSidecar = Path.Combine(Path.GetDirectoryName(self) ?? "", "katydid-sidecar.exe");
-        if (File.Exists(siblingSidecar) && !SetupPlan.Same(siblingSidecar, SidecarExe))
+        if (!Bundled.ExtractSidecar(Folder) && File.Exists(siblingSidecar) && !SetupPlan.Same(siblingSidecar, SidecarExe))
         {
             try { File.Copy(siblingSidecar, SidecarExe, overwrite: true); }
             catch (Exception e) { Log.Debug($"setup: sidecar copy failed {e.GetType().Name}"); }
-        }
-        else if (!File.Exists(SidecarExe))
-        {
-            Bundled.ExtractSidecar(Folder);
         }
         step(1);
         var hadShortcut = Shortcuts(legacy).Any(File.Exists);

@@ -7,6 +7,8 @@ import time
 import urllib.error
 import urllib.request
 
+from .. import VERSION
+
 DEFAULT_PORT = 18765
 
 
@@ -55,6 +57,7 @@ class SidecarClient:
     def __init__(self, port: int = DEFAULT_PORT):
         self.port = port or DEFAULT_PORT
         self._proc: subprocess.Popen | None = None
+        self._checked = False
 
     def _url(self, path: str) -> str:
         return f"http://127.0.0.1:{self.port}{path}"
@@ -87,8 +90,22 @@ class SidecarClient:
         except (OSError, urllib.error.URLError, ValueError):
             return None
 
+    def _replaced(self) -> bool:
+        if self._checked:
+            return False
+        self._checked = True
+        running = (self.status() or {}).get("version")
+        if running in (None, VERSION):
+            return False
+        self.shutdown()
+        for _ in range(50):
+            if not self.ping():
+                return True
+            time.sleep(0.2)
+        return False
+
     def ensure_running(self, binary: str | None = None) -> bool:
-        if self.ping():
+        if self.ping() and not (binary is None and self._replaced()):
             return True
         bin_path = binary or self.find_binary()
         if not bin_path or not os.path.isfile(bin_path):

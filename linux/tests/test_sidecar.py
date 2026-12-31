@@ -174,5 +174,30 @@ class Token(unittest.TestCase):
         self.assertIn("already shown as: Buongiorno a tutti.", body)
 
 
+class OldEngine(unittest.TestCase):
+    def client(self, version):
+        c = sidecar.SidecarClient()
+        c.up, c.stops = True, 0
+        c.ping = lambda timeout=1.5: c.up
+        c.status = lambda timeout=3.0: {"version": version} if version else None
+
+        def stop():
+            c.stops, c.up = c.stops + 1, False
+        c.shutdown = stop
+        c.find_binary = lambda: None
+        return c
+
+    def test_an_old_engine_left_running_is_stopped(self):
+        c = self.client("0.0.1")
+        self.assertFalse(c.ensure_running())
+        self.assertEqual((c.stops, c.up), (1, False))
+
+    def test_the_right_engine_keeps_running(self):
+        for version in (sidecar.VERSION, None):
+            c = self.client(version)
+            self.assertTrue(c.ensure_running() and c.ensure_running())
+            self.assertEqual(c.stops, 0)
+
+
 if __name__ == "__main__":
     unittest.main()

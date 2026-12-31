@@ -1,3 +1,4 @@
+using System.Security.Cryptography;
 using System.Diagnostics;
 using System.Net.Http.Headers;
 using System.Text;
@@ -129,6 +130,10 @@ public sealed class SidecarClient
     readonly int port;
     static readonly SemaphoreSlim launching = new(1, 1);
     Process? spawned;
+    bool renewed;
+
+    public string? AppVersion { get; init; }
+    public Func<Stream?>? Bundled { get; init; }
 
     public SidecarStatus? Status { get; private set; }
     public bool Running { get; private set; }
@@ -161,9 +166,12 @@ public sealed class SidecarClient
         }
     }
 
+    static string BinaryName => OperatingSystem.IsWindows() ? "katydid-sidecar.exe" : "katydid-sidecar";
+    static string DefaultBinary => Path.Combine(Paths.Root, BinaryName);
+
     public static string? FindBinary()
     {
-        var name = OperatingSystem.IsWindows() ? "katydid-sidecar.exe" : "katydid-sidecar";
+        var name = BinaryName;
         var baseDir = AppContext.BaseDirectory;
         var candidates = new List<string>
         {
@@ -183,8 +191,64 @@ public sealed class SidecarClient
     public async Task<bool> EnsureRunningAsync(string? binaryOverride = null, CancellationToken ct = default)
     {
         await launching.WaitAsync(ct);
-        try { return await PingAsync(ct) || await LaunchAsync(binaryOverride, ct); }
+        try
+        {
+            if (binaryOverride is null && !renewed)
+            {
+                renewed = true;
+                var binary = FindBinary() ?? DefaultBinary;
+                if (binary == DefaultBinary || SetupPlan.Same(Path.GetDirectoryName(binary)!, AppContext.BaseDirectory)) await RenewAsync(binary, ct);
+            }
+            return await PingAsync(ct) || await LaunchAsync(binaryOverride, ct);
+        }
         finally { launching.Release(); }
+    }
+
+    public async Task RenewAsync(string binary, CancellationToken ct = default)
+    {
+        using var bundled = Bundled?.Invoke();
+        if (bundled is null) return;
+        var old = !Same(binary, bundled);
+        if (await PingAsync(ct))
+        {
+            var running = (await RefreshStatusAsync(ct))?.Version;
+            if (old || (running is not null && running != AppVersion))
+            {
+                Log.Debug($"sidecar: {running ?? "an unknown version"} is running, the app is {AppVersion}: restarting it");
+                await ShutdownAsync();
+                for (int i = 0; i < 50 && await PingAsync(ct); i++) await Task.Delay(200, ct);
+            }
+        }
+        if (old) Replace(bundled, binary);
+    }
+
+    static bool Same(string file, Stream bundled)
+    {
+        try
+        {
+            using var f = File.OpenRead(file);
+            return f.Length == bundled.Length && SHA256.HashData(f).AsSpan().SequenceEqual(SHA256.HashData(bundled));
+        }
+        catch { return false; }
+        finally { bundled.Position = 0; }
+    }
+
+    public static bool Replace(Stream bundled, string binary)
+    {
+        var part = binary + ".new";
+        try
+        {
+            Directory.CreateDirectory(Path.GetDirectoryName(binary)!);
+            using (var f = File.Create(part)) bundled.CopyTo(f);
+            for (int i = 0; ; i++)
+            {
+                try { File.Move(part, binary, overwrite: true); break; }
+                catch (Exception e) when (i < 20 && (e is IOException or UnauthorizedAccessException)) { Thread.Sleep(250); }
+            }
+            Log.Debug($"sidecar: written to {binary}");
+            return true;
+        }
+        catch (Exception e) { Log.Debug($"sidecar: not written {e.GetType().Name}"); return false; }
     }
 
     async Task<bool> LaunchAsync(string? binaryOverride, CancellationToken ct)
