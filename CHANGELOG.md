@@ -8,6 +8,28 @@ Katydid is a fork of [Cicada](https://github.com/wquguru/cicada) 1.11.0. Everyth
 release is in [Cicada's changelog](https://github.com/wquguru/cicada/blob/main/CHANGELOG.md); the
 sections below are Katydid's own.
 
+## 0.6.6 — 2026-12-31
+
+On Windows, updating Katydid now updates its local AI too. Until now the first one installed stayed, so later improvements to dubbing, MP4 included, never arrived.
+
+### Windows
+
+#### Fixed
+
+- Updating Katydid also updates its local AI, so a video dubbed as MP4 is saved as MP4 and the dubbing improvements of the last versions arrive
+
+### Mac
+
+#### Fixed
+
+- After an update, the local AI of the previous version no longer keeps running
+
+### Linux
+
+#### Fixed
+
+- After an update, the local AI of the previous version no longer keeps running
+
 ## 0.6.5 — 2026-12-30
 
 Dubbed voices sound more like the people in the video, in every language.

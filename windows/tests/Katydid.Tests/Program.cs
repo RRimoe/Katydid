@@ -2324,6 +2324,37 @@ static class Tests
         Equal(5.5, feed.LostFor, "lost since");
     }
 
+    public static async Task AnOldSidecarIsReplaced()
+    {
+        var file = Path.Combine(Path.GetTempPath(), $"katydid-engine-{Environment.ProcessId}", "katydid-sidecar.exe");
+        var version = "0.6.3";
+        var up = true;
+        var stops = 0;
+        var engine = new Service((path, _) =>
+        {
+            if (!up) throw new HttpRequestException("gone");
+            if (path.EndsWith("/shutdown")) { stops++; up = false; }
+            return Status(200, path.EndsWith("/status") ? "{\"version\":\"" + version + "\"}" : "{}");
+        });
+        SidecarClient Client(string content) => new(handler: engine) { AppVersion = "0.6.6", Bundled = () => new MemoryStream(Encoding.UTF8.GetBytes(content)) };
+        try
+        {
+            await Client("new").RenewAsync(file);
+            Equal(("new", 1), (File.ReadAllText(file), stops), "no file yet: the bundled one, and the old one stops");
+            (up, version) = (true, "0.6.6");
+            await Client("new").RenewAsync(file);
+            Equal((1, true), (stops, up), "the right one keeps running");
+            version = "0.6.3";
+            await Client("new").RenewAsync(file);
+            Equal((2, false), (stops, up), "an old one still running stops, even with the right file");
+            await Client("newer").RenewAsync(file);
+            Equal("newer", File.ReadAllText(file), "an old file is replaced");
+            await new SidecarClient(handler: engine) { AppVersion = "0.6.6" }.RenewAsync(file);
+            Equal("newer", File.ReadAllText(file), "nothing bundled: nothing touched");
+        }
+        finally { try { Directory.Delete(Path.GetDirectoryName(file)!, true); } catch { } }
+    }
+
     public static async Task LocalEngineSendsTheSidecarToken()
     {
         var dir = Path.Combine(Path.GetTempPath(), "katydid-sidecar-" + Environment.ProcessId);

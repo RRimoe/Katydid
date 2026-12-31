@@ -198,8 +198,31 @@ enum KatydidSidecar {
         return candidates.first { fm.isExecutableFile(atPath: $0) }
     }
 
+    private nonisolated(unsafe) static var checkedVersion = false
+
+    static func isOld(_ status: Data, app: String) -> Bool {
+        guard let running = (try? JSONSerialization.jsonObject(with: status) as? [String: Any])?["version"] as? String else { return false }
+        return !app.isEmpty && running != app
+    }
+
+    private static func stoppedOld(port: Int) async -> Bool {
+        if checkedVersion { return false }
+        checkedVersion = true
+        var req = URLRequest(url: endpoint("/v1/katydid/status", port: port))
+        req.timeoutInterval = 2
+        authorize(&req)
+        let app = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? ""
+        guard let (data, _) = try? await URLSession.shared.data(for: req), isOld(data, app: app) else { return false }
+        await shutdown(port: port)
+        for _ in 0..<50 {
+            if await !ping(port: port) { return true }
+            try? await Task.sleep(for: .milliseconds(200))
+        }
+        return false
+    }
+
     static func ensureRunning(port: Int = defaultPort) async -> Bool {
-        if await ping(port: port) { return true }
+        if await ping(port: port), await !stoppedOld(port: port) { return true }
         guard let bin = findBinary() else { return false }
         let p = Process()
         p.executableURL = URL(fileURLWithPath: bin)
